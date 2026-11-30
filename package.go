@@ -27,7 +27,7 @@ type SyncPolicy = layout.SyncPolicy
 
 // EnsurePolicy is an alias for layout.EnsurePolicy.
 //
-// It controls which node kinds Ensure and EnsureDeep may materialize. See
+// It controls which node kinds node-level Ensure may materialize. See
 // layout.EnsurePolicy for the full policy model and constant descriptions.
 type EnsurePolicy = layout.EnsurePolicy
 
@@ -57,12 +57,12 @@ type OpenPolicy = layout.OpenPolicy
 
 // Reporter is an alias for layout.Reporter.
 //
-// See layout.Reporter for the reporting contract used during deep traversal.
+// See layout.Reporter for the reporting contract used when callers record results.
 type Reporter = layout.Reporter
 
 // ValidateOptions is an alias for layout.ValidateOptions.
 //
-// See layout.ValidateOptions for the validation traversal options.
+// See layout.ValidateOptions for the local validation options.
 type ValidateOptions = layout.ValidateOptions
 
 // Report is an alias for layout.Report.
@@ -197,9 +197,3 @@ const (
 //
 // See layout.Compose for full behavior details.
 var Compose = layout.Compose
-
-// EnsureDeep aliases layout.EnsureDeep for callers that prefer the root
-// conduit facade.
-//
-// See layout.EnsureDeep for full behavior details.
-var EnsureDeep = layout.EnsureDeep

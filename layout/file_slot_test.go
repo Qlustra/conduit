@@ -30,59 +30,22 @@ func TestFileSlotAtCachesComposedItems(t *testing.T) {
 	}
 }
 
-func TestFileSlotAddEnsuresDeclaredFile(t *testing.T) {
+func TestFileSlotDeleteRemovesDiskAndCache(t *testing.T) {
 	var slot FileSlot[*testMapFile]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
-	added, err := slot.Add("api.json", DefaultContext)
+	added, err := slot.At("api.json")
 	if err != nil {
-		t.Fatalf("Add() error = %v", err)
+		t.Fatalf("At() error = %v", err)
 	}
-
+	if err := added.Ensure(DefaultContext); err != nil {
+		t.Fatalf("Ensure() error = %v", err)
+	}
 	if _, err := os.Stat(slot.Path()); err != nil {
 		t.Fatalf("os.Stat(slot root) error = %v", err)
 	}
 	if _, err := os.Stat(added.Path()); err != nil {
 		t.Fatalf("os.Stat(item file) error = %v", err)
-	}
-	if cached, ok := slot.Get("api.json"); !ok || cached != added {
-		t.Fatalf("Get(\"api.json\") did not return the cached item")
-	}
-}
-
-func TestFileSlotAddCachedItemRecreatesMissingFile(t *testing.T) {
-	var slot FileSlot[*testMapFile]
-	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
-
-	added, err := slot.Add("api.json", DefaultContext)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	if err := os.Remove(added.Path()); err != nil {
-		t.Fatalf("os.Remove(item file) error = %v", err)
-	}
-
-	again, err := slot.Add("api.json", DefaultContext)
-	if err != nil {
-		t.Fatalf("second Add() error = %v", err)
-	}
-
-	if again != added {
-		t.Fatalf("second Add() returned a different cached item")
-	}
-	if _, err := os.Stat(added.Path()); err != nil {
-		t.Fatalf("os.Stat(item file) error = %v", err)
-	}
-}
-
-func TestFileSlotDeleteRemovesDiskAndCache(t *testing.T) {
-	var slot FileSlot[*testMapFile]
-	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
-
-	added, err := slot.Add("api.json", DefaultContext)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
 	}
 
 	if err := slot.Delete("api.json", DefaultContext); err != nil {
@@ -229,9 +192,6 @@ func TestFileSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 		}
 		if _, err := slot.At(name); err == nil {
 			t.Fatalf("At(%q) error = nil, want non-nil", name)
-		}
-		if _, err := slot.Add(name, DefaultContext); err == nil {
-			t.Fatalf("Add(%q) error = nil, want non-nil", name)
 		}
 		if _, err := slot.Require(name); err == nil {
 			t.Fatalf("Require(%q) error = nil, want non-nil", name)

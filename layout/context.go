@@ -42,8 +42,8 @@ const (
 	TempFileAdjacent
 )
 
-// EnsurePolicy is a bitmask that controls which node kinds Ensure and
-// EnsureDeep may materialize.
+// EnsurePolicy is a bitmask that controls which node kinds Ensure may
+// materialize.
 //
 // The zero value preserves the historical default behavior and is treated as
 // EnsureAll. Use EnsureNone when an explicit no-op ensure pass is desired.
@@ -129,7 +129,7 @@ const (
 	syncPolicyDiskMask   = SyncOnDiskUnknown | SyncOnDiskMissing | SyncOnDiskPresent
 )
 
-// Context carries per-operation filesystem modes, traversal policies, write
+// Context carries per-operation filesystem modes, node-operation policies, write
 // behavior, and optional reporting hooks.
 type Context struct {
 	// DirMode is used when creating directories.
@@ -142,8 +142,8 @@ type Context struct {
 	// FileMode and adds execute bits automatically.
 	ExecMode os.FileMode
 
-	// EnsurePolicy controls which node kinds Ensure and EnsureDeep may
-	// materialize. The zero value behaves like EnsureAll.
+	// EnsurePolicy controls which node kinds node-level Ensure may materialize.
+	// The zero value behaves like EnsureAll.
 	EnsurePolicy EnsurePolicy
 
 	// SyncPolicy controls which cached values Sync may write.
@@ -162,8 +162,8 @@ type Context struct {
 	// TempDir is used by atomic writes when TempFilePlacement is TempFileDir.
 	TempDir Dir
 
-	// Reporter, when non-nil, receives path-level results during deep
-	// traversal.
+	// Reporter is an optional sink for path-level results recorded explicitly by
+	// callers. Node operations do not invoke it automatically.
 	Reporter Reporter
 }
 

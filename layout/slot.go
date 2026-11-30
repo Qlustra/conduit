@@ -231,53 +231,6 @@ func (s *Slot[T]) MustAt(name string) T {
 	return v
 }
 
-// Add ensures the child root exists on disk, composes the item, ensures its
-// declared structure, and caches it.
-func (s *Slot[T]) Add(name string, ctx Context) (T, error) {
-	if err := validateSlotItemName("slot item", name); err != nil {
-		var zero T
-		return zero, err
-	}
-	childRoot := s.root.Dir(name)
-
-	if err := childRoot.Ensure(ctx); err != nil {
-		var zero T
-		return zero, err
-	}
-
-	s.mu.RLock()
-	if existing, ok := s.items[name]; ok {
-		s.mu.RUnlock()
-		return existing, nil
-	}
-	s.mu.RUnlock()
-
-	item, err := ComposeAs[T](childRoot)
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-
-	if _, err := EnsureDeep(item, ctx); err != nil {
-		var zero T
-		return zero, err
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.items == nil {
-		s.items = make(map[string]T)
-	}
-
-	if existing, ok := s.items[name]; ok {
-		return existing, nil
-	}
-
-	s.items[name] = item
-	return item, nil
-}
-
 // Require returns the named item only if its child directory already exists on
 // disk.
 func (s *Slot[T]) Require(name string) (T, error) {
@@ -315,31 +268,4 @@ func (s *Slot[T]) setDeclaredPath(path string) {
 // Ensure creates the slot root directory.
 func (s *Slot[T]) Ensure(ctx Context) error {
 	return s.root.Ensure(ctx)
-}
-
-// EnsureDeep ensures the slot root and all currently cached items.
-//
-// It does not invent uncached entries.
-func (s *Slot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
-	if err := s.root.Ensure(ctx); err != nil {
-		return EnsureFailed, err
-	}
-
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if err := s.root.Dir(name).Ensure(ctx); err != nil {
-			return EnsureFailed, fmt.Errorf("slot item root %q: %w", name, err)
-		}
-		if _, err := EnsureDeep(item, ctx); err != nil {
-			return EnsureFailed, fmt.Errorf("slot item %q: %w", name, err)
-		}
-	}
-
-	return EnsureEnsured, nil
 }

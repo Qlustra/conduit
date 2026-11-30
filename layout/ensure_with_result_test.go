@@ -1,7 +1,6 @@
 package layout
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,9 +67,13 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 	t.Run("format allowed", func(t *testing.T) {
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
+		f.Set(map[string]string{"keep": "value"})
 		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureSyncables})
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
+		}
+		if f.MustGet()["keep"] != "value" || f.MemoryState() != MemoryDirty {
+			t.Fatalf("format state changed: content=%v memory=%v", f.MustGet(), f.MemoryState())
 		}
 		if _, err := os.Stat(f.Path()); err != nil {
 			t.Fatalf("os.Stat() error = %v", err)
@@ -91,74 +94,6 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 	})
 }
 
-type ensureResultNode struct {
-	path   string
-	result ResultCode
-	err    error
-}
-
-func (n ensureResultNode) Path() string                                 { return n.path }
-func (n ensureResultNode) EnsureWithResult(Context) (ResultCode, error) { return n.result, n.err }
-
-type deepEnsureResultNode struct{ calls int }
-
-func (n *deepEnsureResultNode) EnsureDeep(Context) (ResultCode, error) {
-	n.calls++
-	return EnsureEnsured, nil
-}
-
-type embeddedEnsureNode struct {
-	Format[map[string]string, testMapCodec]
-	calls int
-}
-
-func (n *embeddedEnsureNode) EnsureDeep(Context) (ResultCode, error) {
-	n.calls++
-	return EnsureSkippedPolicy, nil
-}
-
-func TestEnsureDeepDispatchesEnsureWithResultOnce(t *testing.T) {
-	t.Run("pointer root", func(t *testing.T) {
-		target := &ensureResultNode{path: "root", result: EnsureFailed, err: errors.New("ensure failed")}
-		var report Report
-		ctx := DefaultContext
-		ctx.Reporter = &report
-		result, err := EnsureDeep(target, ctx)
-		if result != EnsureFailed || !errors.Is(err, target.err) {
-			t.Fatalf("EnsureDeep() = %v, %v; want failed, original error", result, err)
-		}
-		assertEntries(t, report.Entries(), []Entry{{Op: OpEnsure, Path: "root", Result: result, Err: err}})
-	})
-
-	t.Run("addressable field and deep override", func(t *testing.T) {
-		type root struct {
-			Node    deepEnsureResultNode `layout:"node"`
-			Wrapped embeddedEnsureNode   `layout:"wrapped"`
-		}
-		var layout root
-		layout.Wrapped.ComposePath(filepath.Join(t.TempDir(), "ignored"))
-		var report Report
-		ctx := DefaultContext
-		ctx.Reporter = &report
-		if _, err := EnsureDeep(&layout, ctx); err != nil {
-			t.Fatal(err)
-		}
-		if layout.Node.calls != 1 || layout.Wrapped.calls != 1 {
-			t.Fatalf("calls: node=%d wrapped=%d; want one each", layout.Node.calls, layout.Wrapped.calls)
-		}
-		if len(report.Entries()) != 1 {
-			t.Fatalf("report entries = %d, want 1", len(report.Entries()))
-		}
-	})
-
-	t.Run("no reporter", func(t *testing.T) {
-		result, err := EnsureDeep(&ensureResultNode{path: "root", result: EnsureEnsured}, DefaultContext)
-		if result != EnsureEnsured || err != nil {
-			t.Fatalf("EnsureDeep() = %v, %v; want ensured, nil", result, err)
-		}
-	})
-}
-
 func TestEnsureWithResultDoesNotReport(t *testing.T) {
 	var report Report
 	ctx := DefaultContext
@@ -173,67 +108,5 @@ func TestEnsureWithResultDoesNotReport(t *testing.T) {
 	}
 	if len(report.Entries()) != 0 {
 		t.Fatalf("direct hooks reported: %v", report.Entries())
-	}
-}
-
-func TestEnsureDeepLocalHooks(t *testing.T) {
-	type root struct {
-		Exec   Exec        `layout:"exec"`
-		Format testMapFile `layout:"format"`
-	}
-	dir := t.TempDir()
-	r := root{Exec: NewExec(filepath.Join(dir, "exec"))}
-	r.Format.ComposePath(filepath.Join(dir, "format"))
-	r.Format.Set(map[string]string{"keep": "value"})
-	var report Report
-	ctx := DefaultContext
-	ctx.Reporter = &report
-	if _, err := EnsureDeep(&r, ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertEntries(t, report.Entries(), []Entry{
-		{Op: OpEnsure, Path: r.Exec.Path(), Result: EnsureEnsured},
-		{Op: OpEnsure, Path: r.Format.Path(), Result: EnsureEnsured},
-	})
-	if r.Format.MustGet()["keep"] != "value" || r.Format.MemoryState() != MemoryDirty {
-		t.Fatal("format state changed")
-	}
-	for _, path := range []string{r.Exec.Path(), r.Format.Path()} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestEnsureDeepLocalHookRootsAndOverride(t *testing.T) {
-	dir := t.TempDir()
-	exec := NewExec(filepath.Join(dir, "exec"))
-	file := testMapFile{}
-	file.ComposePath(filepath.Join(dir, "format"))
-	wrapped := &embeddedEnsureNode{}
-	wrapped.ComposePath(filepath.Join(dir, "override"))
-	for _, tc := range []struct {
-		target any
-		path   string
-		want   ResultCode
-	}{
-		{&exec, exec.Path(), EnsureEnsured},
-		{&file, file.Path(), EnsureEnsured},
-		{wrapped, wrapped.Path(), EnsureSkippedPolicy},
-	} {
-		var report Report
-		ctx := DefaultContext
-		ctx.Reporter = &report
-		result, err := EnsureDeep(tc.target, ctx)
-		if err != nil || result != tc.want {
-			t.Fatalf("EnsureDeep(%T) = %v, %v", tc.target, result, err)
-		}
-		assertEntries(t, report.Entries(), []Entry{{Op: OpEnsure, Path: tc.path, Result: tc.want}})
-	}
-	if wrapped.calls != 1 {
-		t.Fatalf("override calls = %d", wrapped.calls)
-	}
-	if _, err := os.Stat(wrapped.Path()); !os.IsNotExist(err) {
-		t.Fatalf("override created file: %v", err)
 	}
 }

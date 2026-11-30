@@ -36,21 +36,15 @@ type declaredPathAware interface {
 
 // Ensure
 
-var (
-	dirType               = reflect.TypeOf(Dir{})
-	fileType              = reflect.TypeOf(File{})
-	deepEnsurerType       = reflect.TypeOf((*DeepEnsurer)(nil)).Elem()
-	ensurerWithResultType = reflect.TypeOf((*EnsurerWithResult)(nil)).Elem()
-)
-
-// DeepEnsurer is implemented by values that handle EnsureDeep traversal
-// themselves.
+// DeepEnsurer is implemented by custom values that provide their own recursive
+// ensure operation. Conduit does not provide or invoke a recursive ensure
+// walker.
 type DeepEnsurer interface {
 	EnsureDeep(ctx Context) (ResultCode, error)
 }
 
 // EnsurerWithResult ensures a single node and returns its outcome without
-// reporting it. Callers such as EnsureDeep may report the returned outcome.
+// reporting it. Callers may record the returned outcome with a Reporter.
 type EnsurerWithResult interface {
 	EnsureWithResult(ctx Context) (ResultCode, error)
 }
@@ -86,10 +80,6 @@ type DeepDiscoverer interface {
 }
 
 // Sync
-
-var (
-	syncerType = reflect.TypeOf((*Syncer)(nil)).Elem()
-)
 
 // Syncer is implemented by stateful values that can write eligible cached
 // content back to disk.
@@ -190,7 +180,7 @@ type DeepDefaulter interface {
 
 // Report
 
-// Reporter receives path-level outcomes recorded during deep traversal.
+// Reporter receives path-level outcomes explicitly recorded by callers.
 type Reporter interface {
 	Record(Entry)
 }
@@ -199,8 +189,8 @@ type Reporter interface {
 
 // ValidateOptions carries options for local validation.
 type ValidateOptions struct {
-	// Reporter, when non-nil, receives path-level results during validation
-	// traversal.
+	// Reporter, when non-nil, receives path-level results explicitly recorded
+	// during validation.
 	Reporter Reporter
 
 	// PathSafetyPolicy controls whether validation rejects symlink parents for
@@ -227,7 +217,7 @@ type DeepValidator interface {
 type Operation uint8
 
 const (
-	// OpEnsure identifies EnsureDeep.
+	// OpEnsure identifies a node-level Ensure operation.
 	OpEnsure Operation = iota + 1
 
 	// OpLoad identifies a load operation.

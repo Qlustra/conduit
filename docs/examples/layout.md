@@ -90,7 +90,7 @@ type Toolchain struct {
 This is useful when the filesystem itself is the contract:
 
 - config lives with the scripts that act on it
-- `EnsureDeep` can create empty script files with executable permissions
+- explicit node-level `Ensure` calls can create empty script files with executable permissions
 - `Exec` lets the layout invoke those files without hard-coding extra paths elsewhere
 
 ## Inspect raw file content without loading it all at once
@@ -232,7 +232,6 @@ type Tenants struct {
 This pattern is useful when keys come from user input or when the caller
 explicitly manages cached membership:
 
-- `Items.Add("acme", ctx)` creates a new tenant
-- `Items.At(name)` composes and caches one named tenant on demand
+- `Items.At(name)` composes and caches one named tenant on demand; call `Ensure` on known nodes explicitly
 - callers can use `Items.Keys()` and `Items.Get(name)` to inspect cached membership
 - `Items.Keys()` gives you a stable list of cached tenant names

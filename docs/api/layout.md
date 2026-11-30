@@ -474,7 +474,7 @@ Notable behavior:
 - `Load` succeeds for dangling symlinks because `os.Readlink` returns the raw target string
 - `Scan`, `Discover`, and `Load` fail when the path exists but is not a symlink
 - `Sync` manages only the symlink entry at `Path()` and its parent directory
-- `Link` does not participate in `EnsureDeep`; materialize it by calling `Sync` after setting a target
+- `Link` has no ensure operation; materialize it by calling `Sync` after setting a target
 
 ### `FileLink`
 
@@ -658,23 +658,18 @@ Methods:
 - `Keys() []string`: returns sorted cached keys
 - `At(name string) (T, error)`: returns a cached item or composes and caches one lazily
 - `MustAt(name string) T`: panicking form of `At`
-- `Add(name string, ctx Context) (T, error)`: ensures the child root; composes and deep-ensures a new item before
-  caching it
 - `Require(name string) (T, error)`: returns an item only when the child root already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
-- `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the slot root and all cached items recursively
 
 Notable behavior:
 
 - `At` composes items relative to `slotRoot/<name>` and caches them
-- `Add` ensures the child root; for an uncached name, it composes the child, calls `EnsureDeep`, then caches it. A
-  cached child is returned without deep-ensuring it.
 - `Delete` removes both the on-disk child tree and the cached entry
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
 - `Entries` and `All` return cached items as-is, preserving pointer or value semantics chosen by `T`
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
-- `EnsureDeep` recurses through cached items; slots do not provide recursive discover, load, scan, or sync methods
+- slot operations do not traverse cached items; use `At` and invoke node operations explicitly
 
 ### `FileSlot[T]`
 
@@ -718,16 +713,14 @@ Methods:
 - `Keys() []string`: returns sorted cached keys
 - `At(name string) (T, error)`: returns a cached item or composes and caches one lazily
 - `MustAt(name string) T`: panicking form of `At`
-- `Add(name string, ctx Context) (T, error)`: ensures the slot root and deep-ensures the cached or newly composed
-  file-backed item
 - `Require(name string) (T, error)`: returns an item only when the child file already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
-- `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the slot root and all cached items recursively
 
 Notable behavior:
 
 - `At` composes items relative to `slotRoot/<name>` and caches them
-- `Add` ensures the slot root and calls `EnsureDeep` on either the cached item or the newly composed item
+- there is no `Add`; use `At` to obtain/cache an item and call its node operations explicitly
+- `At` composes and caches without ensuring; call `Ensure` on the slot root and item as needed
 - `Delete` removes both the on-disk child file and the cached entry
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Has` and `Require` treat only regular files as valid child entries; symlinks are rejected
@@ -735,7 +728,7 @@ Notable behavior:
 - `Entries` and `All` return cached items as-is, preserving pointer or value semantics chosen by `T`
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
-- `EnsureDeep` recurses through cached items; slots do not provide recursive discover, load, scan, or sync methods
+- slot operations do not traverse cached items; use `At` and invoke node operations explicitly
 
 ### `LinkSlot[T]`
 
@@ -782,21 +775,19 @@ Methods:
 - `Add(name string, ctx Context) (T, error)`: ensures the slot root, composes the link item, and caches it
 - `Require(name string) (T, error)`: returns an item only when the child symlink already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
-- `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the slot root and visits cached items recursively without
-  materializing links
 
 Notable behavior:
 
 - `T` is restricted to the built-in link family: `Link`, `FileLink`, or `DirLink`
 - `At` composes items relative to `slotRoot/<name>` and caches them
-- `Add` ensures the slot root but does not materialize the symlink entry itself; create it by calling `Sync` on the link
+- `Add` ensures the slot root and obtains or composes/caches the link without materializing it; call `Sync` on the link
 - `Delete` removes only symlink entries and returns an error when a non-symlink entry exists at the child path
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
 - `Entries` and `All` return cached items as-is, preserving value semantics chosen by `T`
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
-- `EnsureDeep` recurses through cached items; slots do not provide recursive discover, load, scan, or sync methods
+- slot operations do not traverse cached items; use `At` and invoke node operations explicitly
 
 ### `TextTemplate[C]`
 
@@ -856,13 +847,13 @@ Fields:
 - `DirMode`: mode used when creating directories
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
-- `EnsurePolicy`: selects which node kinds `Ensure` and `EnsureDeep` may materialize
+- `EnsurePolicy`: selects which node kinds node-level `Ensure` may materialize
 - `SyncPolicy`: selects which stateful memory states node-level `Sync` may write, with optional disk-state filters
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
 - `TempDir`: custom staging directory used when `TempFilePlacement` is `TempFileDir`
-- `Reporter`: optional sink for per-path deep-operation results
+- `Reporter`: optional sink for caller-recorded path-level results; node operations do not invoke it automatically
 
 ### `DefaultContext`
 
@@ -1035,7 +1026,7 @@ type Report struct { ... }
 
 Description:
 
-- in-memory collector for operation entries recorded during deep traversal
+- in-memory collector for path-level operation entries explicitly recorded by callers
 
 Methods:
 
@@ -1212,7 +1203,7 @@ type EnsurerWithResult interface {
 }
 ```
 
-This shallow contract returns an outcome; `EnsureDeep` reports that outcome when a reporter is configured.
+This shallow contract returns one node's outcome and does not invoke a reporter.
 
 ```go
 type DeepEnsurer interface {
@@ -1263,10 +1254,10 @@ type DeepValidator interface {
 ```
 
 `Syncer` describes a node-level operation; Conduit provides no recursive sync
-walker. Slot `Add` behavior remains distinct: directory slots deep-ensure newly
-composed items.
+walker. Slot operations do not traverse cached items; invoke node operations
+explicitly on the items you obtain.
 
-`DeepSyncer`, `DeepDiscoverer`, `DeepLoader`, `DeepScanner`, `DeepDefaulter`, `DeepRenderer`, and
+`DeepEnsurer`, `DeepSyncer`, `DeepDiscoverer`, `DeepLoader`, `DeepScanner`, `DeepDefaulter`, `DeepRenderer`, and
 `DeepValidator` remain contracts for custom implementations; Conduit does not
 dispatch them. Recursive load, discover, and scan methods were removed.
 

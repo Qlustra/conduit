@@ -12,13 +12,18 @@ The module is split into three public packages:
 It lets you describe a filesystem as semantic Go types, then move state explicitly between disk and memory:
 
 - `Compose` binds paths to a layout.
-- `EnsureDeep` materializes declared structure.
+- node-level `Ensure` materializes a node; call it explicitly for each known node.
 - `Format.Sync` and `Link.Sync` write sync-eligible node state back to disk.
 
-`Load`, `Discover`, and `Scan` are shallow node operations. Defaulting,
-rendering, and validation remain available through node-level interfaces and
-local hooks. Slots retain cached members; callers explicitly obtain named
-members and invoke operations on them.
+`Ensure`, `Load`, `Discover`, `Scan`, `Default`, `Render`, `Validate`, and
+`Sync` are shallow node operations. Slots retain cached members; use `At` to
+compose or retrieve a named member, then invoke operations explicitly on known
+nodes. Conduit performs no automatic filesystem traversal or report collection.
+`Compose` still interprets layout tags to bind declared topology and paths.
+
+`layout.EnsurerWithResult` describes a local `EnsureWithResult(ctx)` hook that
+returns a result code and error. `Exec` and `Format` implement it; the hook does
+not report automatically.
 
 There is no implicit reconciliation loop, merge policy, or background sync. You decide which side is authoritative and when data moves.
 
@@ -53,7 +58,8 @@ func main() {
 	var app App
 
 	_ = conduit.Compose("/workspace/app", &app)
-	_, _ = conduit.EnsureDeep(&app, conduit.DefaultContext)
+	_ = app.Root.Ensure(conduit.DefaultContext)
+	_ = app.Config.Ensure(conduit.DefaultContext)
 
 	_ = app.Config.LoadOrInit(AppConfig{
 		Name: "billing",
@@ -81,7 +87,10 @@ type Workspace struct {
 var ws Workspace
 _ = conduit.Compose("/workspace", &ws)
 
-app, _ := ws.Apps.Add("billing", conduit.DefaultContext)
+_ = ws.Apps.Ensure(conduit.DefaultContext)
+app, _ := ws.Apps.At("billing")
+_ = app.Root.Ensure(conduit.DefaultContext)
+_ = app.Config.Ensure(conduit.DefaultContext)
 _ = app.Config.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
 
 ctx := conduit.DefaultContext
@@ -90,6 +99,8 @@ ctx.SyncPolicy = conduit.SyncIfMissing
 _, _ = app.Config.Sync(ctx)
 ```
 
+`FileSlot[T]` retains cached members and supports `At` lookup; create and
+ensure nodes using explicit shallow calls rather than a slot `Add` operation.
 Direct child files can be modeled with `FileSlot[T]`:
 
 ```go
@@ -100,10 +111,15 @@ type Workspace struct {
 var ws Workspace
 _ = conduit.Compose("/workspace", &ws)
 
-cfg, _ := ws.Configs.Add("billing.yaml", conduit.DefaultContext)
+_ = ws.Configs.Ensure(conduit.DefaultContext)
+cfg, _ := ws.Configs.At("billing.yaml")
+_ = cfg.Ensure(conduit.DefaultContext)
 _ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
 _, _ = cfg.Sync(conduit.DefaultContext)
 ```
+
+`LinkSlot[T].Add(name, ctx)` remains available to ensure the slot root and
+obtain/cache a link node; call `Sync` on that link to materialize its symlink.
 
 Managed executables stay part of the layout and can be run through `Exec`:
 

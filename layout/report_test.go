@@ -7,64 +7,6 @@ import (
 	"testing"
 )
 
-func TestEnsureDeepReportsVisitedNodes(t *testing.T) {
-	type root struct {
-		Assets Dir         `layout:"assets"`
-		Readme File        `layout:"README.md"`
-		Config testMapFile `layout:"config.json"`
-	}
-
-	var layout root
-	base := t.TempDir()
-
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	var report Report
-	ctx := DefaultContext
-	ctx.Reporter = &report
-
-	if _, err := EnsureDeep(&layout, ctx); err != nil {
-		t.Fatalf("EnsureDeep() error = %v", err)
-	}
-
-	assertEntries(t, report.Entries(), []Entry{
-		{Op: OpEnsure, Path: filepath.Join(base, "assets"), Result: EnsureEnsured},
-		{Op: OpEnsure, Path: filepath.Join(base, "README.md"), Result: EnsureEnsured},
-		{Op: OpEnsure, Path: filepath.Join(base, "config.json"), Result: EnsureEnsured},
-	})
-}
-
-func TestEnsureDeepHandlesBareDirAndFileValues(t *testing.T) {
-	base := t.TempDir()
-	dir := NewDir(filepath.Join(base, "assets"))
-	file := NewFile(filepath.Join(base, "README.md"))
-
-	var report Report
-	ctx := DefaultContext
-	ctx.Reporter = &report
-
-	if _, err := EnsureDeep(dir, ctx); err != nil {
-		t.Fatalf("EnsureDeep(dir) error = %v", err)
-	}
-	if _, err := EnsureDeep(file, ctx); err != nil {
-		t.Fatalf("EnsureDeep(file) error = %v", err)
-	}
-
-	if _, err := os.Stat(dir.Path()); err != nil {
-		t.Fatalf("os.Stat(dir) error = %v", err)
-	}
-	if _, err := os.Stat(file.Path()); err != nil {
-		t.Fatalf("os.Stat(file) error = %v", err)
-	}
-
-	assertEntries(t, report.Entries(), []Entry{
-		{Op: OpEnsure, Path: dir.Path(), Result: EnsureEnsured},
-		{Op: OpEnsure, Path: file.Path(), Result: EnsureEnsured},
-	})
-}
-
 func TestDiscoverAndScanUpdateDiskState(t *testing.T) {
 	t.Run("discover", func(t *testing.T) {
 		var f testMapFile
@@ -232,22 +174,5 @@ func TestReportRenderTreeTrimsSharedAbsolutePrefix(t *testing.T) {
 
 	if got := report.RenderTree(); got != want {
 		t.Fatalf("RenderTree() =\n%s\nwant:\n%s", got, want)
-	}
-}
-
-func assertEntries(t *testing.T, got []Entry, want []Entry) {
-	t.Helper()
-
-	if len(got) != len(want) {
-		t.Fatalf("len(entries) = %d, want %d", len(got), len(want))
-	}
-
-	for i := range want {
-		if got[i].Op != want[i].Op || got[i].Path != want[i].Path || got[i].Result != want[i].Result {
-			t.Fatalf("entry[%d] = %#v, want %#v", i, got[i], want[i])
-		}
-		if want[i].Err == nil && got[i].Err != nil {
-			t.Fatalf("entry[%d].Err = %v, want nil", i, got[i].Err)
-		}
 	}
 }

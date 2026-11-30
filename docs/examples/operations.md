@@ -10,9 +10,12 @@ Goal: create the filesystem contract first, then write initial config.
 var ws Workspace
 
 _ = conduit.Compose("/srv/workspace", &ws)
-_, _ = conduit.EnsureDeep(&ws, conduit.DefaultContext)
+_ = ws.Root.Ensure(conduit.DefaultContext)
+_ = ws.Services.Ensure(conduit.DefaultContext)
 
-svc, _ := ws.Services.Add("api", conduit.DefaultContext)
+svc, _ := ws.Services.At("api")
+_ = svc.Root.Ensure(conduit.DefaultContext)
+_ = svc.Config.Ensure(conduit.DefaultContext)
 svc.Config.Set(ServiceConfig{
 	Name: "api",
 	Port: 8080,
@@ -24,8 +27,8 @@ _, _ = svc.Config.Sync(conduit.DefaultContext)
 Why the sequence matters:
 
 - `Compose` binds paths
-- `EnsureDeep` creates the static roots
-- `Add` creates one explicit dynamic child
+- explicit `Ensure` calls materialize the known nodes
+- `At` composes one named dynamic child
 - `Config.Sync` persists that node's in-memory config
 
 ## Sync only dirty content
@@ -134,32 +137,5 @@ Why the sequence matters:
 - the matcher can stop at the first line that proves `--force` is needed
 - the write path stays separate and explicit
 
-## Collect a traversal report
-
-Goal: inspect what a deep Ensure operation actually visited and whether it
-skipped, ensured, or failed per path. Local `Sync` returns only that node's result
-and does not collect a traversal report.
-
-```go
-var report conduit.Report
-
-ctx := conduit.DefaultContext
-ctx.Reporter = &report
-
-_, _ = conduit.EnsureDeep(&ws, ctx)
-
-entries := report.Entries()
-tree := report.RenderTree()
-
-_ = entries
-_ = tree
-```
-
-Why this is useful:
-
-- `ResultCode` on the Ensure root tells you the top-level outcome
-- the report lets you inspect per-path results from `EnsureDeep`
-- `RenderTree()` is useful when you want one human-readable summary for logs or tests
-
-Validation options remain available to node-level validation implementations;
-there is no package-level recursive validation pass.
+There is no automatic topology traversal or per-path traversal reporting.
+Validation options remain available to node-level validation implementations.

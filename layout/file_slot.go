@@ -231,43 +231,6 @@ func (s *FileSlot[T]) MustAt(name string) T {
 	return v
 }
 
-// Add ensures the slot root exists on disk, composes the item, ensures its
-// declared structure, and caches it.
-func (s *FileSlot[T]) Add(name string, ctx Context) (T, error) {
-	if err := validateSlotItemName("file slot item", name); err != nil {
-		var zero T
-		return zero, err
-	}
-	if err := s.root.Ensure(ctx); err != nil {
-		var zero T
-		return zero, err
-	}
-
-	s.mu.RLock()
-	if existing, ok := s.items[name]; ok {
-		s.mu.RUnlock()
-		if _, err := EnsureDeep(existing, ctx); err != nil {
-			var zero T
-			return zero, err
-		}
-		return existing, nil
-	}
-	s.mu.RUnlock()
-
-	item, err := s.At(name)
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-
-	if _, err := EnsureDeep(item, ctx); err != nil {
-		var zero T
-		return zero, err
-	}
-
-	return item, nil
-}
-
 // Require returns the named item only if its file already exists on disk.
 func (s *FileSlot[T]) Require(name string) (T, error) {
 	if err := validateSlotItemName("file slot item", name); err != nil {
@@ -313,28 +276,4 @@ func (s *FileSlot[T]) setDeclaredPath(path string) {
 // Ensure creates the slot root directory.
 func (s *FileSlot[T]) Ensure(ctx Context) error {
 	return s.root.Ensure(ctx)
-}
-
-// EnsureDeep ensures the slot root and all currently cached items.
-//
-// It does not invent uncached entries.
-func (s *FileSlot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
-	if err := s.root.Ensure(ctx); err != nil {
-		return EnsureFailed, err
-	}
-
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := EnsureDeep(item, ctx); err != nil {
-			return EnsureFailed, fmt.Errorf("file slot item %q: %w", name, err)
-		}
-	}
-
-	return EnsureEnsured, nil
 }

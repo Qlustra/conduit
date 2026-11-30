@@ -300,31 +300,6 @@ func (s *LinkSlot[T]) Ensure(ctx Context) error {
 	return s.root.Ensure(ctx)
 }
 
-// EnsureDeep ensures the slot root and visits all currently cached items.
-//
-// It does not invent uncached entries or materialize the link entries
-// themselves.
-func (s *LinkSlot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
-	if err := s.root.Ensure(ctx); err != nil {
-		return EnsureFailed, err
-	}
-
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := EnsureDeep(any(&item), ctx); err != nil {
-			return EnsureFailed, fmt.Errorf("link slot item %q: %w", name, err)
-		}
-	}
-
-	return EnsureEnsured, nil
-}
-
 func isSymlinkPath(path string) (bool, error) {
 	info, err := os.Lstat(path)
 	if err != nil {

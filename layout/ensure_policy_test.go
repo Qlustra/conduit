@@ -2,47 +2,42 @@ package layout
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
-func TestEnsureDeepPolicyCanLimitMaterializedNodeKinds(t *testing.T) {
-	type root struct {
-		Assets Dir         `layout:"assets"`
-		Readme File        `layout:"README.md"`
-		Config testMapFile `layout:"config.json"`
-	}
-
-	var layout root
+func TestNodeEnsurePolicies(t *testing.T) {
 	base := t.TempDir()
+	dirAllowed := NewDir(filepath.Join(base, "dir-allowed"))
+	dirDenied := NewDir(filepath.Join(base, "dir-denied"))
+	fileAllowed := NewFile(filepath.Join(base, "file-allowed"))
+	fileDenied := NewFile(filepath.Join(base, "file-denied"))
 
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
+	if err := dirAllowed.Ensure(Context{DirMode: 0o755, EnsurePolicy: EnsureDirs}); err != nil {
+		t.Fatalf("allowed Dir.Ensure() error = %v", err)
+	}
+	if err := dirDenied.Ensure(Context{DirMode: 0o755, EnsurePolicy: EnsureFiles}); err != nil {
+		t.Fatalf("denied Dir.Ensure() error = %v", err)
+	}
+	if _, err := os.Stat(dirAllowed.Path()); err != nil {
+		t.Fatalf("allowed directory missing: %v", err)
+	}
+	if _, err := os.Stat(dirDenied.Path()); !os.IsNotExist(err) {
+		t.Fatalf("denied directory stat error = %v, want not-exist", err)
 	}
 
-	var report Report
-	ctx := DefaultContext
-	ctx.EnsurePolicy = EnsureDirs
-	ctx.Reporter = &report
-
-	if _, err := EnsureDeep(&layout, ctx); err != nil {
-		t.Fatalf("EnsureDeep() error = %v", err)
+	if err := fileAllowed.Ensure(Context{FileMode: 0o644, EnsurePolicy: EnsureFiles}); err != nil {
+		t.Fatalf("allowed File.Ensure() error = %v", err)
 	}
-
-	if _, err := os.Stat(layout.Assets.Path()); err != nil {
-		t.Fatalf("os.Stat(assets) error = %v", err)
+	if err := fileDenied.Ensure(Context{FileMode: 0o644, EnsurePolicy: EnsureDirs}); err != nil {
+		t.Fatalf("denied File.Ensure() error = %v", err)
 	}
-	if _, err := os.Stat(layout.Readme.Path()); !os.IsNotExist(err) {
-		t.Fatalf("os.Stat(readme) err = %v, want not-exist", err)
+	if _, err := os.Stat(fileAllowed.Path()); err != nil {
+		t.Fatalf("allowed file missing: %v", err)
 	}
-	if _, err := os.Stat(layout.Config.Path()); !os.IsNotExist(err) {
-		t.Fatalf("os.Stat(config) err = %v, want not-exist", err)
+	if _, err := os.Stat(fileDenied.Path()); !os.IsNotExist(err) {
+		t.Fatalf("denied file stat error = %v, want not-exist", err)
 	}
-
-	assertEntries(t, report.Entries(), []Entry{
-		{Op: OpEnsure, Path: layout.Assets.Path(), Result: EnsureEnsured},
-		{Op: OpEnsure, Path: layout.Readme.Path(), Result: EnsureSkippedPolicy},
-		{Op: OpEnsure, Path: layout.Config.Path(), Result: EnsureSkippedPolicy},
-	})
 }
 
 func TestEnsurePolicyHelpers(t *testing.T) {
@@ -69,39 +64,4 @@ func TestEnsurePolicyHelpers(t *testing.T) {
 	if policy != EnsureDirs {
 		t.Fatalf("policy with unknown bits allowed = %v, want EnsureDirs", policy)
 	}
-}
-
-func TestEnsureDeepPolicyCanEnsureSyncablesWithoutRawFiles(t *testing.T) {
-	type root struct {
-		Readme File        `layout:"README.md"`
-		Config testMapFile `layout:"config.json"`
-	}
-
-	var layout root
-	base := t.TempDir()
-
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	var report Report
-	ctx := DefaultContext
-	ctx.EnsurePolicy = EnsureSyncables
-	ctx.Reporter = &report
-
-	if _, err := EnsureDeep(&layout, ctx); err != nil {
-		t.Fatalf("EnsureDeep() error = %v", err)
-	}
-
-	if _, err := os.Stat(layout.Readme.Path()); !os.IsNotExist(err) {
-		t.Fatalf("os.Stat(readme) err = %v, want not-exist", err)
-	}
-	if _, err := os.Stat(layout.Config.Path()); err != nil {
-		t.Fatalf("os.Stat(config) error = %v", err)
-	}
-
-	assertEntries(t, report.Entries(), []Entry{
-		{Op: OpEnsure, Path: layout.Readme.Path(), Result: EnsureSkippedPolicy},
-		{Op: OpEnsure, Path: layout.Config.Path(), Result: EnsureEnsured},
-	})
 }

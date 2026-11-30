@@ -59,13 +59,13 @@ Fields:
 - `DirMode`: mode used when creating directories
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
-- `EnsurePolicy`: selects which node kinds `Ensure` and `EnsureDeep` may materialize
+- `EnsurePolicy`: selects which node kinds node-level `Ensure` may materialize
 - `SyncPolicy`: selects which stateful memory states `Sync` may write, with optional disk-state filters
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
 - `TempDir`: custom staging directory used when `TempFilePlacement` is `TempFileDir`
-- `Reporter`: optional sink for per-path deep-operation results
+- `Reporter`: optional sink for caller-recorded path-level results; local operations do not invoke it automatically
 
 Notable behavior:
 
@@ -76,7 +76,7 @@ Notable behavior:
 - when `PathSafetyPolicy` is zero, mutating typed filesystem operations reject symlink parents
 - when `WritePolicy` is zero, `File.WriteBytes` rewrites directly
 - when `TempFilePlacement` is zero, atomic writes use the system temp directory
-- when `Reporter` is nil, deep operations do not collect traversal reports
+- local operations do not infer topology or produce traversal reports
 
 ### `EnsurePolicy`
 
@@ -86,7 +86,7 @@ type EnsurePolicy uint8
 
 Description:
 
-- bitmask policy that filters which node kinds `Ensure` and `EnsureDeep` may materialize
+- bitmask policy that filters which node kinds node-level `Ensure` may materialize
 
 Constants:
 
@@ -212,7 +212,7 @@ type Report struct { ... }
 
 Description:
 
-- in-memory collector for operation entries recorded during deep traversal
+- in-memory collector for path-level operation entries explicitly recorded by callers
 
 Notable methods:
 
@@ -338,36 +338,6 @@ Notable behavior:
 - allocates tagged pointer-to-struct fields as needed
 - only fields tagged with `layout:"..."` are composed
 - layout tags must stay within the original compose root; absolute tags and escaping relative tags return an error
-
-### `EnsureDeep`
-
-```go
-func EnsureDeep(target any, ctx Context) (conduit.ResultCode, error)
-```
-
-Description:
-
-- recursively materializes declared structure on disk
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: directory and file permission settings
-
-Returns:
-
-- `ResultCode`: semantic ensure outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- creates `layout.Dir`, `layout.File`, and `layout.Exec` nodes as required by the layout
-- ensures syncable stateful wrappers only when `ctx.EnsurePolicy` includes them
-- records `EnsureSkippedPolicy` for visited nodes skipped by `ctx.EnsurePolicy`
-- only ensures cached slot items such as `layout.Slot[T]`, `layout.FileSlot[T]`, and `layout.LinkSlot[T]`
-- does not load stateful content
-- does not discover new slot items from disk
-- returns an error if `target` is nil
 
 ### `Sync`
 

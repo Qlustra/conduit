@@ -222,29 +222,3 @@ func TestLinkDeleteRemovesSymlinkAndKeepsTargetKindChecksLocal(t *testing.T) {
 		t.Fatalf("DiskState() = %v, want %v", got, DiskMissing)
 	}
 }
-
-func TestEnsureDeepDoesNotMaterializeLinks(t *testing.T) {
-	type project struct {
-		Root   Dir  `layout:"."`
-		Config File `layout:"config.yaml"`
-		Link   Link `layout:"config.link"`
-	}
-
-	var layout project
-	base := t.TempDir()
-
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	if _, err := EnsureDeep(&layout, DefaultContext); err != nil {
-		t.Fatalf("EnsureDeep() error = %v", err)
-	}
-
-	if _, err := os.Stat(layout.Config.Path()); err != nil {
-		t.Fatalf("os.Stat(config) error = %v", err)
-	}
-	if _, err := os.Lstat(layout.Link.Path()); !os.IsNotExist(err) {
-		t.Fatalf("os.Lstat(link) error = %v, want not-exist", err)
-	}
-}

@@ -208,7 +208,7 @@ Useful methods on the typed wrappers:
 
 Notable behavior:
 
-- `Link` does not implement ensure semantics. `EnsureDeep` leaves declared links alone.
+- `Link` does not implement ensure semantics; set its target and call `Sync` to create the link entry.
 - `Load()` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
 - `Scan()` and `Load()` fail when the path exists but is not a symlink.
 - `Sync(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
@@ -256,8 +256,6 @@ Useful methods:
 
 - `At(name)` composes and caches an item lazily.
 - `MustAt(name)` is the panicking version of `At`.
-- `Add(name, ctx)` ensures the child root; for a new name it composes the item, ensures its declared structure, and
-  caches it. A cached item is returned without deep ensuring.
 - `Delete(name)` removes the child tree from disk when it exists and evicts the cached item.
 - `Get(name)` reads the cache without composing.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the slot field's own declared layout fragment.
@@ -296,11 +294,9 @@ configs/
   worker.yaml
 ```
 
-Useful methods mirror `Slot[T]`, but with file semantics:
+Useful methods include `At` lookup and cache management, but no `Add`:
 
 - `At(name)` composes and caches an item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root and calls `EnsureDeep` on the item, whether it is already cached or newly
-  composed.
 - `Delete(name)` removes the child file from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless the child path already exists on disk as a regular file.
 - `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
@@ -331,8 +327,8 @@ context/
 Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root, composes the link item, and caches it without calling `EnsureDeep`. The link
-  itself is materialized by calling `Sync` on the link node.
+- `Add(name, ctx)` ensures the slot root and obtains or composes and caches the link item. It does not materialize the
+  link; set its target and call `Sync` on the link node.
 - `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
 - `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
@@ -359,10 +355,9 @@ The tag is always resolved relative to the containing struct's root. `layout:"."
 
 Tags must remain inside the original `Compose` root. Absolute tags are rejected, and relative tags that would resolve outside the compose root fail composition.
 
-The supported package-level `EnsureDeep` operation also recurses through
-anonymous embedded fields. Conduit does not provide recursive discover, load,
-scan, or sync walkers. Obtain cached slot members explicitly and call their
-node-level operations, such as `Format.Sync` or `Link.Sync`.
+Conduit does not provide automatic recursive topology traversal. Obtain known
+slot members with `At` and call their node-level operations explicitly, such as
+`Ensure`, `Format.Sync`, or `Link.Sync`.
 
 Nested structs work naturally:
 
