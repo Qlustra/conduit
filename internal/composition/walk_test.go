@@ -2,6 +2,7 @@ package composition_test
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -80,7 +81,7 @@ func TestWalkVisitsAllRolesDepthFirstWithLiveAddresses(t *testing.T) {
 	}
 	depths := []int{1, 1, 1, 2, 2, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1}
 	var got []expectedVisit
-	err := composition.Walk(&chart, func(v composition.Visit) error {
+	err := composition.Walk("root", &chart, func(v composition.Visit) error {
 		if v.Token == nil || v.Location == nil || v.Address == nil {
 			t.Fatalf("visit has missing metadata: %+v", v)
 		}
@@ -93,7 +94,7 @@ func TestWalkVisitsAllRolesDepthFirstWithLiveAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := composition.Walk(&chart, nil); err != nil {
+	if err := composition.Walk("root", &chart, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != len(want) {
@@ -133,6 +134,66 @@ func TestWalkVisitsAllRolesDepthFirstWithLiveAddresses(t *testing.T) {
 	}
 }
 
+func TestWalkCarriesScopedPaths(t *testing.T) {
+	target := struct {
+		Apps struct {
+			Backend struct {
+				Config layout.File `conduit:"file" path:"config.yaml"`
+			} `conduit:"junction" path:"backend"`
+			Terminal layout.Dir  `conduit:"dir" path:"."`
+			Index    layout.File `conduit:"file" path:"index.txt"`
+		} `conduit:"junction" path:"apps"`
+		RootReadme layout.File `conduit:"file" path:"README.md"`
+		Empty      struct{}    `conduit:"junction" path:"empty"`
+	}{}
+
+	type expectedVisit struct {
+		base  string
+		path  string
+		depth int
+		addr  any
+	}
+	apps := filepath.Join("root", "apps")
+	backend := filepath.Join(apps, "backend")
+	want := []expectedVisit{
+		{"root", apps, 1, &target.Apps},
+		{apps, backend, 2, &target.Apps.Backend},
+		{backend, filepath.Join(backend, "config.yaml"), 3, &target.Apps.Backend.Config},
+		{apps, apps, 2, &target.Apps.Terminal},
+		{apps, filepath.Join(apps, "index.txt"), 2, &target.Apps.Index},
+		{"root", filepath.Join("root", "README.md"), 1, &target.RootReadme},
+		{"root", filepath.Join("root", "empty"), 1, &target.Empty},
+	}
+	var got []expectedVisit
+	err := composition.Walk("root", &target, func(v composition.Visit) error {
+		if v.Prefix.Root != "root" {
+			t.Errorf("visit prefix root = %q, want %q", v.Prefix.Root, "root")
+		}
+		got = append(got, expectedVisit{v.Prefix.Base, v.Path, v.Encounter.Depth(), v.Address})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("visits = %d, want %d: %#v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i].base != want[i].base {
+			t.Errorf("visit %d base = %q, want %q", i, got[i].base, want[i].base)
+		}
+		if got[i].path != want[i].path {
+			t.Errorf("visit %d path = %q, want %q", i, got[i].path, want[i].path)
+		}
+		if got[i].depth != want[i].depth {
+			t.Errorf("visit %d depth = %d, want %d", i, got[i].depth, want[i].depth)
+		}
+		if reflect.ValueOf(got[i].addr).Pointer() != reflect.ValueOf(want[i].addr).Pointer() {
+			t.Errorf("visit %d address = %v, want live field address %v", i, got[i].addr, want[i].addr)
+		}
+	}
+}
+
 func tokenFamily(token any) string {
 	switch token.(type) {
 	case *grammar.Junction:
@@ -165,7 +226,7 @@ func tokenFamily(token any) string {
 }
 
 func TestWalkNoopAndRootValidation(t *testing.T) {
-	if err := composition.Walk((*walkChart)(nil), func(composition.Visit) error {
+	if err := composition.Walk("root", (*walkChart)(nil), func(composition.Visit) error {
 		t.Fatal("visited nil target")
 		return nil
 	}); err == nil {
@@ -173,12 +234,12 @@ func TestWalkNoopAndRootValidation(t *testing.T) {
 	}
 	var pointer *walkChart
 	for _, target := range []any{nil, walkChart{}, new(int), &pointer} {
-		if err := composition.Walk(target, nil); err == nil {
+		if err := composition.Walk("root", target, nil); err == nil {
 			t.Errorf("invalid target %T accepted", target)
 		}
 	}
 	chart := walkChart{}
-	if err := composition.Walk(&chart, nil); err != nil {
+	if err := composition.Walk("root", &chart, nil); err != nil {
 		t.Fatalf("nil visitor: %v", err)
 	}
 }
@@ -188,7 +249,7 @@ func TestWalkRejectsIncompatibleCarrier(t *testing.T) {
 		File string `conduit:"file" path:"file"`
 	}{}
 	calls := 0
-	err := composition.Walk(&target, func(composition.Visit) error { calls++; return nil })
+	err := composition.Walk("root", &target, func(composition.Visit) error { calls++; return nil })
 	if err == nil || !strings.Contains(err.Error(), "populate grammar") {
 		t.Fatalf("Walk error = %v, want grammar population failure", err)
 	}
@@ -201,7 +262,7 @@ func TestWalkPreservesVisitorError(t *testing.T) {
 	sentinel := errors.New("stop")
 	chart := walkChart{}
 	calls := 0
-	err := composition.Walk(&chart, func(composition.Visit) error {
+	err := composition.Walk("root", &chart, func(composition.Visit) error {
 		calls++
 		return sentinel
 	})

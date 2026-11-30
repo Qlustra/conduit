@@ -3,6 +3,7 @@ package composition
 
 import (
 	"fmt"
+	"path/filepath"
 	"reflect"
 
 	"github.com/qlustra/conduit/internal/grammar"
@@ -17,19 +18,29 @@ type Visit struct {
 	Token     any
 	Location  *sail.ChartLocation
 	Address   any
+	// Prefix is the context inherited by this declaration, before its path is added.
+	Prefix Prefix
+	// Path is the accumulated lexical path; it has not been validated or bound.
+	Path string
 }
 
-type occurrence interface {
+// Prefix is the inherited lexical composition context for an occurrence.
+type Prefix struct {
+	Root string // original composition root
+	Base string // current accumulated path
+}
+
+type locationProvider interface {
 	ChartLocation() (*sail.ChartLocation, logic.Check)
 }
 
 // Walk surveys declarations in depth-first Chart order. Sail surveys a model of
 // the root type; each visit resolves that model position against target. A nil
-// visitor omits callbacks but still resolves fields. No paths are interpreted
-// and no layout operations run.
+// visitor omits callbacks but still resolves fields. Paths are accumulated
+// lexically; this does not validate composition path safety. No layout operations run.
 // After a visitor or resolution error, Survey continues but further resolution
 // and visitor calls are suppressed.
-func Walk(target any, visit func(Visit) error) error {
+func Walk(root string, target any, visit func(Visit) error) error {
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Type().Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("composition: target must be a non-nil pointer to a struct")
@@ -43,31 +54,41 @@ func Walk(target any, visit func(Visit) error) error {
 		return fmt.Errorf("composition: populate grammar: %w", err)
 	}
 	var walkErr error
-	err = nav.Survey(model, sail.ChartOrder, struct{}{},
-		sail.Select[occurrence]().Encounter(func(at sail.Encounter, prefix struct{}, token occurrence) struct{} {
-			if walkErr != nil {
-				return prefix
+	emit := func(at sail.Encounter, prefix Prefix, path string, token locationProvider) {
+		if walkErr != nil {
+			return
+		}
+		location, check := token.ChartLocation()
+		if !check.OK() {
+			walkErr = fmt.Errorf("composition: locate declaration: %s", check.Why())
+			return
+		}
+		field, check := location.Resolve(target)
+		if !check.OK() {
+			walkErr = fmt.Errorf("composition: resolve declaration: %s", check.Why())
+			return
+		}
+		address, check := field.Address()
+		if !check.OK() {
+			walkErr = fmt.Errorf("composition: address declaration: %s", check.Why())
+			return
+		}
+		if visit != nil {
+			if err := visit(Visit{Encounter: at, Token: token, Location: location, Address: address, Prefix: prefix, Path: path}); err != nil {
+				walkErr = fmt.Errorf("composition: visit declaration: %w", err)
 			}
-			location, check := token.ChartLocation()
-			if !check.OK() {
-				walkErr = fmt.Errorf("composition: locate declaration: %s", check.Why())
-				return prefix
-			}
-			field, check := location.Resolve(target)
-			if !check.OK() {
-				walkErr = fmt.Errorf("composition: resolve declaration: %s", check.Why())
-				return prefix
-			}
-			address, check := field.Address()
-			if !check.OK() {
-				walkErr = fmt.Errorf("composition: address declaration: %s", check.Why())
-				return prefix
-			}
-			if visit != nil {
-				if err := visit(Visit{Encounter: at, Token: token, Location: location, Address: address}); err != nil {
-					walkErr = fmt.Errorf("composition: visit declaration: %w", err)
-				}
-			}
+		}
+	}
+	root = filepath.Clean(root)
+	err = nav.Survey(model, sail.ChartOrder, Prefix{Root: root, Base: root},
+		sail.Select[*grammar.Junction]().Encounter(func(at sail.Encounter, prefix Prefix, token *grammar.Junction) Prefix {
+			next := prefix
+			next.Base = filepath.Join(prefix.Base, token.Path.Get())
+			emit(at, prefix, next.Base, token)
+			return next
+		}),
+		sail.Select[grammar.Handler]().Encounter(func(at sail.Encounter, prefix Prefix, token grammar.Handler) Prefix {
+			emit(at, prefix, filepath.Join(prefix.Base, token.PathFeature().Get()), token)
 			return prefix
 		}),
 	)
