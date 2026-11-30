@@ -4,42 +4,44 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/qlustra/conduit/formats"
 	"github.com/qlustra/conduit/internal/grammar"
+	"github.com/qlustra/conduit/layout"
 	"github.com/qlustra/sail"
 	"github.com/qlustra/sail/legend"
 )
 
-// These fixtures describe families, not carrier admission; they will evolve with acceptance.
 type candidateEntries struct {
-	Exec     struct{} `conduit:"executable" path:"exec"`
-	Format   struct{} `conduit:"format" path:"format"`
-	Template struct{} `conduit:"template" path:"template"`
-	Link     struct{} `conduit:"any-link" path:"link"`
-	FileLink struct{} `conduit:"file-link" path:"file-link"`
-	DirLink  struct{} `conduit:"dir-link" path:"dir-link"`
-	Slot     struct{} `conduit:"dir-slot" path:"slot"`
-	FileSlot struct{} `conduit:"file-slot" path:"file-slot"`
-	LinkSlot struct{} `conduit:"link-slot" path:"link-slot"`
+	Exec     layout.Exec                   `conduit:"executable" path:"exec"`
+	Format   formats.JSONFile[struct{}]    `conduit:"format" path:"format"`
+	Template layout.TextTemplate[struct{}] `conduit:"template" path:"template"`
+	Link     layout.Link                   `conduit:"any-link" path:"link"`
+	FileLink layout.FileLink               `conduit:"file-link" path:"file-link"`
+	DirLink  layout.DirLink                `conduit:"dir-link" path:"dir-link"`
+	Slot     layout.Slot[struct{}]         `conduit:"dir-slot" path:"slot"`
+	FileSlot layout.FileSlot[struct{}]     `conduit:"file-slot" path:"file-slot"`
+	LinkSlot layout.LinkSlot[layout.Link]  `conduit:"link-slot" path:"link-slot"`
+}
+
+type familyChart struct {
+	Exec     layout.Exec                   `conduit:"executable" path:"exec"`
+	Format   formats.JSONFile[struct{}]    `conduit:"format" path:"format"`
+	Template layout.TextTemplate[struct{}] `conduit:"template" path:"template"`
+	Link     layout.Link                   `conduit:"any-link" path:"link"`
+	Nested   candidateEntries              `conduit:"junction" path:"nested"`
+	FileLink layout.FileLink               `conduit:"file-link" path:"file-link"`
+	DirLink  layout.DirLink                `conduit:"dir-link" path:"dir-link"`
+	Slot     layout.Slot[struct{}]         `conduit:"dir-slot" path:"slot"`
+	FileSlot layout.FileSlot[struct{}]     `conduit:"file-slot" path:"file-slot"`
+	LinkSlot layout.LinkSlot[layout.Link]  `conduit:"link-slot" path:"link-slot"`
 }
 
 func TestCandidateFamilies(t *testing.T) {
-	chart := struct {
-		Exec     struct{}         `conduit:"executable" path:"exec"`
-		Format   struct{}         `conduit:"format" path:"format"`
-		Template struct{}         `conduit:"template" path:"template"`
-		Link     struct{}         `conduit:"any-link" path:"link"`
-		Nested   candidateEntries `conduit:"junction" path:"nested"`
-		FileLink struct{}         `conduit:"file-link" path:"file-link"`
-		DirLink  struct{}         `conduit:"dir-link" path:"dir-link"`
-		Slot     struct{}         `conduit:"dir-slot" path:"slot"`
-		FileSlot struct{}         `conduit:"file-slot" path:"file-slot"`
-		LinkSlot struct{}         `conduit:"link-slot" path:"link-slot"`
-	}{}
 	nav, err := sail.Compile[grammar.Layout]()
 	if err != nil {
 		t.Fatal(err)
 	}
-	model, err := nav.Populate(chart)
+	model, err := nav.Build[familyChart]()
 	if err != nil {
 		t.Fatal(err)
 	}

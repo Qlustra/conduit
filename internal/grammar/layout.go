@@ -1,5 +1,5 @@
 // Package grammar describes Conduit declarations, not live filesystem nodes.
-// Families name declaration roles; carrier acceptance and composition behavior are not implemented here yet.
+// Families accept carriers satisfying their minimum declaration role; composition behavior is not implemented here yet.
 package grammar
 
 import "github.com/qlustra/sail/legend"
