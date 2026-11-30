@@ -3,6 +3,8 @@ package layout
 import (
 	"bytes"
 	texttemplate "text/template"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 type textCodec struct{}
@@ -21,6 +23,7 @@ func (textCodec) Unmarshal(data []byte) (string, error) {
 // a separate in-memory render context used by template and custom render flows.
 type TextTemplate[C any] struct {
 	Format[string, textCodec]
+	carrier.TemplateRole
 	context *C
 }
 

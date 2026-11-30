@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 var (
@@ -18,6 +20,7 @@ var (
 // Exec is a File with executable creation and process-launch helpers.
 type Exec struct {
 	File
+	carrier.ExecutableRole
 }
 
 // NewExec returns a standalone executable file handle for path.

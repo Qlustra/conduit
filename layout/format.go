@@ -3,6 +3,8 @@ package layout
 import (
 	"fmt"
 	"os"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // Format is a codec-backed typed file with explicit disk and memory state.
@@ -16,6 +18,7 @@ import (
 // formats.TOMLFile, and formats.EnvFile embed Format with a fixed codec.
 type Format[T any, C Codec[T]] struct {
 	File
+	carrier.FormatRole
 	content *T
 	disk    DiskState
 	memory  MemoryState

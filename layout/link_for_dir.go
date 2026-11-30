@@ -1,10 +1,15 @@
 package layout
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/qlustra/conduit/internal/carrier"
+)
 
 // DirLink is a Link that exposes the resolved target as a Dir handle.
 type DirLink struct {
 	Link
+	carrier.DirLinkRole
 }
 
 // TargetDir returns a checked handle for the cached target, even if it is missing.

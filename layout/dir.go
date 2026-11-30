@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // Dir is a stateless handle to a directory path.
@@ -15,6 +17,7 @@ import (
 // compose-base-relative metadata in addition to its filesystem path.
 type Dir struct {
 	node
+	carrier.DirectoryRole
 }
 
 // NewDir returns a standalone directory handle for path.
@@ -24,7 +27,7 @@ func NewDir(path string) Dir {
 
 func newDirWithCompose(path string, composeBase string, composed bool) Dir {
 	dir := Dir{
-		node{
+		node: node{
 			path: filepath.Clean(path),
 		},
 	}

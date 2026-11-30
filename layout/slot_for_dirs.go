@@ -6,6 +6,8 @@ import (
 	"os"
 	"sort"
 	"sync"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // SlotEntry is one cached key-item pair returned by Slot.Entries.
@@ -19,6 +21,7 @@ type SlotEntry[T any] struct {
 // Each key maps to one child root below the slot path. Slot caches composed
 // items in memory; callers manage membership explicitly.
 type Slot[T any] struct {
+	carrier.DirSlotRole
 	root  Dir
 	mu    sync.RWMutex
 	items map[string]T

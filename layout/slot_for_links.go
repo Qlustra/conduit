@@ -6,6 +6,8 @@ import (
 	"os"
 	"sort"
 	"sync"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // LinkSlotItem is the built-in link node family supported by LinkSlot.
@@ -24,6 +26,7 @@ type LinkSlotEntry[T LinkSlotItem] struct {
 // Each key maps directly to a symlink path below the slot root. LinkSlot caches
 // composed items in memory; callers manage membership explicitly.
 type LinkSlot[T LinkSlotItem] struct {
+	carrier.LinkSlotRole
 	root  Dir
 	mu    sync.RWMutex
 	items map[string]T

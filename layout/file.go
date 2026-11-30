@@ -7,6 +7,8 @@ import (
 	"hash"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // File is a stateless handle to a regular file path.
@@ -16,6 +18,7 @@ import (
 // compose-base-relative metadata in addition to its filesystem path.
 type File struct {
 	node
+	carrier.FileRole
 }
 
 // NewFile returns a standalone file handle for path.
@@ -25,7 +28,7 @@ func NewFile(path string) File {
 
 func newFileWithCompose(path string, composeBase string, composed bool) File {
 	file := File{
-		node{
+		node: node{
 			path: filepath.Clean(path),
 		},
 	}

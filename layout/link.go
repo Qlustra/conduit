@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // Link models a symlink entry with explicit disk and memory state.
@@ -13,6 +15,7 @@ import (
 // the target path when asked.
 type Link struct {
 	node
+	carrier.AnyLinkRole
 	//path         string
 	//composeBase  string
 	//composedBase bool

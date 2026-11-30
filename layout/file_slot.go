@@ -6,6 +6,8 @@ import (
 	"os"
 	"sort"
 	"sync"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 // FileSlotEntry is one cached key-item pair returned by FileSlot.Entries.
@@ -19,6 +21,7 @@ type FileSlotEntry[T any] struct {
 // Each key maps directly to a file path below the slot root. FileSlot caches
 // composed items in memory; callers manage membership explicitly.
 type FileSlot[T any] struct {
+	carrier.FileSlotRole
 	root  Dir
 	mu    sync.RWMutex
 	items map[string]T
