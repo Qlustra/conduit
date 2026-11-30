@@ -214,7 +214,7 @@ This works well when the layout owns the link entry but not the target payload:
 
 - `SharedEnv` can point at a checked-in `.env` template or a generated secret file
 - `Cache` can point several services at one shared dependency cache directory
-- `SyncDeep` manages only the symlink nodes; the linked file or directory stays under separate ownership
+- `Link.Sync` manages only the symlink entry; the linked file or directory stays under separate ownership
 
 ## Tenant directories
 

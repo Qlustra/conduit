@@ -129,7 +129,7 @@ func (f Format[T, C]) ReadIfExists() (T, bool, error) {
 // the file is missing.
 //
 // When the file is missing, the default is cached and memory state becomes
-// MemoryDirty. Nothing is written until Save, Sync, or SyncDeep is called.
+// MemoryDirty. Nothing is written until Save or Sync is called.
 func (f *Format[T, C]) LoadOrInit(defaultValue T) error {
 	loaded, err := f.Load()
 	if err != nil {

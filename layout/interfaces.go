@@ -81,8 +81,7 @@ type DeepDiscoverer interface {
 // Sync
 
 var (
-	syncerType     = reflect.TypeOf((*Syncer)(nil)).Elem()
-	deepSyncerType = reflect.TypeOf((*DeepSyncer)(nil)).Elem()
+	syncerType = reflect.TypeOf((*Syncer)(nil)).Elem()
 )
 
 // Syncer is implemented by stateful values that can write eligible cached
@@ -233,7 +232,7 @@ const (
 	// OpScan identifies a scan operation.
 	OpScan
 
-	// OpSync identifies SyncDeep.
+	// OpSync identifies Sync.
 	OpSync
 
 	// OpValidate identifies validation.

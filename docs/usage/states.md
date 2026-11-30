@@ -144,8 +144,8 @@ After this:
 For a typed file, `Discover` has the same state effect as `Scan`.
 
 They are shallow node operations. Conduit does not provide automatic discover,
-load, or scan traversal; `EnsureDeep` and `SyncDeep` still recurse through cached
-slot children.
+load, scan, or sync traversal. Obtain cached slot children explicitly and invoke
+the operation on each node.
 
 ### `Load` is authoritative for memory
 
@@ -179,7 +179,7 @@ That means the resulting combination is intentionally:
 - disk missing
 - memory dirty
 
-The default is only written if you later call `Save`, `Sync`, or `SyncDeep`.
+The default is only written if you later call `Save` or `Sync` on that format.
 
 ### `Save` and `Sync` are not identical
 

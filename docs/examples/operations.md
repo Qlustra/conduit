@@ -18,7 +18,7 @@ svc.Config.Set(ServiceConfig{
 	Port: 8080,
 })
 
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
+_, _ = svc.Config.Sync(conduit.DefaultContext)
 ```
 
 Why the sequence matters:
@@ -26,7 +26,7 @@ Why the sequence matters:
 - `Compose` binds paths
 - `EnsureDeep` creates the static roots
 - `Add` creates one explicit dynamic child
-- `SyncDeep` persists the in-memory config
+- `Config.Sync` persists that node's in-memory config
 
 ## Sync only dirty content
 
@@ -36,7 +36,7 @@ Goal: avoid rewriting typed files that are already loaded or already synced.
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfDirty
 
-_, _ = conduit.SyncDeep(&ws, ctx)
+_, _ = svc.Config.Sync(ctx)
 ```
 
 Why the policy matters:
@@ -65,16 +65,17 @@ if loaded {
 	cfg := svc.Config.MustGet()
 	cfg.Port = 9090
 	svc.Config.Set(cfg)
-	_, err = conduit.SyncDeep(svc, conduit.DefaultContext)
+	_, err = svc.Config.Sync(conduit.DefaultContext)
 }
 return err
 ```
 
 Use `svc.Config.Discover()` or `svc.Config.Scan()` to update disk knowledge for
 that typed file without loading or replacing its cached content. These shallow
-operations do not enumerate other slot items. The subsequent `SyncDeep` call is
-the supported recursive sync operation; Conduit provides no replacement
-discovery/load/scan traversal or higher-level recipe engine.
+operations do not enumerate other slot items. The subsequent local `Sync` call
+persists only that typed file; call `Sync` separately for any other relevant
+format-backed or link node. Conduit provides no discovery/load/scan traversal or
+higher-level recipe engine.
 
 ## Initialize defaults lazily
 
@@ -135,7 +136,9 @@ Why the sequence matters:
 
 ## Collect a traversal report
 
-Goal: inspect what a deep operation actually visited and whether it skipped, wrote, validated, or failed per path.
+Goal: inspect what a deep Ensure operation actually visited and whether it
+skipped, ensured, or failed per path. Local `Sync` returns only that node's result
+and does not collect a traversal report.
 
 ```go
 var report conduit.Report
@@ -143,7 +146,7 @@ var report conduit.Report
 ctx := conduit.DefaultContext
 ctx.Reporter = &report
 
-_, _ = conduit.SyncDeep(&ws, ctx)
+_, _ = conduit.EnsureDeep(&ws, ctx)
 
 entries := report.Entries()
 tree := report.RenderTree()
@@ -154,8 +157,8 @@ _ = tree
 
 Why this is useful:
 
-- `ResultCode` on the root only tells you the top-level outcome
-- the report lets you inspect per-path results for the supported `EnsureDeep` and `SyncDeep` operations
+- `ResultCode` on the Ensure root tells you the top-level outcome
+- the report lets you inspect per-path results from `EnsureDeep`
 - `RenderTree()` is useful when you want one human-readable summary for logs or tests
 
 Validation options remain available to node-level validation implementations;

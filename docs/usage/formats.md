@@ -67,7 +67,8 @@ err := service.YAML.LoadOrInit(ServiceConfig{
 })
 ```
 
-If the file is missing, the default is stored in memory and marked dirty. It is not written until you call `Save`, `Sync`, or `SyncDeep`.
+If the file is missing, the default is stored in memory and marked dirty. It is
+not written until you call `Save` or `Sync` on this format.
 
 When you want to apply defaults without touching disk, wrappers can use `SetDefault(...)` inside `Default() error` and call that node-level hook explicitly. Conduit does not provide a package-level recursive default pass.
 
@@ -109,19 +110,19 @@ service.YAML.Set(ServiceConfig{
 err := service.YAML.Save(conduit.DefaultContext)
 ```
 
-Or as part of a larger layout:
+For an individual typed file:
 
 ```go
-_, err := conduit.SyncDeep(&workspace, conduit.DefaultContext)
+_, err := service.YAML.Sync(conduit.DefaultContext)
 ```
 
-To avoid rewriting already-synced or freshly-loaded files during a larger pass:
+To avoid rewriting an already-synced or freshly-loaded value:
 
 ```go
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfDirty
 
-_, err := conduit.SyncDeep(&workspace, ctx)
+_, err := service.YAML.Sync(ctx)
 ```
 
 To persist initialization defaults only after the file has been observed missing:
@@ -293,7 +294,7 @@ if err != nil {
 }
 file.SetRendered(rendered)
 
-_, err = conduit.SyncDeep(&workspace, conduit.DefaultContext)
+_, err = file.Sync(conduit.DefaultContext)
 return err
 ```
 
@@ -301,7 +302,7 @@ This keeps rendering explicit:
 
 - `SetContext` prepares render inputs in memory
 - `RenderTemplate` derives raw text; `SetRendered` stores it in cached file content
-- `SyncDeep` persists the rendered text to disk
+- `Sync` on the text-template node persists the rendered text to disk
 
 Defaults fit into the same phase model:
 

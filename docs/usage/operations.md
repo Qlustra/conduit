@@ -45,17 +45,17 @@ For slot types such as `Slot[T]`, `FileSlot[T]`, and `LinkSlot[T]`, only cached 
 
 ## Sync
 
-`SyncDeep(target, ctx)` writes sync-eligible in-memory state back to disk:
+Stateful nodes such as format-backed files, text templates, and links provide a
+local `Sync(ctx)` operation:
 
 ```go
-_, err := conduit.SyncDeep(&ws, conduit.DefaultContext)
+_, err := svc.Config.Sync(conduit.DefaultContext)
 ```
 
 What it does:
 
 - writes sync-eligible in-memory state for format-backed files, text templates, and links
-- syncs already cached slot items recursively
-- runs the slot, file-slot, and link-slot preparation ensure phase under the same `ctx.EnsurePolicy`
+- writes only the node on which `Sync` is called
 - allows callers to choose rewrite behavior per sync pass
 
 What it does not do:
@@ -65,7 +65,10 @@ What it does not do:
 - delete files or directories that are missing from memory
 - merge disk content with memory content
 
-For stateful nodes, `Sync` returns a skipped result when no syncable value is cached or when the current memory state is excluded by `ctx.SyncPolicy`.
+For a stateful node, `Sync` returns a skipped result when no syncable value is
+cached or when the current memory state is excluded by `ctx.SyncPolicy`. To sync
+multiple nodes, call `Sync` on each relevant node; a local call does not visit
+other nodes or produce a traversal report.
 
 ## Shallow node operations
 
@@ -77,30 +80,30 @@ node-level operations.
 
 Conduit provides no package-level `LoadDeep`, `DiscoverDeep`, or `ScanDeep`
 walkers, and slot types do not provide recursive load, discover, or scan methods.
-They retain `EnsureDeep` and `SyncDeep` methods for cached items. The
-`DeepDefaulter`, `DeepRenderer`, `DeepValidator`, `DeepDiscoverer`, `DeepLoader`,
-and `DeepScanner` interfaces remain contracts for custom implementations, but
+`DeepSyncer`, `DeepDefaulter`, `DeepRenderer`, `DeepValidator`, `DeepDiscoverer`,
+`DeepLoader`, and `DeepScanner` interfaces remain contracts for custom implementations, but
 Conduit does not dispatch them. Slot cache, lookup, add, and delete operations
 are distinct from those deep methods. Directory `Slot.Add` calls `EnsureDeep`
 only for a newly composed item; `FileSlot.Add` calls it for either a cached or
 new item; `LinkSlot.Add` does not call it. No replacement recursive traversal or
 higher-level recipe engine is provided.
 
-Every package-level deep filesystem operation returns `(ResultCode, error)`.
+Both `EnsureDeep` and a stateful node's local `Sync` return `(ResultCode, error)`.
 
-- `ResultCode` summarizes what happened at the visited root.
-- `error` preserves the existing fail-fast traversal behavior.
-- when `Context.Reporter` is set, per-path details are still collected into the report.
+- `ResultCode` summarizes the ensured root or the locally synced node.
+- `error` from `EnsureDeep` preserves its existing fail-fast traversal behavior;
+  local `Sync` reports that node's error.
+- Only `EnsureDeep` collects per-path details when `Context.Reporter` is set.
 
-Inspect a root-level result when you need it:
+Inspect the result from a local sync when you need it:
 
 ```go
-result, err := conduit.SyncDeep(&ws, conduit.DefaultContext)
+result, err := svc.Config.Sync(conduit.DefaultContext)
 if err != nil {
 	return err
 }
 if result == conduit.SyncSkippedPolicy {
-	// the root was visited, but nothing was written
+	// this node was checked, but nothing was written
 }
 ```
 
@@ -125,7 +128,7 @@ ctx := conduit.Context{
 - `FileMode` controls regular files.
 - `ExecMode` controls `Exec` files.
 - `EnsurePolicy` controls which node kinds `Ensure` and `EnsureDeep` may materialize.
-- `SyncPolicy` controls which stateful memory states `Sync` and `SyncDeep` may write, with optional extra disk-state filters.
+- `SyncPolicy` controls which stateful memory states a node's `Sync` may write, with optional extra disk-state filters.
 - `PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
 - `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`.
 - `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file.
@@ -193,7 +196,7 @@ conduit.Context{
 
 `WritePolicy` defaults to `conduit.WriteDirect`, and `TempFilePlacement` defaults to `conduit.TempFileSystem` when you enable atomic replacement.
 
-Collect a report during a deep operation:
+Collect a report during a deep Ensure operation:
 
 ```go
 var report conduit.Report
@@ -201,7 +204,7 @@ var report conduit.Report
 ctx := conduit.DefaultContext
 ctx.Reporter = &report
 
-_, _ = conduit.SyncDeep(&ws, ctx)
+_, _ = conduit.EnsureDeep(&ws, ctx)
 
 if report.HasErrors() {
 	// inspect report.Entries()
@@ -223,7 +226,7 @@ _, _ = conduit.EnsureDeep(&ws, conduit.DefaultContext)
 
 svc, _ := ws.Services.Add("billing", conduit.DefaultContext)
 svc.Config.Set(ServiceConfig{Name: "billing", Port: 8080})
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
+_, _ = svc.Config.Sync(conduit.DefaultContext)
 ```
 
 Sync only dirty stateful content during a pass:
@@ -232,7 +235,7 @@ Sync only dirty stateful content during a pass:
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfDirty
 
-_, _ = conduit.SyncDeep(&ws, ctx)
+_, _ = svc.Config.Sync(ctx)
 ```
 
 Write only when the file was observed missing:
@@ -241,12 +244,13 @@ Write only when the file was observed missing:
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfDirty | conduit.SyncOnDiskMissing
 
-_, _ = conduit.SyncDeep(&ws, ctx)
+_, _ = svc.Config.Sync(ctx)
 ```
 
 The core rule is simple: Conduit never decides direction for you. You choose
-whether to ensure or sync the declared layout. Use shallow node `Load`, `Discover`,
-or `Scan` methods when needed, and choose how aggressive sync should be for
-stateful content. Node-level defaulting, rendering, and validation are invoked
-explicitly by their owners. Conduit supplies no recursive recipe engine for
-combining these operations.
+whether to ensure the declared layout or sync each relevant stateful node. Use
+shallow node `Load`, `Discover`, or `Scan` methods when needed, and choose how
+aggressive sync should be for stateful content by calling `Sync` on each
+relevant node. Node-level defaulting, rendering, and validation are invoked
+explicitly by their owners. Conduit
+supplies no recursive recipe engine for combining these operations.

@@ -343,30 +343,3 @@ func (s *Slot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
 
 	return EnsureEnsured, nil
 }
-
-// Sync
-
-// SyncDeep ensures and syncs only currently cached items.
-//
-// The preparation ensure phase respects ctx.EnsurePolicy.
-//
-// It does not invent uncached entries.
-func (s *Slot[T]) SyncDeep(ctx Context) (ResultCode, error) {
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := EnsureDeep(item, ctx); err != nil {
-			return SyncFailed, fmt.Errorf("ensure slot item %q: %w", name, err)
-		}
-		if _, err := SyncDeep(item, ctx); err != nil {
-			return SyncFailed, fmt.Errorf("sync slot item %q: %w", name, err)
-		}
-	}
-
-	return SyncTraversed, nil
-}

@@ -332,7 +332,7 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
 - `Add(name, ctx)` ensures the slot root, composes the link item, and caches it without calling `EnsureDeep`. The link
-  itself is materialized by `Sync` or `SyncDeep`.
+  itself is materialized by calling `Sync` on the link node.
 - `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
 - `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
@@ -359,9 +359,10 @@ The tag is always resolved relative to the containing struct's root. `layout:"."
 
 Tags must remain inside the original `Compose` root. Absolute tags are rejected, and relative tags that would resolve outside the compose root fail composition.
 
-The supported package-level deep operations (`EnsureDeep` and `SyncDeep`) also
-recurse through anonymous embedded fields. Conduit does not provide recursive
-discover, load, or scan walkers.
+The supported package-level `EnsureDeep` operation also recurses through
+anonymous embedded fields. Conduit does not provide recursive discover, load,
+scan, or sync walkers. Obtain cached slot members explicitly and call their
+node-level operations, such as `Format.Sync` or `Link.Sync`.
 
 Nested structs work naturally:
 

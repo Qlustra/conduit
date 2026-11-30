@@ -26,8 +26,12 @@ func TestFormatSaveAndSyncMarkSynced(t *testing.T) {
 		t.Fatalf("MemoryState() after Set = %v, want %v", got, MemoryDirty)
 	}
 
-	if _, err := f.Sync(DefaultContext); err != nil {
+	result, err := f.Sync(DefaultContext)
+	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
+	}
+	if result != SyncWritten {
+		t.Fatalf("Sync() result = %v, want %v", result, SyncWritten)
 	}
 	if got := f.MemoryState(); got != MemorySynced {
 		t.Fatalf("MemoryState() after Sync = %v, want %v", got, MemorySynced)
@@ -46,8 +50,12 @@ func TestFormatSyncWithoutContentIsNoop(t *testing.T) {
 	var f testMapFile
 	f.ComposePath(filepath.Join(t.TempDir(), "state.json"))
 
-	if _, err := f.Sync(DefaultContext); err != nil {
+	result, err := f.Sync(DefaultContext)
+	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
+	}
+	if result != SyncSkippedNoContent {
+		t.Fatalf("Sync() result = %v, want %v", result, SyncSkippedNoContent)
 	}
 	if _, err := os.Stat(f.Path()); !os.IsNotExist(err) {
 		t.Fatalf("os.Stat() error = %v, want not exist", err)
@@ -70,8 +78,12 @@ func TestFormatSyncIfDirtySkipsLoadedState(t *testing.T) {
 	ctx := DefaultContext
 	ctx.SyncPolicy = SyncIfDirty
 
-	if _, err := f.Sync(ctx); err != nil {
+	result, err := f.Sync(ctx)
+	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
+	}
+	if result != SyncSkippedPolicy {
+		t.Fatalf("Sync() result = %v, want %v", result, SyncSkippedPolicy)
 	}
 	if got := f.MemoryState(); got != MemoryLoaded {
 		t.Fatalf("MemoryState() after skipped Sync = %v, want %v", got, MemoryLoaded)

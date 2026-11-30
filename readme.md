@@ -13,12 +13,12 @@ It lets you describe a filesystem as semantic Go types, then move state explicit
 
 - `Compose` binds paths to a layout.
 - `EnsureDeep` materializes declared structure.
-- `SyncDeep` writes sync-eligible in-memory state back to disk.
+- `Format.Sync` and `Link.Sync` write sync-eligible node state back to disk.
 
 `Load`, `Discover`, and `Scan` are shallow node operations. Defaulting,
 rendering, and validation remain available through node-level interfaces and
-local hooks. Slots retain recursive `EnsureDeep` and `SyncDeep` over cached
-members; callers explicitly obtain named members.
+local hooks. Slots retain cached members; callers explicitly obtain named
+members and invoke operations on them.
 
 There is no implicit reconciliation loop, merge policy, or background sync. You decide which side is authoritative and when data moves.
 
@@ -64,7 +64,7 @@ func main() {
 	cfg.Port = 9000
 	app.Config.Set(cfg)
 
-	_, _ = conduit.SyncDeep(&app, conduit.DefaultContext)
+	_, _ = app.Config.Sync(conduit.DefaultContext)
 }
 ```
 
@@ -87,7 +87,7 @@ _ = app.Config.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfMissing
 
-_, _ = conduit.SyncDeep(&ws, ctx)
+_, _ = app.Config.Sync(ctx)
 ```
 
 Direct child files can be modeled with `FileSlot[T]`:
@@ -102,7 +102,7 @@ _ = conduit.Compose("/workspace", &ws)
 
 cfg, _ := ws.Configs.Add("billing.yaml", conduit.DefaultContext)
 _ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
+_, _ = cfg.Sync(conduit.DefaultContext)
 ```
 
 Managed executables stay part of the layout and can be run through `Exec`:

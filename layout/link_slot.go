@@ -239,7 +239,7 @@ func (s *LinkSlot[T]) MustAt(name string) T {
 
 // Add ensures the slot root exists on disk, composes the item, and caches it.
 //
-// The link entry itself is still materialized by Sync or SyncDeep.
+// The link entry itself is still materialized by Sync.
 func (s *LinkSlot[T]) Add(name string, ctx Context) (T, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
 		var zero T
@@ -323,32 +323,6 @@ func (s *LinkSlot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
 	}
 
 	return EnsureEnsured, nil
-}
-
-// SyncDeep ensures and syncs only currently cached items.
-//
-// The preparation ensure phase respects ctx.EnsurePolicy.
-//
-// It does not invent uncached entries.
-func (s *LinkSlot[T]) SyncDeep(ctx Context) (ResultCode, error) {
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := EnsureDeep(any(&item), ctx); err != nil {
-			return SyncFailed, fmt.Errorf("ensure link slot item %q: %w", name, err)
-		}
-		if _, err := SyncDeep(any(&item), ctx); err != nil {
-			return SyncFailed, fmt.Errorf("sync link slot item %q: %w", name, err)
-		}
-		s.Put(name, item)
-	}
-
-	return SyncTraversed, nil
 }
 
 func isSymlinkPath(path string) (bool, error) {

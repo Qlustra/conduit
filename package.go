@@ -21,7 +21,7 @@ type Context = layout.Context
 
 // SyncPolicy is an alias for layout.SyncPolicy.
 //
-// It controls which in-memory states Sync and SyncDeep may write. See
+// It controls which in-memory states Sync may write. See
 // layout.SyncPolicy for the full policy model and constant descriptions.
 type SyncPolicy = layout.SyncPolicy
 
@@ -203,9 +203,3 @@ var Compose = layout.Compose
 //
 // See layout.EnsureDeep for full behavior details.
 var EnsureDeep = layout.EnsureDeep
-
-// SyncDeep aliases layout.SyncDeep for callers that prefer the root conduit
-// facade.
-//
-// See layout.SyncDeep for full behavior details.
-var SyncDeep = layout.SyncDeep

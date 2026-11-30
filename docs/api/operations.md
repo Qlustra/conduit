@@ -60,7 +60,7 @@ Fields:
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
 - `EnsurePolicy`: selects which node kinds `Ensure` and `EnsureDeep` may materialize
-- `SyncPolicy`: selects which stateful memory states `Sync` and `SyncDeep` may write, with optional disk-state filters
+- `SyncPolicy`: selects which stateful memory states `Sync` may write, with optional disk-state filters
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
@@ -299,7 +299,7 @@ type SyncPolicy uint8
 
 Description:
 
-- bitmask policy that filters which stateful memory states are writable during `Sync` and `SyncDeep`, with optional disk-state gates
+- bitmask policy that filters which stateful memory states are writable during `Sync`, with optional disk-state gates
 
 Constants:
 
@@ -369,37 +369,24 @@ Notable behavior:
 - does not discover new slot items from disk
 - returns an error if `target` is nil
 
-### `SyncDeep`
+### `Sync`
+
+Stateful nodes such as `layout.Format[T, C]`, `layout.TextTemplate[C]`, and
+`layout.Link` expose a local `Sync(ctx)` operation that writes that node's
+eligible in-memory state. For example:
 
 ```go
-func SyncDeep(target any, ctx Context) (conduit.ResultCode, error)
+result, err := svc.Config.Sync(conduit.DefaultContext)
 ```
 
-Description:
+`Sync` applies `ctx.SyncPolicy` and any disk-state filters to the node. Its
+`ResultCode` describes that node's outcome; it does not walk a layout, visit
+other nodes, or produce a traversal report. To sync multiple nodes, call `Sync`
+on each relevant node explicitly. No package-level recursive sync operation is
+provided.
 
-- recursively writes sync-eligible in-memory state back to disk
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: directory and file permission settings
-
-Returns:
-
-- `ResultCode`: semantic sync outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- writes stateful nodes such as links, text templates, and format-backed files only when they currently have a syncable in-memory value
-- applies `ctx.SyncPolicy` to memory state and optional disk-state filters before writing
-- only syncs cached slot items
-- `layout.Slot[T]`, `layout.FileSlot[T]`, and `layout.LinkSlot[T]` ensure cached children before syncing them, and that ensure pass respects `ctx.EnsurePolicy`
-- does not materialize standalone raw `layout.Dir` or `layout.File` nodes
-- does not delete files or directories
-- returns an error if `target` is nil
-
-The `DeepDefaulter`, `DeepRenderer`, `DeepValidator`, `DeepDiscoverer`,
+The `DeepSyncer`, `DeepDefaulter`, `DeepRenderer`, `DeepValidator`,
+`DeepDiscoverer`,
 `DeepLoader`, and `DeepScanner` interfaces remain available for custom
 implementations, but Conduit does not dispatch them. Shallow node operations
 remain available. Conduit provides no recursive recipe engine for higher-level

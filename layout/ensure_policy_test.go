@@ -2,7 +2,6 @@ package layout
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -105,98 +104,4 @@ func TestEnsureDeepPolicyCanEnsureSyncablesWithoutRawFiles(t *testing.T) {
 		{Op: OpEnsure, Path: layout.Readme.Path(), Result: EnsureSkippedPolicy},
 		{Op: OpEnsure, Path: layout.Config.Path(), Result: EnsureEnsured},
 	})
-}
-
-func TestSlotSyncDeepEnsurePhaseRespectsEnsurePolicy(t *testing.T) {
-	type item struct {
-		Root   Dir         `layout:"."`
-		Config testMapFile `layout:"config.json"`
-	}
-
-	type root struct {
-		Root  Dir         `layout:"."`
-		Items Slot[*item] `layout:"items"`
-	}
-
-	var layout root
-	base := t.TempDir()
-
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	api, err := layout.Items.At("api")
-	if err != nil {
-		t.Fatalf("Items.At() error = %v", err)
-	}
-	api.Config.Set(map[string]string{"name": "api"})
-
-	var report Report
-	ctx := DefaultContext
-	ctx.EnsurePolicy = EnsureDirs
-	ctx.Reporter = &report
-
-	if _, err := SyncDeep(&layout, ctx); err != nil {
-		t.Fatalf("SyncDeep() error = %v", err)
-	}
-
-	if _, err := os.Stat(filepath.Join(base, "items", "api")); err != nil {
-		t.Fatalf("os.Stat(item root) error = %v", err)
-	}
-	if _, err := os.Stat(api.Config.Path()); err != nil {
-		t.Fatalf("os.Stat(config) error = %v", err)
-	}
-
-	assertHasEntry(t, report.Entries(), Entry{Op: OpEnsure, Path: filepath.Join(base, "items", "api"), Result: EnsureEnsured})
-	assertHasEntry(t, report.Entries(), Entry{Op: OpEnsure, Path: api.Config.Path(), Result: EnsureSkippedPolicy})
-	assertHasEntry(t, report.Entries(), Entry{Op: OpSync, Path: api.Config.Path(), Result: SyncWritten})
-}
-
-func TestFileSlotSyncDeepEnsurePhaseRespectsEnsurePolicy(t *testing.T) {
-	type root struct {
-		Configs FileSlot[*testMapFile] `layout:"configs"`
-	}
-
-	var layout root
-	base := t.TempDir()
-
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	cfg, err := layout.Configs.At("api.json")
-	if err != nil {
-		t.Fatalf("Configs.At() error = %v", err)
-	}
-	cfg.Set(map[string]string{"name": "api"})
-
-	var report Report
-	ctx := DefaultContext
-	ctx.EnsurePolicy = EnsureDirs
-	ctx.Reporter = &report
-
-	if _, err := SyncDeep(&layout, ctx); err != nil {
-		t.Fatalf("SyncDeep() error = %v", err)
-	}
-
-	if _, err := os.Stat(cfg.Path()); err != nil {
-		t.Fatalf("os.Stat(config) error = %v", err)
-	}
-
-	assertHasEntry(t, report.Entries(), Entry{Op: OpEnsure, Path: cfg.Path(), Result: EnsureSkippedPolicy})
-	assertHasEntry(t, report.Entries(), Entry{Op: OpSync, Path: cfg.Path(), Result: SyncWritten})
-}
-
-func assertHasEntry(t *testing.T, entries []Entry, want Entry) {
-	t.Helper()
-
-	for _, got := range entries {
-		if got.Op == want.Op && got.Path == want.Path && got.Result == want.Result {
-			if want.Err == nil || got.Err != nil {
-				return
-			}
-		}
-	}
-
-	t.Fatalf("missing entry %#v in %#v", want, entries)
 }

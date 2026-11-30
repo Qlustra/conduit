@@ -95,68 +95,6 @@ func TestDiscoverAndScanUpdateDiskState(t *testing.T) {
 	})
 }
 
-func TestSyncDeepReportsWrittenAndSkippedStates(t *testing.T) {
-	t.Run("written", func(t *testing.T) {
-		var f testMapFile
-		f.ComposePath(filepath.Join(t.TempDir(), "config.json"))
-		f.Set(map[string]string{"name": "value"})
-
-		var report Report
-		ctx := DefaultContext
-		ctx.Reporter = &report
-
-		if _, err := SyncDeep(&f, ctx); err != nil {
-			t.Fatalf("SyncDeep() error = %v", err)
-		}
-
-		assertEntries(t, report.Entries(), []Entry{
-			{Op: OpSync, Path: f.Path(), Result: SyncWritten},
-		})
-	})
-
-	t.Run("skipped_no_content", func(t *testing.T) {
-		var f testMapFile
-		f.ComposePath(filepath.Join(t.TempDir(), "config.json"))
-
-		var report Report
-		ctx := DefaultContext
-		ctx.Reporter = &report
-
-		if _, err := SyncDeep(&f, ctx); err != nil {
-			t.Fatalf("SyncDeep() error = %v", err)
-		}
-
-		assertEntries(t, report.Entries(), []Entry{
-			{Op: OpSync, Path: f.Path(), Result: SyncSkippedNoContent},
-		})
-	})
-
-	t.Run("skipped_policy", func(t *testing.T) {
-		var f testMapFile
-		f.ComposePath(filepath.Join(t.TempDir(), "config.json"))
-
-		if err := os.WriteFile(f.Path(), []byte(`{"name":"disk"}`), 0o644); err != nil {
-			t.Fatalf("os.WriteFile() error = %v", err)
-		}
-		if _, err := f.Load(); err != nil {
-			t.Fatalf("Load() error = %v", err)
-		}
-
-		var report Report
-		ctx := DefaultContext
-		ctx.SyncPolicy = SyncIfDirty
-		ctx.Reporter = &report
-
-		if _, err := SyncDeep(&f, ctx); err != nil {
-			t.Fatalf("SyncDeep() error = %v", err)
-		}
-
-		assertEntries(t, report.Entries(), []Entry{
-			{Op: OpSync, Path: f.Path(), Result: SyncSkippedPolicy},
-		})
-	})
-}
-
 func TestReportRenderTreeEmpty(t *testing.T) {
 	var report Report
 

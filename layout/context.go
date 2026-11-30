@@ -78,8 +78,7 @@ const (
 	EnsureNone EnsurePolicy = ensurePolicyNoneSentinel
 )
 
-// SyncPolicy is a bitmask that controls which in-memory states Sync and
-// SyncDeep may write.
+// SyncPolicy is a bitmask that controls which in-memory states Sync may write.
 //
 // Memory-state bits select whether loaded, synced, or dirty values are
 // eligible to be written. Disk-state bits optionally further restrict writes
@@ -147,7 +146,7 @@ type Context struct {
 	// materialize. The zero value behaves like EnsureAll.
 	EnsurePolicy EnsurePolicy
 
-	// SyncPolicy controls which cached values Sync and SyncDeep may write.
+	// SyncPolicy controls which cached values Sync may write.
 	SyncPolicy SyncPolicy
 
 	// PathSafetyPolicy controls whether mutating filesystem operations reject

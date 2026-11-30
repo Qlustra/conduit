@@ -474,7 +474,7 @@ Notable behavior:
 - `Load` succeeds for dangling symlinks because `os.Readlink` returns the raw target string
 - `Scan`, `Discover`, and `Load` fail when the path exists but is not a symlink
 - `Sync` manages only the symlink entry at `Path()` and its parent directory
-- `Link` does not participate in `EnsureDeep`; links are materialized through `Sync`/`SyncDeep` after a target is set
+- `Link` does not participate in `EnsureDeep`; materialize it by calling `Sync` after setting a target
 
 ### `FileLink`
 
@@ -663,7 +663,6 @@ Methods:
 - `Require(name string) (T, error)`: returns an item only when the child root already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
 - `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the slot root and all cached items recursively
-- `SyncDeep(ctx Context) (ResultCode, error)`: ensures and syncs cached items recursively
 
 Notable behavior:
 
@@ -675,8 +674,7 @@ Notable behavior:
 - `Entries` and `All` return cached items as-is, preserving pointer or value semantics chosen by `T`
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
-- `EnsureDeep` and `SyncDeep` recurse through cached items; slots do not provide recursive discover, load, or scan methods
-- `SyncDeep` ensures cached children before syncing them, and its preparation ensure phase respects `ctx.EnsurePolicy`
+- `EnsureDeep` recurses through cached items; slots do not provide recursive discover, load, scan, or sync methods
 
 ### `FileSlot[T]`
 
@@ -725,7 +723,6 @@ Methods:
 - `Require(name string) (T, error)`: returns an item only when the child file already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
 - `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the slot root and all cached items recursively
-- `SyncDeep(ctx Context) (ResultCode, error)`: ensures and syncs cached items recursively
 
 Notable behavior:
 
@@ -738,8 +735,7 @@ Notable behavior:
 - `Entries` and `All` return cached items as-is, preserving pointer or value semantics chosen by `T`
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
-- `EnsureDeep` and `SyncDeep` recurse through cached items; slots do not provide recursive discover, load, or scan methods
-- `SyncDeep` ensures cached children before syncing them, and its preparation ensure phase respects `ctx.EnsurePolicy`
+- `EnsureDeep` recurses through cached items; slots do not provide recursive discover, load, scan, or sync methods
 
 ### `LinkSlot[T]`
 
@@ -788,21 +784,19 @@ Methods:
 - `Ensure(ctx Context) error`: ensures the slot root directory
 - `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the slot root and visits cached items recursively without
   materializing links
-- `SyncDeep(ctx Context) (ResultCode, error)`: ensures and syncs cached link items recursively
 
 Notable behavior:
 
 - `T` is restricted to the built-in link family: `Link`, `FileLink`, or `DirLink`
 - `At` composes items relative to `slotRoot/<name>` and caches them
-- `Add` ensures the slot root but does not materialize the symlink entry itself; links are created by `Sync`/`SyncDeep`
+- `Add` ensures the slot root but does not materialize the symlink entry itself; create it by calling `Sync` on the link
 - `Delete` removes only symlink entries and returns an error when a non-symlink entry exists at the child path
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
 - `Entries` and `All` return cached items as-is, preserving value semantics chosen by `T`
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
-- `EnsureDeep` and `SyncDeep` recurse through cached items; slots do not provide recursive discover, load, or scan methods
-- `SyncDeep` ensures cached children before syncing them, and its preparation ensure phase respects `ctx.EnsurePolicy`
+- `EnsureDeep` recurses through cached items; slots do not provide recursive discover, load, scan, or sync methods
 
 ### `TextTemplate[C]`
 
@@ -863,7 +857,7 @@ Fields:
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
 - `EnsurePolicy`: selects which node kinds `Ensure` and `EnsureDeep` may materialize
-- `SyncPolicy`: selects which stateful memory states `Sync` and `SyncDeep` may write, with optional disk-state filters
+- `SyncPolicy`: selects which stateful memory states node-level `Sync` may write, with optional disk-state filters
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
@@ -1259,10 +1253,13 @@ type DeepValidator interface {
 }
 ```
 
-`DeepDiscoverer`, `DeepLoader`, `DeepScanner`, `DeepDefaulter`, `DeepRenderer`, and
+`Syncer` describes a node-level operation; Conduit provides no recursive sync
+walker. Slot `Add` behavior remains distinct: directory slots deep-ensure newly
+composed items.
+
+`DeepSyncer`, `DeepDiscoverer`, `DeepLoader`, `DeepScanner`, `DeepDefaulter`, `DeepRenderer`, and
 `DeepValidator` remain contracts for custom implementations; Conduit does not
-dispatch them. Slot types retain `EnsureDeep` and `SyncDeep` to recurse through
-cached items; recursive load, discover, and scan methods were removed.
+dispatch them. Recursive load, discover, and scan methods were removed.
 
 ## Functions
 
