@@ -227,21 +227,3 @@ var SyncDeep = layout.SyncDeep
 //
 // See layout.ScanDeep for full behavior details.
 var ScanDeep = layout.ScanDeep
-
-// DefaultDeep aliases layout.DefaultDeep for callers that prefer the root
-// conduit facade.
-//
-// See layout.DefaultDeep for full behavior details.
-var DefaultDeep = layout.DefaultDeep
-
-// RenderDeep aliases layout.RenderDeep for callers that prefer the root
-// conduit facade.
-//
-// See layout.RenderDeep for full behavior details.
-var RenderDeep = layout.RenderDeep
-
-// ValidateDeep aliases layout.ValidateDeep for callers that prefer the root
-// conduit facade.
-//
-// See layout.ValidateDeep for full behavior details.
-var ValidateDeep = layout.ValidateDeep

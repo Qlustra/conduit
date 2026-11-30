@@ -13,13 +13,15 @@ It lets you describe a filesystem as semantic Go types, then move state explicit
 
 - `Compose` binds paths to a layout.
 - `EnsureDeep` materializes declared structure.
-- `DefaultDeep` seeds missing in-memory defaults for already composed or cached items.
 - `DiscoverDeep` discovers slot-backed structure and refreshes stateful disk knowledge without loading content.
 - `LoadDeep` reads stateful disk content into memory.
-- `RenderDeep` derives text templates into memory.
-- `ValidateDeep` checks the already composed or cached layout without mutating it.
 - `SyncDeep` writes sync-eligible in-memory state back to disk.
 - `ScanDeep` observes disk presence for already composed items.
+
+Defaulting, rendering, and validation remain available through node-level
+interfaces and local hooks; Conduit no longer provides package-level recursive
+passes for them. Slot types retain recursive operations for ensure, discovery,
+load, scan, and sync.
 
 There is no implicit reconciliation loop, merge policy, or background sync. You decide which side is authoritative and when data moves.
 

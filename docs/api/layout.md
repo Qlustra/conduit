@@ -572,7 +572,7 @@ Description:
 Notable behavior:
 
 - `Default()` applies defaults in memory only
-- `conduit.DefaultDeep` calls `Default()` on matching nodes
+- `Default()` is a node-level hook; Conduit does not provide a package-level recursive default pass
 - concrete implementations decide which values are considered unset and whether to apply defaults
 
 ### `Renderable`
@@ -592,7 +592,7 @@ Notable behavior:
 
 - `Render()` computes text but does not write to disk by itself
 - `SetRendered(string)` stores rendered text into the target's in-memory file state
-- `conduit.RenderDeep` calls `Render()` and passes the result into `SetRendered(string)`
+- callers can pass the result of `Render()` into `SetRendered(string)` to store it
 - concrete implementations decide how to handle missing or incomplete render context
 
 ### `Templatable`
@@ -614,7 +614,7 @@ Notable behavior:
 - `Template()` returns the source template text
 - `RenderTemplate(string)` executes template text against the current cached render context
 - `SetRendered(string)` stores rendered text into the target's in-memory file state
-- `conduit.RenderDeep` uses this path only when the node does not implement `Renderable`
+- callers can use this contract independently of whether the node also implements `Renderable`
 
 ### `Slot[T]`
 
@@ -666,9 +666,6 @@ Methods:
 - `LoadDeep(ctx Context) (ResultCode, error)`: discovers child directories on disk and loads them
 - `ScanDeep(ctx Context) (ResultCode, error)`: scans only cached items
 - `SyncDeep(ctx Context) (ResultCode, error)`: ensures cached items, then syncs stateful content within those items
-- `RenderDeep() error`: renders only currently cached items
-- `DefaultDeep() error`: applies defaults only to currently cached items
-- `ValidateDeep(opts ValidateOptions) (ResultCode, error)`: validates only currently cached items
 
 Notable behavior:
 
@@ -734,9 +731,6 @@ Methods:
 - `LoadDeep(ctx Context) (ResultCode, error)`: discovers child files on disk and loads them
 - `ScanDeep(ctx Context) (ResultCode, error)`: scans only cached items
 - `SyncDeep(ctx Context) (ResultCode, error)`: ensures cached items, then syncs stateful content within those items
-- `RenderDeep() error`: renders only currently cached items
-- `DefaultDeep() error`: applies defaults only to currently cached items
-- `ValidateDeep(opts ValidateOptions) (ResultCode, error)`: validates only currently cached items
 
 Notable behavior:
 
@@ -803,7 +797,6 @@ Methods:
 - `LoadDeep(ctx Context) (ResultCode, error)`: discovers child symlinks on disk and loads them
 - `ScanDeep(ctx Context) (ResultCode, error)`: scans only cached items
 - `SyncDeep(ctx Context) (ResultCode, error)`: ensures cached items, then syncs link entries within those items
-- `ValidateDeep(opts ValidateOptions) (ResultCode, error)`: validates only currently cached items
 
 Notable behavior:
 
@@ -1760,12 +1753,7 @@ Notable behavior:
 - `T` must be a struct or pointer to a struct that follows Conduit composition rules
 - especially useful when creating slot-backed children lazily from an already composed `Dir`
 
-### `ValidateDeep`
-
-```go
-func ValidateDeep(target any, opts ValidateOptions) (ResultCode, error)
-```
-
-Description:
-
-- recursively validates an already composed or cached layout without mutating disk or memory state
+The `DeepRenderer`, `DeepDefaulter`, and `DeepValidator` interfaces above remain
+available to nodes that own their recursive behavior; slots do not implement
+them. The slot deep passes and local `EnsureDeep` hooks remain available as
+listed in the slot method inventories.

@@ -213,7 +213,11 @@ notes.SetContext(NotesContext{
 	Port:    8080,
 })
 
-_ = conduit.RenderDeep(&workspace)
+rendered, err := notes.RenderTemplate(notes.Template())
+if err != nil {
+	return err
+}
+notes.SetRendered(rendered)
 _, _ = notes.Sync(conduit.DefaultContext)
 ```
 

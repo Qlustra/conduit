@@ -69,7 +69,7 @@ err := service.YAML.LoadOrInit(ServiceConfig{
 
 If the file is missing, the default is stored in memory and marked dirty. It is not written until you call `Save`, `Sync`, or `SyncDeep`.
 
-When you want to apply defaults without touching disk, wrappers can use `SetDefault(...)` inside `Default() error` and then participate in `DefaultDeep(...)`.
+When you want to apply defaults without touching disk, wrappers can use `SetDefault(...)` inside `Default() error` and call that node-level hook explicitly. Conduit does not provide a package-level recursive default pass.
 
 ## Mutating content
 
@@ -276,30 +276,32 @@ func (f *ReadmeFile) Template() string {
 
 You can use it in two ways:
 
-- implement `Template() string` and let `RenderDeep` use the built-in `text/template` path
-- implement `Render() (string, error)` for custom rendering logic; this takes precedence over `Template()`
+- implement `Template() string` and pass it to `RenderTemplate` for the built-in `text/template` path
+- implement `Render() (string, error)` and call it directly for custom rendering logic
 
 Typical flow:
 
 ```go
 file.SetContext(ReadmeContext{Name: "billing"})
 
-if err := conduit.RenderDeep(&workspace); err != nil {
+rendered, err := file.RenderTemplate(file.Template())
+if err != nil {
 	return err
 }
+file.SetRendered(rendered)
 
-_, err := conduit.SyncDeep(&workspace, conduit.DefaultContext)
+_, err = conduit.SyncDeep(&workspace, conduit.DefaultContext)
 return err
 ```
 
 This keeps rendering explicit:
 
 - `SetContext` prepares render inputs in memory
-- `RenderDeep` derives raw text into cached file content
+- `RenderTemplate` derives raw text; `SetRendered` stores it in cached file content
 - `SyncDeep` persists the rendered text to disk
 
 Defaults fit into the same phase model:
 
 - implement `Default() error` on wrappers that should seed missing typed content or missing render context
 - use `SetDefault(...)` on typed files and `SetDefaultContext(...)` on text templates to avoid overwriting existing memory
-- call `DefaultDeep(&workspace)` before `RenderDeep(&workspace)` when defaults should feed rendering
+- call the relevant node-level `Default()` hook before rendering when defaults should feed rendering

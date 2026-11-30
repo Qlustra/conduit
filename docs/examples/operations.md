@@ -179,44 +179,6 @@ Why the sequence matters:
 - the matcher can stop at the first line that proves `--force` is needed
 - the write path stays separate and explicit
 
-## Render generated files explicitly
-
-Goal: keep derived text artifacts in a separate render phase instead of mixing them into load or sync.
-
-```go
-type ReadmeContext struct {
-	Name string
-	Port int
-}
-
-type ReadmeFile struct {
-	layout.TextTemplate[ReadmeContext]
-}
-
-func (f *ReadmeFile) Template() string {
-	return "# {{ .Name }}\n\nPort: {{ .Port }}\n"
-}
-
-type Service struct {
-	Readme ReadmeFile `layout:"README.md"`
-}
-
-svc := ws.Services.MustAt("api")
-svc.Readme.SetContext(ReadmeContext{
-	Name: "api",
-	Port: 8080,
-})
-
-_ = conduit.RenderDeep(&ws)
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
-```
-
-Why the sequence matters:
-
-- `SetContext` prepares render inputs in memory
-- `RenderDeep` turns template context into cached file content
-- `SyncDeep` persists the rendered text using the same typed-file sync rules as other managed files
-
 ## Collect a traversal report
 
 Goal: inspect what a deep operation actually visited and whether it skipped, wrote, validated, or failed per path.
@@ -239,17 +201,8 @@ _ = tree
 Why this is useful:
 
 - `ResultCode` on the root only tells you the top-level outcome
-- the report lets you inspect per-path results after `EnsureDeep`, `LoadDeep`, `DiscoverDeep`, `ScanDeep`, `SyncDeep`, or `ValidateDeep`
+- the report lets you inspect per-path results after `EnsureDeep`, `LoadDeep`, `DiscoverDeep`, `ScanDeep`, or `SyncDeep`
 - `RenderTree()` is useful when you want one human-readable summary for logs or tests
 
-Validation uses the same `Report` type through `ValidateOptions`:
-
-```go
-var report conduit.Report
-
-opts := conduit.ValidateOptions{
-	Reporter: &report,
-}
-
-_, _ = conduit.ValidateDeep(&ws, opts)
-```
+Validation options remain available to node-level validation implementations;
+there is no package-level recursive validation pass.

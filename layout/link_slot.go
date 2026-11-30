@@ -446,28 +446,6 @@ func (s *LinkSlot[T]) SyncDeep(ctx Context) (ResultCode, error) {
 	return SyncTraversed, nil
 }
 
-// ValidateDeep validates only currently cached items.
-func (s *LinkSlot[T]) ValidateDeep(opts ValidateOptions) (ResultCode, error) {
-	if err := s.root.Validate(opts); err != nil {
-		return ValidateFailed, err
-	}
-
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := ValidateDeep(any(&item), opts); err != nil {
-			return ValidateFailed, fmt.Errorf("validate link slot item %q: %w", name, err)
-		}
-	}
-
-	return ValidateTraversed, nil
-}
-
 func isSymlinkPath(path string) (bool, error) {
 	info, err := os.Lstat(path)
 	if err != nil {

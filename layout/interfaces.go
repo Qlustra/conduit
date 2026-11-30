@@ -162,12 +162,6 @@ type DeepScanner interface {
 
 // Render
 
-var (
-	renderableType   = reflect.TypeOf((*Renderable)(nil)).Elem()
-	templatableType  = reflect.TypeOf((*Templatable)(nil)).Elem()
-	deepRendererType = reflect.TypeOf((*DeepRenderer)(nil)).Elem()
-)
-
 // Renderable is implemented by values that render derived text through custom
 // logic.
 type Renderable interface {
@@ -191,11 +185,6 @@ type DeepRenderer interface {
 
 // Default
 
-var (
-	defaulterType     = reflect.TypeOf((*Defaulter)(nil)).Elem()
-	deepDefaulterType = reflect.TypeOf((*DeepDefaulter)(nil)).Elem()
-)
-
 // Defaulter is implemented by values that can install in-memory defaults
 // without consulting disk.
 type Defaulter interface {
@@ -217,12 +206,7 @@ type Reporter interface {
 
 // Validate
 
-var (
-	validatorType     = reflect.TypeOf((*Validator)(nil)).Elem()
-	deepValidatorType = reflect.TypeOf((*DeepValidator)(nil)).Elem()
-)
-
-// ValidateOptions carries optional reporting hooks for ValidateDeep.
+// ValidateOptions carries options for local validation.
 type ValidateOptions struct {
 	// Reporter, when non-nil, receives path-level results during validation
 	// traversal.
@@ -267,7 +251,7 @@ const (
 	// OpSync identifies SyncDeep.
 	OpSync
 
-	// OpValidate identifies ValidateDeep.
+	// OpValidate identifies validation.
 	OpValidate
 )
 

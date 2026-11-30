@@ -43,29 +43,6 @@ For slot types such as `Slot[T]`, `FileSlot[T]`, and `LinkSlot[T]`, only cached 
 - `conduit.EnsureScaffold` materializes raw `Dir`, `File`, and `Exec` nodes but skips syncable stateful wrappers
 - `conduit.EnsureDirs | conduit.EnsureSyncables` creates directories and syncable backing files, but skips raw standalone files
 
-## Default
-
-`DefaultDeep(target)` applies in-memory defaults without consulting disk:
-
-```go
-err := conduit.DefaultDeep(&ws)
-```
-
-What it does:
-
-- calls `Default() error` on nodes that implement it
-- seeds only already composed or cached children
-- preserves existing in-memory values when wrappers use `SetDefault(...)`, `SetDefaultContext(...)`, or `SetDefaultTarget(...)`
-
-What it does not do:
-
-- read from disk
-- discover new slot entries from disk
-- render templates
-- write anything back to disk
-
-This makes `DefaultDeep` the in-memory seeding phase that usually sits before `RenderDeep`, `ValidateDeep`, or `SyncDeep`.
-
 ## Load
 
 `LoadDeep(target, ctx)` reads filesystem content into the in-memory model:
@@ -110,29 +87,6 @@ What it does not do:
 - write anything back to disk
 
 This makes `DiscoverDeep` the middle ground between `LoadDeep` and `ScanDeep`: it discovers structure like `LoadDeep`, but it only observes stateful nodes like `ScanDeep`.
-
-## Render
-
-`RenderDeep(target)` renders derived text templates into cached file content:
-
-```go
-err := conduit.RenderDeep(&ws)
-```
-
-What it does:
-
-- calls `Render() (string, error)` on nodes that implement `layout.Renderable`
-- otherwise, calls `Template()` and `RenderTemplate(...)` on nodes that implement `layout.Templatable`
-- stores rendered text in memory via `SetRendered(string)`
-- visits only already composed or cached children
-
-What it does not do:
-
-- discover new slot entries from disk
-- create missing files
-- write anything back to disk
-
-This makes `RenderDeep` the derive-in-memory phase that usually sits after `DefaultDeep` and before `ValidateDeep` or `SyncDeep`.
 
 ## Sync
 
@@ -180,33 +134,14 @@ What it does not do:
 
 This makes `ScanDeep` useful for "is it there?" checks, not discovery.
 
-## Validate
+The package-level deep passes cover ensure, load, discover, sync, and scan;
+there are no package-level recursive default, render, or validation passes.
+`Default()`, `Render()`, and `Validate(opts)` remain node-level operations. The
+`DeepDefaulter`, `DeepRenderer`, and `DeepValidator` interfaces remain available
+for implementations that own traversal, but Conduit does not orchestrate them
+recursively. Slot types likewise expose only their supported recursive passes.
 
-`ValidateDeep(target, opts)` validates the already composed or cached layout without mutating it:
-
-```go
-_, err := conduit.ValidateDeep(&ws, conduit.ValidateOptions{})
-```
-
-What it does:
-
-- calls `Validate(opts) error` on nodes that implement it
-- calls `ValidateDeep(opts)` on nodes that own their own validation traversal
-- validates only already composed or cached children
-- optionally records per-path validation results through `opts.Reporter`
-- applies `opts.PathSafetyPolicy` when validating built-in filesystem node types
-
-What it does not do:
-
-- create missing files or directories
-- discover new slot entries from disk
-- load stateful content into memory
-- render templates
-- write anything back to disk
-
-This makes `ValidateDeep` the semantic-check phase that can sit between load or render and sync.
-
-Every deep operation returns `(ResultCode, error)`.
+Every package-level deep filesystem operation returns `(ResultCode, error)`.
 
 - `ResultCode` summarizes what happened at the visited root.
 - `error` preserves the existing fail-fast traversal behavior.
@@ -328,15 +263,9 @@ if report.HasErrors() {
 }
 ```
 
-Validation uses a small dedicated options type:
-
-```go
-opts := conduit.ValidateOptions{
-	Reporter: &report,
-}
-
-_, _ = conduit.ValidateDeep(&ws, opts)
-```
+`ValidateOptions` retains its reporting hook, but built-in local validators do not
+automatically record results through it. There is no package-level recursive
+validation traversal to collect those results.
 
 ## Typical workflows
 
@@ -378,14 +307,6 @@ _ = conduit.Compose("/srv/workspace", &ws)
 _, _ = conduit.DiscoverDeep(&ws, conduit.DefaultContext)
 ```
 
-Validate before syncing:
-
-```go
-_ = conduit.RenderDeep(&ws)
-_, _ = conduit.ValidateDeep(&ws, conduit.ValidateOptions{})
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
-```
-
 Load discovered content into memory:
 
 ```go
@@ -409,4 +330,7 @@ svc := ws.Services.MustAt("billing")
 _, _ = conduit.ScanDeep(svc, conduit.DefaultContext)
 ```
 
-The core rule is simple: Conduit never decides direction for you. You choose whether the next step is ensure, default, discover, load, render, validate, sync, or scan, and you choose how aggressive sync should be for stateful content.
+The core rule is simple: Conduit never decides direction for you. You choose
+whether the next filesystem pass is ensure, discover, load, sync, or scan, and
+you choose how aggressive sync should be for stateful content. Node-level
+defaulting, rendering, and validation are invoked explicitly by their owners.
