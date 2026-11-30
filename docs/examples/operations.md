@@ -45,82 +45,36 @@ Why the policy matters:
 - loaded-but-unchanged typed files are skipped
 - already-synced typed files are skipped
 
-## Load, edit, sync
+## Work with one cached item
 
-Goal: treat disk as authoritative, change one field, then write it back.
-
-```go
-var ws Workspace
-
-_ = conduit.Compose("/srv/workspace", &ws)
-_, _ = conduit.LoadDeep(&ws, conduit.DefaultContext)
-
-svc := ws.Services.MustAt("api")
-cfg := svc.Config.MustGet()
-cfg.Port = 9090
-svc.Config.Set(cfg)
-
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
-```
-
-This is the main "edit existing content" path.
-
-## Inspect presence without loading
-
-Goal: check whether known files exist without replacing in-memory content.
+Slot membership is managed explicitly; Conduit does not recursively discover,
+load, or scan slot entries. Obtain or compose an item, then call its local
+`Load`, `Discover`, or `Scan` methods as needed:
 
 ```go
-svc := ws.Services.MustAt("api")
-svc.Config.Set(ServiceConfig{Name: "preview", Port: 3000})
-
-_, _ = conduit.ScanDeep(svc, conduit.DefaultContext)
-```
-
-After `ScanDeep`:
-
-- the config's disk metadata is refreshed
-- the in-memory value is still `preview:3000`
-- no file content was loaded
-
-This is useful for validation or status reporting.
-
-## Discover dynamic entries from disk
-
-Goal: find existing service directories without loading their typed files.
-
-```go
-var ws Workspace
-
-_ = conduit.Compose("/srv/workspace", &ws)
-_, _ = conduit.DiscoverDeep(&ws, conduit.DefaultContext)
-
-for _, name := range ws.Services.Keys() {
-	svc := ws.Services.MustAt(name)
-	_, _ = svc.Config.Get()
+svc, err := ws.Services.At("api")
+if err != nil {
+	return err
 }
-```
 
-Use `DiscoverDeep` when you want slot discovery but do not want stateful content in memory.
-
-## Discover and then load content
-
-Goal: enumerate existing services first, then load only when you choose to.
-
-```go
-var ws Workspace
-
-_ = conduit.Compose("/srv/workspace", &ws)
-_, _ = conduit.DiscoverDeep(&ws, conduit.DefaultContext)
-_, _ = conduit.LoadDeep(&ws, conduit.DefaultContext)
-
-for _, name := range ws.Services.Keys() {
-	svc := ws.Services.MustAt(name)
+loaded, err := svc.Config.Load()
+if err != nil {
+	return err
+}
+if loaded {
 	cfg := svc.Config.MustGet()
-	_ = cfg
+	cfg.Port = 9090
+	svc.Config.Set(cfg)
+	_, err = conduit.SyncDeep(svc, conduit.DefaultContext)
 }
+return err
 ```
 
-`ScanDeep` does not enumerate new slot entries. `DiscoverDeep` does, while still preserving unloaded cached state.
+Use `svc.Config.Discover()` or `svc.Config.Scan()` to update disk knowledge for
+that typed file without loading or replacing its cached content. These shallow
+operations do not enumerate other slot items. The subsequent `SyncDeep` call is
+the supported recursive sync operation; Conduit provides no replacement
+discovery/load/scan traversal or higher-level recipe engine.
 
 ## Initialize defaults lazily
 
@@ -201,7 +155,7 @@ _ = tree
 Why this is useful:
 
 - `ResultCode` on the root only tells you the top-level outcome
-- the report lets you inspect per-path results after `EnsureDeep`, `LoadDeep`, `DiscoverDeep`, `ScanDeep`, or `SyncDeep`
+- the report lets you inspect per-path results for the supported `EnsureDeep` and `SyncDeep` operations
 - `RenderTree()` is useful when you want one human-readable summary for logs or tests
 
 Validation options remain available to node-level validation implementations;

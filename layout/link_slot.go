@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"iter"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 )
@@ -23,8 +22,7 @@ type LinkSlotEntry[T LinkSlotItem] struct {
 // LinkSlot models repeated direct-child symlink entries under one directory.
 //
 // Each key maps directly to a symlink path below the slot root. LinkSlot caches
-// composed items in memory and discovers or loads them only when explicitly
-// asked.
+// composed items in memory; callers manage membership explicitly.
 type LinkSlot[T LinkSlotItem] struct {
 	root  Dir
 	mu    sync.RWMutex
@@ -325,99 +323,6 @@ func (s *LinkSlot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
 	}
 
 	return EnsureEnsured, nil
-}
-
-// LoadDeep discovers direct child symlinks from disk, composes them, and loads
-// them recursively.
-func (s *LinkSlot[T]) LoadDeep(ctx Context) (ResultCode, error) {
-	entries, err := os.ReadDir(s.root.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return LoadMissing, nil
-		}
-		return LoadFailed, err
-	}
-
-	for _, entry := range entries {
-		childPath := filepath.Join(s.root.Path(), entry.Name())
-		ok, err := isSymlinkPath(childPath)
-		if err != nil || !ok {
-			if err != nil {
-				return LoadFailed, err
-			}
-			continue
-		}
-
-		name := entry.Name()
-		item, err := s.At(name)
-		if err != nil {
-			return LoadFailed, fmt.Errorf("compose link slot item %q: %w", name, err)
-		}
-
-		if _, err := LoadDeep(any(&item), ctx); err != nil {
-			return LoadFailed, fmt.Errorf("load link slot item %q: %w", name, err)
-		}
-		s.Put(name, item)
-	}
-
-	return LoadTraversed, nil
-}
-
-// ScanDeep scans only currently cached items.
-//
-// It does not discover new link slot entries from disk.
-func (s *LinkSlot[T]) ScanDeep(ctx Context) (ResultCode, error) {
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := ScanDeep(any(&item), ctx); err != nil {
-			return ScanFailed, fmt.Errorf("scan link slot item %q: %w", name, err)
-		}
-		s.Put(name, item)
-	}
-
-	return ScanTraversed, nil
-}
-
-// DiscoverDeep discovers direct child symlinks from disk and scans them
-// recursively without loading target content.
-func (s *LinkSlot[T]) DiscoverDeep(ctx Context) (ResultCode, error) {
-	entries, err := os.ReadDir(s.root.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return DiscoverMissing, nil
-		}
-		return DiscoverFailed, err
-	}
-
-	for _, entry := range entries {
-		childPath := filepath.Join(s.root.Path(), entry.Name())
-		ok, err := isSymlinkPath(childPath)
-		if err != nil || !ok {
-			if err != nil {
-				return DiscoverFailed, err
-			}
-			continue
-		}
-
-		name := entry.Name()
-		item, err := s.At(name)
-		if err != nil {
-			return DiscoverFailed, fmt.Errorf("compose link slot item %q: %w", name, err)
-		}
-
-		if _, err := DiscoverDeep(any(&item), ctx); err != nil {
-			return DiscoverFailed, fmt.Errorf("discover link slot item %q: %w", name, err)
-		}
-		s.Put(name, item)
-	}
-
-	return DiscoverTraversed, nil
 }
 
 // SyncDeep ensures and syncs only currently cached items.

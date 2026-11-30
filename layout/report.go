@@ -326,36 +326,6 @@ func pathOf(target any) (string, bool) {
 	return pather.Path(), true
 }
 
-func resultFromDiskState(present ResultCode, missing ResultCode, fallback ResultCode, state DiskState) ResultCode {
-	switch state {
-	case DiskPresent:
-		return present
-	case DiskMissing:
-		return missing
-	default:
-		return fallback
-	}
-}
-
-func resultForDiscoverFromScanResult(result ResultCode, err error) ResultCode {
-	if err != nil {
-		return DiscoverFailed
-	}
-
-	switch result {
-	case ScanPresent:
-		return DiscoverPresent
-	case ScanMissing:
-		return DiscoverMissing
-	case ScanTraversed:
-		return DiscoverTraversed
-	case ScanNotApplicable:
-		return DiscoverNotApplicable
-	default:
-		return DiscoverTraversed
-	}
-}
-
 func splitReportPath(path string) []string {
 	clean := filepath.Clean(path)
 	volume := filepath.VolumeName(clean)

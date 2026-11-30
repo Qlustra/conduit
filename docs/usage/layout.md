@@ -256,7 +256,8 @@ Useful methods:
 
 - `At(name)` composes and caches an item lazily.
 - `MustAt(name)` is the panicking version of `At`.
-- `Add(name, ctx)` creates the child root on disk, composes the item, and ensures its declared structure.
+- `Add(name, ctx)` ensures the child root; for a new name it composes the item, ensures its declared structure, and
+  caches it. A cached item is returned without deep ensuring.
 - `Delete(name)` removes the child tree from disk when it exists and evicts the cached item.
 - `Get(name)` reads the cache without composing.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the slot field's own declared layout fragment.
@@ -298,10 +299,12 @@ configs/
 Useful methods mirror `Slot[T]`, but with file semantics:
 
 - `At(name)` composes and caches an item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root, composes the file-backed item, and ensures it.
+- `Add(name, ctx)` ensures the slot root and calls `EnsureDeep` on the item, whether it is already cached or newly
+  composed.
 - `Delete(name)` removes the child file from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless the child path already exists on disk as a regular file.
-- `LoadDeep(ctx)` and `DiscoverDeep(ctx)` enumerate direct child regular files and ignore subdirectories and symlinks.
+- `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
+  children recursively.
 
 As with `Slot[T]`, `Entries()`, `All()`, `Len()`, and `Keys()` are cache-based only.
 
@@ -328,10 +331,12 @@ context/
 Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root, composes the link item, and caches it. The link itself is still materialized by `Sync` or `SyncDeep`.
+- `Add(name, ctx)` ensures the slot root, composes the link item, and caches it without calling `EnsureDeep`. The link
+  itself is materialized by `Sync` or `SyncDeep`.
 - `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
-- `LoadDeep(ctx)` and `DiscoverDeep(ctx)` enumerate direct child symlink entries and ignore regular files and directories.
+- `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
+  children recursively.
 
 `LinkSlot[T]` is restricted to the built-in link family:
 
@@ -354,7 +359,9 @@ The tag is always resolved relative to the containing struct's root. `layout:"."
 
 Tags must remain inside the original `Compose` root. Absolute tags are rejected, and relative tags that would resolve outside the compose root fail composition.
 
-The deep operations (`EnsureDeep`, `DiscoverDeep`, `LoadDeep`, `SyncDeep`, `ScanDeep`) also recurse through anonymous embedded fields.
+The supported package-level deep operations (`EnsureDeep` and `SyncDeep`) also
+recurse through anonymous embedded fields. Conduit does not provide recursive
+discover, load, or scan walkers.
 
 Nested structs work naturally:
 

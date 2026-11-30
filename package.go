@@ -204,26 +204,8 @@ var Compose = layout.Compose
 // See layout.EnsureDeep for full behavior details.
 var EnsureDeep = layout.EnsureDeep
 
-// LoadDeep aliases layout.LoadDeep for callers that prefer the root conduit
-// facade.
-//
-// See layout.LoadDeep for full behavior details.
-var LoadDeep = layout.LoadDeep
-
-// DiscoverDeep aliases layout.DiscoverDeep for callers that prefer the root
-// conduit facade.
-//
-// See layout.DiscoverDeep for full behavior details.
-var DiscoverDeep = layout.DiscoverDeep
-
 // SyncDeep aliases layout.SyncDeep for callers that prefer the root conduit
 // facade.
 //
 // See layout.SyncDeep for full behavior details.
 var SyncDeep = layout.SyncDeep
-
-// ScanDeep aliases layout.ScanDeep for callers that prefer the root conduit
-// facade.
-//
-// See layout.ScanDeep for full behavior details.
-var ScanDeep = layout.ScanDeep

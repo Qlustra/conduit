@@ -116,128 +116,87 @@ func TestLinkSlotHasAndRequireUseSymlinkSemantics(t *testing.T) {
 	}
 }
 
-func TestLoadDeepLoadsLinkSlotEntriesIncludingDirectoryTargets(t *testing.T) {
-	type root struct {
-		Context LinkSlot[Link] `layout:"context"`
-	}
-
-	var layout root
-	base := t.TempDir()
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	if err := os.MkdirAll(filepath.Join(base, "context"), 0o755); err != nil {
-		t.Fatalf("os.MkdirAll(context) error = %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(base, "shared", "assets"), 0o755); err != nil {
-		t.Fatalf("os.MkdirAll(shared assets) error = %v", err)
-	}
-	if err := os.Symlink("../shared/assets", filepath.Join(base, "context", "assets")); err != nil {
-		t.Fatalf("os.Symlink(assets) error = %v", err)
-	}
-	if err := os.Symlink("docs/README.md", filepath.Join(base, "context", "README")); err != nil {
+func TestLinkLoadReadsDanglingAndDirectoryTargets(t *testing.T) {
+	dir := t.TempDir()
+	linkPath := filepath.Join(dir, "README")
+	if err := os.Symlink("docs/README.md", linkPath); err != nil {
 		t.Fatalf("os.Symlink(README) error = %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(base, "context", "plain.txt"), []byte("plain"), 0o644); err != nil {
-		t.Fatalf("os.WriteFile(plain) error = %v", err)
+	var readme Link
+	readme.ComposePath(linkPath)
+	loaded, err := readme.Load()
+	if err != nil {
+		t.Fatalf("Load(dangling link) error = %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(base, "context", "nested"), 0o755); err != nil {
-		t.Fatalf("os.MkdirAll(nested) error = %v", err)
-	}
-
-	if _, err := LoadDeep(&layout, DefaultContext); err != nil {
-		t.Fatalf("LoadDeep() error = %v", err)
-	}
-
-	if keys := layout.Context.Keys(); len(keys) != 2 || keys[0] != "README" || keys[1] != "assets" {
-		t.Fatalf("Context.Keys() = %v, want [README assets]", keys)
-	}
-
-	readme, ok := layout.Context.Get("README")
-	if !ok {
-		t.Fatalf("Context.Get(\"README\") = false, want true")
-	}
-	if got := readme.MustTarget(); got != "docs/README.md" {
-		t.Fatalf("readme.MustTarget() = %q, want %q", got, "docs/README.md")
+	if !loaded || readme.MustTarget() != "docs/README.md" {
+		t.Fatalf("Load(dangling link) = (%v, %q), want (true, docs/README.md)", loaded, readme.MustTarget())
 	}
 	if got := readme.MemoryState(); got != MemoryLoaded {
-		t.Fatalf("readme.MemoryState() = %v, want %v", got, MemoryLoaded)
+		t.Fatalf("MemoryState() = %v, want %v", got, MemoryLoaded)
 	}
 
-	assets, ok := layout.Context.Get("assets")
-	if !ok {
-		t.Fatalf("Context.Get(\"assets\") = false, want true")
+	if err := os.MkdirAll(filepath.Join(dir, "shared", "assets"), 0o755); err != nil {
+		t.Fatalf("os.MkdirAll(assets target) error = %v", err)
 	}
-	if got := assets.MustTarget(); got != "../shared/assets" {
-		t.Fatalf("assets.MustTarget() = %q, want %q", got, "../shared/assets")
+	assetsPath := filepath.Join(dir, "assets")
+	if err := os.Symlink("shared/assets", assetsPath); err != nil {
+		t.Fatalf("os.Symlink(assets) error = %v", err)
 	}
-	if _, ok := layout.Context.Get("plain.txt"); ok {
-		t.Fatalf("Context.Get(\"plain.txt\") = true, want false")
+	var assets Link
+	assets.ComposePath(assetsPath)
+	loaded, err = assets.Load()
+	if err != nil {
+		t.Fatalf("Load(directory target) error = %v", err)
 	}
-	if _, ok := layout.Context.Get("nested"); ok {
-		t.Fatalf("Context.Get(\"nested\") = true, want false")
+	if !loaded || assets.MustTarget() != "shared/assets" {
+		t.Fatalf("Load(directory target) = (%v, %q), want (true, shared/assets)", loaded, assets.MustTarget())
+	}
+	if got := assets.MemoryState(); got != MemoryLoaded {
+		t.Fatalf("MemoryState() = %v, want %v", got, MemoryLoaded)
 	}
 }
 
-func TestDiscoverDeepDiscoversLinkSlotEntriesWithoutReplacingMemory(t *testing.T) {
-	type root struct {
-		Context LinkSlot[Link] `layout:"context"`
-	}
-
-	var layout root
-	base := t.TempDir()
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
-
-	cached, err := layout.Context.At("README")
-	if err != nil {
-		t.Fatalf("Context.At() error = %v", err)
-	}
-	cached.SetTarget("cached/README.md")
-	layout.Context.Put("README", cached)
-
-	if err := os.MkdirAll(filepath.Join(base, "context"), 0o755); err != nil {
-		t.Fatalf("os.MkdirAll(context) error = %v", err)
-	}
-	if err := os.Symlink("docs/README.md", filepath.Join(base, "context", "README")); err != nil {
+func TestLinkDiscoverPreservesTargetWithoutLoading(t *testing.T) {
+	dir := t.TempDir()
+	cachedPath := filepath.Join(dir, "README")
+	if err := os.Symlink("docs/README.md", cachedPath); err != nil {
 		t.Fatalf("os.Symlink(README) error = %v", err)
 	}
-	if err := os.Symlink("../shared/assets", filepath.Join(base, "context", "assets")); err != nil {
-		t.Fatalf("os.Symlink(assets) error = %v", err)
+	var cached Link
+	cached.ComposePath(cachedPath)
+	cached.SetTarget("cached/README.md")
+	state, err := cached.Discover()
+	if err != nil {
+		t.Fatalf("Discover(cached) error = %v", err)
 	}
-
-	if _, err := DiscoverDeep(&layout, DefaultContext); err != nil {
-		t.Fatalf("DiscoverDeep() error = %v", err)
-	}
-
-	cached, ok := layout.Context.Get("README")
-	if !ok {
-		t.Fatalf("Context.Get(\"README\") = false, want true")
-	}
-	if got := cached.MustTarget(); got != "cached/README.md" {
-		t.Fatalf("cached.MustTarget() = %q, want cached value preserved", got)
+	if state != DiskPresent || cached.MustTarget() != "cached/README.md" {
+		t.Fatalf("Discover(cached) = (%v, %q), want (present, cached target)", state, cached.MustTarget())
 	}
 	if got := cached.MemoryState(); got != MemoryDirty {
-		t.Fatalf("cached.MemoryState() = %v, want %v", got, MemoryDirty)
+		t.Fatalf("MemoryState() = %v, want %v", got, MemoryDirty)
 	}
 	if got := cached.DiskState(); got != DiskPresent {
-		t.Fatalf("cached.DiskState() = %v, want %v", got, DiskPresent)
+		t.Fatalf("DiskState() = %v, want %v", got, DiskPresent)
 	}
 
-	discovered, ok := layout.Context.Get("assets")
-	if !ok {
-		t.Fatalf("Context.Get(\"assets\") = false, want true")
+	uncachedPath := filepath.Join(dir, "assets")
+	if err := os.Symlink("../shared/assets", uncachedPath); err != nil {
+		t.Fatalf("os.Symlink(assets) error = %v", err)
 	}
-	if discovered.HasTarget() {
-		t.Fatal("discovered.HasTarget() = true, want false")
+	var uncached Link
+	uncached.ComposePath(uncachedPath)
+	state, err = uncached.Discover()
+	if err != nil {
+		t.Fatalf("Discover(uncached) error = %v", err)
 	}
-	if got := discovered.MemoryState(); got != MemoryUnknown {
-		t.Fatalf("discovered.MemoryState() = %v, want %v", got, MemoryUnknown)
+	if state != DiskPresent || uncached.HasTarget() {
+		t.Fatalf("Discover(uncached) = (%v, has target %v), want (present, false)", state, uncached.HasTarget())
 	}
-	if got := discovered.DiskState(); got != DiskPresent {
-		t.Fatalf("discovered.DiskState() = %v, want %v", got, DiskPresent)
+	if got := uncached.MemoryState(); got != MemoryUnknown {
+		t.Fatalf("MemoryState() = %v, want %v", got, MemoryUnknown)
+	}
+	if got := uncached.DiskState(); got != DiskPresent {
+		t.Fatalf("DiskState() = %v, want %v", got, DiskPresent)
 	}
 }
 

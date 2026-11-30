@@ -143,10 +143,9 @@ After this:
 
 For a typed file, `Discover` has the same state effect as `Scan`.
 
-The difference appears in deep traversal:
-
-- `DiscoverDeep` discovers slot-backed children from disk before recursing
-- `ScanDeep` only observes items that are already cached in memory
+They are shallow node operations. Conduit does not provide automatic discover,
+load, or scan traversal; `EnsureDeep` and `SyncDeep` still recurse through cached
+slot children.
 
 ### `Load` is authoritative for memory
 

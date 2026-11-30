@@ -165,7 +165,10 @@ _, err := service.YAML.Scan()
 
 That makes it safe to ask "is this file present?" without loading or replacing the current cached value.
 
-`Discover()` has the same typed-file behavior as `Scan()`. The distinction shows up during deep traversal: `DiscoverDeep` discovers slot items from disk, while `ScanDeep` only visits already cached items.
+`Discover()` has the same typed-file behavior as `Scan()`. Both act on this typed
+file only. Conduit does not provide recursive discovery or scan walkers; callers
+must explicitly obtain or compose slot items and invoke the shallow operations
+they need.
 
 ## Codec behavior
 

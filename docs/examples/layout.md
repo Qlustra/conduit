@@ -229,9 +229,10 @@ type Tenants struct {
 }
 ```
 
-This pattern is useful when keys come from user input or disk discovery:
+This pattern is useful when keys come from user input or when the caller
+explicitly manages cached membership:
 
 - `Items.Add("acme", ctx)` creates a new tenant
-- `DiscoverDeep(&tenants, ctx)` discovers tenants already present on disk without loading their typed files
-- `LoadDeep(&tenants, ctx)` discovers tenants already present on disk and loads their typed files
+- `Items.At(name)` composes and caches one named tenant on demand
+- callers can use `Items.Keys()` and `Items.Get(name)` to inspect cached membership
 - `Items.Keys()` gives you a stable list of cached tenant names

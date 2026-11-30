@@ -17,7 +17,7 @@ type SlotEntry[T any] struct {
 // Slot models repeated child layouts under one directory.
 //
 // Each key maps to one child root below the slot path. Slot caches composed
-// items in memory and discovers or loads them only when explicitly asked.
+// items in memory; callers manage membership explicitly.
 type Slot[T any] struct {
 	root  Dir
 	mu    sync.RWMutex
@@ -342,92 +342,6 @@ func (s *Slot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
 	}
 
 	return EnsureEnsured, nil
-}
-
-// Load
-
-// LoadDeep discovers child directories from disk, composes them, and loads
-// them recursively.
-func (s *Slot[T]) LoadDeep(ctx Context) (ResultCode, error) {
-	entries, err := os.ReadDir(s.root.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return LoadMissing, nil
-		}
-		return LoadFailed, err
-	}
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		name := entry.Name()
-		item, err := s.At(name)
-		if err != nil {
-			return LoadFailed, fmt.Errorf("compose slot item %q: %w", name, err)
-		}
-
-		if _, err := LoadDeep(item, ctx); err != nil {
-			return LoadFailed, fmt.Errorf("load slot item %q: %w", name, err)
-		}
-	}
-
-	return LoadTraversed, nil
-}
-
-// Scan
-
-// ScanDeep scans only currently cached items.
-//
-// It does not discover new slot entries from disk.
-func (s *Slot[T]) ScanDeep(ctx Context) (ResultCode, error) {
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := ScanDeep(item, ctx); err != nil {
-			return ScanFailed, fmt.Errorf("scan slot item %q: %w", name, err)
-		}
-	}
-
-	return ScanTraversed, nil
-}
-
-// Discover
-
-// DiscoverDeep discovers child directories from disk and scans them
-// recursively without loading typed content.
-func (s *Slot[T]) DiscoverDeep(ctx Context) (ResultCode, error) {
-	entries, err := os.ReadDir(s.root.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return DiscoverMissing, nil
-		}
-		return DiscoverFailed, err
-	}
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		name := entry.Name()
-		item, err := s.At(name)
-		if err != nil {
-			return DiscoverFailed, fmt.Errorf("compose slot item %q: %w", name, err)
-		}
-
-		if _, err := DiscoverDeep(item, ctx); err != nil {
-			return DiscoverFailed, fmt.Errorf("discover slot item %q: %w", name, err)
-		}
-	}
-
-	return DiscoverTraversed, nil
 }
 
 // Sync

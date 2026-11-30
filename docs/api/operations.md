@@ -369,64 +369,6 @@ Notable behavior:
 - does not discover new slot items from disk
 - returns an error if `target` is nil
 
-### `LoadDeep`
-
-```go
-func LoadDeep(target any, ctx Context) (conduit.ResultCode, error)
-```
-
-Description:
-
-- recursively loads stateful content from disk into memory
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: passed through to deep loaders
-
-Returns:
-
-- `ResultCode`: semantic load outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- loads stateful nodes such as `layout.Link`, `layout.TextTemplate[C]`, and `layout.Format`-backed files
-- discovers slot-backed entries from disk according to slot kind
-- composes and loads discovered children recursively
-- does not create missing files
-- leaves uncached missing slot entries undiscovered until they exist on disk
-- returns an error if `target` is nil
-
-### `DiscoverDeep`
-
-```go
-func DiscoverDeep(target any, ctx Context) (conduit.ResultCode, error)
-```
-
-Description:
-
-- recursively discovers slot-backed structure from disk without loading stateful content
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: passed through to deep discoverers
-
-Returns:
-
-- `ResultCode`: semantic discover outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- discovers slot-backed entries from disk according to slot kind
-- composes discovered children recursively
-- updates disk state for stateful nodes such as links, text templates, and format-backed files without loading bytes or target strings into memory
-- preserves existing in-memory values, targets, and memory state
-- does not create missing files
-- returns an error if `target` is nil
-
 ### `SyncDeep`
 
 ```go
@@ -457,34 +399,8 @@ Notable behavior:
 - does not delete files or directories
 - returns an error if `target` is nil
 
-### `ScanDeep`
-
-```go
-func ScanDeep(target any, ctx Context) (conduit.ResultCode, error)
-```
-
-Description:
-
-- recursively refreshes disk-presence metadata for composed items
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: passed through to deep scanners
-
-Returns:
-
-- `ResultCode`: semantic scan outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- updates disk state for stateful nodes without loading file content or replacing cached link targets
-- preserves current in-memory values, targets, and memory state
-- only scans cached slot items
-- does not discover new slot entries from disk
-- returns an error if `target` is nil
-
-The `DeepDefaulter`, `DeepRenderer`, and `DeepValidator` interfaces remain
-available for implementations that own their traversal; they do not imply a
-package-level recursive pass. See their contracts in the layout API.
+The `DeepDefaulter`, `DeepRenderer`, `DeepValidator`, `DeepDiscoverer`,
+`DeepLoader`, and `DeepScanner` interfaces remain available for custom
+implementations, but Conduit does not dispatch them. Shallow node operations
+remain available. Conduit provides no recursive recipe engine for higher-level
+workflows.

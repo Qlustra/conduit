@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"iter"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 )
@@ -18,8 +17,7 @@ type FileSlotEntry[T any] struct {
 // FileSlot models repeated direct-child files under one directory.
 //
 // Each key maps directly to a file path below the slot root. FileSlot caches
-// composed items in memory and discovers or loads them only when explicitly
-// asked.
+// composed items in memory; callers manage membership explicitly.
 type FileSlot[T any] struct {
 	root  Dir
 	mu    sync.RWMutex
@@ -339,102 +337,6 @@ func (s *FileSlot[T]) EnsureDeep(ctx Context) (ResultCode, error) {
 	}
 
 	return EnsureEnsured, nil
-}
-
-// Load
-
-// LoadDeep discovers direct child files from disk, composes them, and loads
-// them recursively.
-func (s *FileSlot[T]) LoadDeep(ctx Context) (ResultCode, error) {
-	entries, err := os.ReadDir(s.root.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return LoadMissing, nil
-		}
-		return LoadFailed, err
-	}
-
-	for _, entry := range entries {
-		childPath := filepath.Join(s.root.Path(), entry.Name())
-		info, err := os.Lstat(childPath)
-		if err != nil {
-			return LoadFailed, err
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-
-		name := entry.Name()
-		item, err := s.At(name)
-		if err != nil {
-			return LoadFailed, fmt.Errorf("compose file slot item %q: %w", name, err)
-		}
-
-		if _, err := LoadDeep(item, ctx); err != nil {
-			return LoadFailed, fmt.Errorf("load file slot item %q: %w", name, err)
-		}
-	}
-
-	return LoadTraversed, nil
-}
-
-// Scan
-
-// ScanDeep scans only currently cached items.
-//
-// It does not discover new file slot entries from disk.
-func (s *FileSlot[T]) ScanDeep(ctx Context) (ResultCode, error) {
-	s.mu.RLock()
-	items := make(map[string]T, len(s.items))
-	for name, item := range s.items {
-		items[name] = item
-	}
-	s.mu.RUnlock()
-
-	for name, item := range items {
-		if _, err := ScanDeep(item, ctx); err != nil {
-			return ScanFailed, fmt.Errorf("scan file slot item %q: %w", name, err)
-		}
-	}
-
-	return ScanTraversed, nil
-}
-
-// Discover
-
-// DiscoverDeep discovers direct child files from disk and scans them
-// recursively without loading typed content.
-func (s *FileSlot[T]) DiscoverDeep(ctx Context) (ResultCode, error) {
-	entries, err := os.ReadDir(s.root.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return DiscoverMissing, nil
-		}
-		return DiscoverFailed, err
-	}
-
-	for _, entry := range entries {
-		childPath := filepath.Join(s.root.Path(), entry.Name())
-		info, err := os.Lstat(childPath)
-		if err != nil {
-			return DiscoverFailed, err
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-
-		name := entry.Name()
-		item, err := s.At(name)
-		if err != nil {
-			return DiscoverFailed, fmt.Errorf("compose file slot item %q: %w", name, err)
-		}
-
-		if _, err := DiscoverDeep(item, ctx); err != nil {
-			return DiscoverFailed, fmt.Errorf("discover file slot item %q: %w", name, err)
-		}
-	}
-
-	return DiscoverTraversed, nil
 }
 
 // Sync

@@ -58,11 +58,6 @@ type Loadable interface {
 	Unload()
 }
 
-var (
-	loaderType     = reflect.TypeOf((*Loadable)(nil)).Elem()
-	deepLoaderType = reflect.TypeOf((*DeepLoader)(nil)).Elem()
-)
-
 // DeepLoader is implemented by values that handle LoadDeep traversal
 // themselves.
 type DeepLoader interface {
@@ -70,11 +65,6 @@ type DeepLoader interface {
 }
 
 // Discover
-
-var (
-	discovererType     = reflect.TypeOf((*Discoverable)(nil)).Elem()
-	deepDiscovererType = reflect.TypeOf((*DeepDiscoverer)(nil)).Elem()
-)
 
 // Discoverable is implemented by values that can observe disk state without
 // loading content into memory.
@@ -108,11 +98,6 @@ type DeepSyncer interface {
 }
 
 // Scan
-
-var (
-	scannerType     = reflect.TypeOf((*Scannable)(nil)).Elem()
-	deepScannerType = reflect.TypeOf((*DeepScanner)(nil)).Elem()
-)
 
 // DiskState records what a stateful node currently knows about the
 // corresponding filesystem entry.
@@ -239,13 +224,13 @@ const (
 	// OpEnsure identifies EnsureDeep.
 	OpEnsure Operation = iota + 1
 
-	// OpLoad identifies LoadDeep.
+	// OpLoad identifies a load operation.
 	OpLoad
 
-	// OpDiscover identifies DiscoverDeep.
+	// OpDiscover identifies a discover operation.
 	OpDiscover
 
-	// OpScan identifies ScanDeep.
+	// OpScan identifies a scan operation.
 	OpScan
 
 	// OpSync identifies SyncDeep.

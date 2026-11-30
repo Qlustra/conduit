@@ -43,51 +43,6 @@ For slot types such as `Slot[T]`, `FileSlot[T]`, and `LinkSlot[T]`, only cached 
 - `conduit.EnsureScaffold` materializes raw `Dir`, `File`, and `Exec` nodes but skips syncable stateful wrappers
 - `conduit.EnsureDirs | conduit.EnsureSyncables` creates directories and syncable backing files, but skips raw standalone files
 
-## Load
-
-`LoadDeep(target, ctx)` reads filesystem content into the in-memory model:
-
-```go
-_, err := conduit.LoadDeep(&ws, conduit.DefaultContext)
-```
-
-What it does:
-
-- loads stateful nodes such as `layout.Link`, `layout.TextTemplate[C]`, and format-backed files
-- discovers slot, file-slot, and link-slot entries from disk according to slot kind
-- composes and loads discovered slot items recursively
-
-What it does not do:
-
-- create missing files
-- write anything back to disk
-- remove cached slot items that no longer exist
-
-For stateful nodes, a missing load marks disk state missing and clears the cached in-memory value or link target.
-
-## Discover
-
-`DiscoverDeep(target, ctx)` discovers the declared layout from disk without loading stateful content:
-
-```go
-_, err := conduit.DiscoverDeep(&ws, conduit.DefaultContext)
-```
-
-What it does:
-
-- discovers slot, file-slot, and link-slot entries from disk according to slot kind
-- composes discovered slot items recursively
-- updates disk state for stateful nodes such as links, text templates, and format-backed files
-- preserves the current in-memory content, target, and memory state
-
-What it does not do:
-
-- load file content into memory
-- create missing files
-- write anything back to disk
-
-This makes `DiscoverDeep` the middle ground between `LoadDeep` and `ScanDeep`: it discovers structure like `LoadDeep`, but it only observes stateful nodes like `ScanDeep`.
-
 ## Sync
 
 `SyncDeep(target, ctx)` writes sync-eligible in-memory state back to disk:
@@ -112,34 +67,24 @@ What it does not do:
 
 For stateful nodes, `Sync` returns a skipped result when no syncable value is cached or when the current memory state is excluded by `ctx.SyncPolicy`.
 
-## Scan
+## Shallow node operations
 
-`ScanDeep(target, ctx)` refreshes disk-presence metadata for already composed items:
+Stateful nodes provide local `Load()`, `Discover()`, and `Scan()` operations
+where supported. `Load()` reads one node's content and updates its memory state;
+`Discover()` and `Scan()` update one node's disk knowledge without replacing its
+cached content. Likewise, `Default()`, `Render()`, and `Validate(opts)` remain
+node-level operations.
 
-```go
-_, err := conduit.ScanDeep(&ws, conduit.DefaultContext)
-```
-
-What it does:
-
-- updates disk state for stateful nodes such as links, text templates, and format-backed files
-- preserves the current in-memory content, target, and memory state
-- scans cached slot items recursively
-
-What it does not do:
-
-- load file content
-- discover new slot entries from disk
-- modify files on disk
-
-This makes `ScanDeep` useful for "is it there?" checks, not discovery.
-
-The package-level deep passes cover ensure, load, discover, sync, and scan;
-there are no package-level recursive default, render, or validation passes.
-`Default()`, `Render()`, and `Validate(opts)` remain node-level operations. The
-`DeepDefaulter`, `DeepRenderer`, and `DeepValidator` interfaces remain available
-for implementations that own traversal, but Conduit does not orchestrate them
-recursively. Slot types likewise expose only their supported recursive passes.
+Conduit provides no package-level `LoadDeep`, `DiscoverDeep`, or `ScanDeep`
+walkers, and slot types do not provide recursive load, discover, or scan methods.
+They retain `EnsureDeep` and `SyncDeep` methods for cached items. The
+`DeepDefaulter`, `DeepRenderer`, `DeepValidator`, `DeepDiscoverer`, `DeepLoader`,
+and `DeepScanner` interfaces remain contracts for custom implementations, but
+Conduit does not dispatch them. Slot cache, lookup, add, and delete operations
+are distinct from those deep methods. Directory `Slot.Add` calls `EnsureDeep`
+only for a newly composed item; `FileSlot.Add` calls it for either a cached or
+new item; `LinkSlot.Add` does not call it. No replacement recursive traversal or
+higher-level recipe engine is provided.
 
 Every package-level deep filesystem operation returns `(ResultCode, error)`.
 
@@ -256,7 +201,7 @@ var report conduit.Report
 ctx := conduit.DefaultContext
 ctx.Reporter = &report
 
-_, _ = conduit.LoadDeep(&ws, ctx)
+_, _ = conduit.SyncDeep(&ws, ctx)
 
 if report.HasErrors() {
 	// inspect report.Entries()
@@ -299,38 +244,9 @@ ctx.SyncPolicy = conduit.SyncIfDirty | conduit.SyncOnDiskMissing
 _, _ = conduit.SyncDeep(&ws, ctx)
 ```
 
-Discover an existing workspace without loading stateful content:
-
-```go
-var ws Workspace
-_ = conduit.Compose("/srv/workspace", &ws)
-_, _ = conduit.DiscoverDeep(&ws, conduit.DefaultContext)
-```
-
-Load discovered content into memory:
-
-```go
-var ws Workspace
-
-_ = conduit.Compose("/srv/workspace", &ws)
-_, _ = conduit.LoadDeep(&ws, conduit.DefaultContext)
-
-svc := ws.Services.MustAt("billing")
-cfg := svc.Config.MustGet()
-cfg.Port = 9000
-svc.Config.Set(cfg)
-
-_, _ = conduit.SyncDeep(&ws, conduit.DefaultContext)
-```
-
-Check disk presence without loading content:
-
-```go
-svc := ws.Services.MustAt("billing")
-_, _ = conduit.ScanDeep(svc, conduit.DefaultContext)
-```
-
 The core rule is simple: Conduit never decides direction for you. You choose
-whether the next filesystem pass is ensure, discover, load, sync, or scan, and
-you choose how aggressive sync should be for stateful content. Node-level
-defaulting, rendering, and validation are invoked explicitly by their owners.
+whether to ensure or sync the declared layout. Use shallow node `Load`, `Discover`,
+or `Scan` methods when needed, and choose how aggressive sync should be for
+stateful content. Node-level defaulting, rendering, and validation are invoked
+explicitly by their owners. Conduit supplies no recursive recipe engine for
+combining these operations.
