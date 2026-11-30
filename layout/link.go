@@ -12,25 +12,16 @@ import (
 // validate, or synchronize the target payload beyond resolving and observing
 // the target path when asked.
 type Link struct {
-	path         string
-	composeBase  string
-	composedBase bool
-	declaredPath string
-	hasDeclared  bool
+	node
+	//path         string
+	//composeBase  string
+	//composedBase bool
+	//declaredPath string
+	//hasDeclared  bool
 
 	target *string
 	disk   DiskState
 	memory MemoryState
-}
-
-// FileLink is a Link that exposes the resolved target as a File handle.
-type FileLink struct {
-	Link
-}
-
-// DirLink is a Link that exposes the resolved target as a Dir handle.
-type DirLink struct {
-	Link
 }
 
 // NewLink returns a standalone symlink handle for path.
@@ -40,7 +31,9 @@ func NewLink(path string) Link {
 
 func newLinkWithCompose(path string, composeBase string, composed bool) Link {
 	link := Link{
-		path:   filepath.Clean(path),
+		node: node{
+			path: filepath.Clean(path),
+		},
 		disk:   DiskUnknown,
 		memory: MemoryUnknown,
 	}
@@ -51,132 +44,20 @@ func newLinkWithCompose(path string, composeBase string, composed bool) Link {
 	return link
 }
 
-// Path returns the symlink path itself.
-func (l Link) Path() string {
-	return l.path
-}
-
-// Base returns the final path element of the link path.
-func (l Link) Base() string {
-	return filepath.Base(l.path)
-}
-
 // Ext returns the final extension of the link path.
 func (l Link) Ext() string {
 	_, ext := splitBaseExt(l.Base())
 	return ext
 }
 
-// Stem returns the final path element of the link path without its final
-// extension.
-func (l Link) Stem() string {
-	stem, _ := splitBaseExt(l.Base())
-	return stem
+// Readlink returns os.Readlink for the symlink path.
+func (l Link) Readlink() (string, error) {
+	return os.Readlink(l.Path())
 }
 
-// ComposedBaseDir returns the root directory that anchored composition, when
-// the handle belongs to a composed tree.
-func (l Link) ComposedBaseDir() (Dir, bool) {
-	if !l.composedBase {
-		return Dir{}, false
-	}
-	return newDirWithCompose(l.composeBase, l.composeBase, true), true
-}
-
-// DeclaredPath returns the node's own layout tag fragment when the handle was
-// attached through Compose.
-func (l Link) DeclaredPath() (string, bool) {
-	if !l.hasDeclared {
-		return "", false
-	}
-	return l.declaredPath, true
-}
-
-// JoinDeclaredPath joins parts onto the node's declared layout fragment.
-func (l Link) JoinDeclaredPath(parts ...string) (string, bool) {
-	declared, ok := l.DeclaredPath()
-	if !ok {
-		return "", false
-	}
-	return joinDeclaredPath(declared, parts...), true
-}
-
-// ComposedRelativePath returns the path relative to the tree's compose base.
-func (l Link) ComposedRelativePath() (string, bool) {
-	if !l.composedBase {
-		return "", false
-	}
-	rel, err := filepath.Rel(l.composeBase, l.path)
-	if err != nil {
-		return "", false
-	}
-	return rel, true
-}
-
-// JoinComposedPath joins parts onto the compose-base-relative path.
-func (l Link) JoinComposedPath(parts ...string) (string, bool) {
-	rel, ok := l.ComposedRelativePath()
-	if !ok {
-		return "", false
-	}
-	if len(parts) == 0 {
-		return rel, true
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), true
-}
-
-// RelTo returns the path relative to base.
-func (l Link) RelTo(base Pather) (string, error) {
-	if base == nil {
-		return "", fmt.Errorf("base path must not be nil")
-	}
-	return filepath.Rel(base.Path(), l.Path())
-}
-
-// JoinRelTo joins parts onto the path relative to base.
-func (l Link) JoinRelTo(base Pather, parts ...string) (string, error) {
-	rel, err := l.RelTo(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelToPath returns the path relative to base.
-func (l Link) RelToPath(base string) (string, error) {
-	return filepath.Rel(filepath.Clean(base), l.Path())
-}
-
-// JoinRelToPath joins parts onto the path relative to base.
-func (l Link) JoinRelToPath(base string, parts ...string) (string, error) {
-	rel, err := l.RelToPath(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelPathTo returns the target path relative to Path().
-func (l Link) RelPathTo(target string) (string, error) {
-	return filepath.Rel(l.Path(), filepath.Clean(target))
-}
-
-// JoinRelPathTo joins parts onto the target path relative to Path().
-func (l Link) JoinRelPathTo(target string, parts ...string) (string, error) {
-	rel, err := l.RelPathTo(target)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
+// Stat returns information about the link itself, including when it is dangling.
+func (l Link) Stat() (os.FileInfo, error) {
+	return os.Lstat(l.Path())
 }
 
 // Exists reports whether a symlink exists at Path.
@@ -285,8 +166,33 @@ func (l Link) Validate(opts ValidateOptions) error {
 	if l.Path() == "" {
 		return nil
 	}
+	return l.node.validate(opts, expectLink)
+}
 
-	return guardPathMutation(l.Path(), opts.PathSafetyPolicy, expectLink)
+// AsFileLink validates and narrows the link without loading or changing its state.
+func (l Link) AsFileLink(policy PathSafetyPolicy) (FileLink, error) {
+	typed := FileLink{Link: l}
+	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: policy}); err != nil {
+		return FileLink{}, err
+	}
+	return typed, nil
+}
+
+// AsDirLink validates and narrows the link without loading or changing its state.
+func (l Link) AsDirLink(policy PathSafetyPolicy) (DirLink, error) {
+	typed := DirLink{Link: l}
+	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: policy}); err != nil {
+		return DirLink{}, err
+	}
+	return typed, nil
+}
+
+func (l Link) validateTarget(policy PathSafetyPolicy, kind expectedNodeKind) error {
+	path, ok := l.ResolvedTargetPath()
+	if !ok {
+		return nil
+	}
+	return guardPathMutation(path, policy, kind)
 }
 
 // Delete removes the symlink when it exists, clears cached target state, and
@@ -349,118 +255,14 @@ func (l Link) IsDirty() bool {
 	return l.memory == MemoryDirty
 }
 
-// TargetFile returns the resolved link target as a File handle.
-func (l FileLink) TargetFile() (File, bool) {
-	targetPath, ok := l.ResolvedTargetPath()
-	if !ok {
-		return File{}, false
-	}
-	return NewFile(targetPath), true
-}
-
-// MustTargetFile returns the resolved link target as a File handle or panics
-// when no target is cached.
-func (l *FileLink) MustTargetFile() File {
-	target, ok := l.TargetFile()
-	if !ok {
-		panic("link target is not loaded")
-	}
-	return target
-}
-
-// Validate reports an error when Path exists but is not a symlink, or when a
-// cached resolved target exists and is not a file.
-func (l FileLink) Validate(opts ValidateOptions) error {
-	if err := l.Link.Validate(opts); err != nil {
-		return err
-	}
-
-	target, ok := l.TargetFile()
-	if !ok {
-		return nil
-	}
-
-	info, err := os.Stat(target.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if info.IsDir() {
-		return fmt.Errorf("resolved link target %s is not a file", target.Path())
-	}
-
-	return nil
-}
-
-// TargetDir returns the resolved link target as a Dir handle.
-func (l DirLink) TargetDir() (Dir, bool) {
-	targetPath, ok := l.ResolvedTargetPath()
-	if !ok {
-		return Dir{}, false
-	}
-	return NewDir(targetPath), true
-}
-
-// MustTargetDir returns the resolved link target as a Dir handle or panics
-// when no target is cached.
-func (l *DirLink) MustTargetDir() Dir {
-	target, ok := l.TargetDir()
-	if !ok {
-		panic("link target is not loaded")
-	}
-	return target
-}
-
-// Validate reports an error when Path exists but is not a symlink, or when a
-// cached resolved target exists and is not a directory.
-func (l DirLink) Validate(opts ValidateOptions) error {
-	if err := l.Link.Validate(opts); err != nil {
-		return err
-	}
-
-	target, ok := l.TargetDir()
-	if !ok {
-		return nil
-	}
-
-	info, err := os.Stat(target.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("resolved link target %s is not a directory", target.Path())
-	}
-
-	return nil
-}
-
 // Compose
 
 // ComposePath binds the link to path and resets cached target and state.
 func (l *Link) ComposePath(path string) {
-	l.path = filepath.Clean(path)
-	l.composeBase = ""
-	l.composedBase = false
-	l.declaredPath = ""
-	l.hasDeclared = false
+	l.node.ComposePath(path)
 	l.target = nil
 	l.disk = DiskUnknown
 	l.memory = MemoryUnknown
-}
-
-func (l *Link) setComposeBase(path string) {
-	l.composeBase = filepath.Clean(path)
-	l.composedBase = true
-}
-
-func (l *Link) setDeclaredPath(path string) {
-	l.declaredPath = path
-	l.hasDeclared = true
 }
 
 // Load

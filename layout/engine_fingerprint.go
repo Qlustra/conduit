@@ -36,11 +36,6 @@ type FileFingerprint struct {
 	hasContentPrevious bool
 }
 
-// Fingerprint returns a stateful fingerprint bound to the file.
-func (f File) Fingerprint() FileFingerprint {
-	return FileFingerprint{file: f}
-}
-
 // File returns the bound file handle.
 func (fp FileFingerprint) File() File {
 	return fp.file

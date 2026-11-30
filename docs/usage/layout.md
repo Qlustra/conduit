@@ -54,7 +54,7 @@ Useful methods:
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the node's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose compose-base-relative paths when the handle belongs to a composed tree.
 - `Exists()` reports whether the directory currently exists on disk.
-- `Stat()` and `Lstat()` expose `os.Stat` and `os.Lstat` for the directory path.
+- `Stat()` exposes `os.Stat` for the directory path; use `os.Lstat(dir.Path())` to inspect the path itself without following symlinks.
 - `Chown(uid, gid, ctx)` applies `os.Chown` to the directory path.
 - `Chmod(mode, ctx)` and `Chtimes(atime, mtime, ctx)` apply mode and timestamp changes.
 - `Open(ctx)` opens the directory as an `*os.File`.
@@ -82,7 +82,7 @@ Useful methods:
 - `DeclaredPath()` and `JoinDeclaredPath(...)` for local declared layout fragments
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` for compose-base-relative path fragments
 - `ReadBytes()` and `ReadBytesIfExists()`
-- `Stat()` and `Lstat()` expose `os.Stat` and `os.Lstat` for the file path
+- `Stat()` exposes `os.Stat` for the file path; use `os.Lstat(file.Path())` to inspect the path itself without following symlinks.
 - `Chown(uid, gid, ctx)` for ownership changes
 - `Chmod(mode, ctx)` and `Chtimes(atime, mtime, ctx)` for mode and timestamp changes
 - `IsExecutable()` to check execute bits on regular files
@@ -194,7 +194,7 @@ Useful methods on `Link`:
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the node's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose compose-base-relative path fragments.
 - `Exists()` reports whether a symlink exists at the path. It does not require the target to resolve.
-- `Lstat()` exposes `os.Lstat` for the symlink path.
+- `Stat()` exposes `os.Lstat` for the symlink path, including dangling links.
 - `Readlink()` exposes `os.Readlink` for the symlink path.
 - `Target()`, `MustTarget()`, `SetTarget(...)`, `SetDefaultTarget(...)`, `HasTarget()`, and `ClearTarget()` manage the in-memory target string.
 - `ResolvedTargetPath()` resolves relative targets from the link's parent directory.
@@ -203,8 +203,9 @@ Useful methods on `Link`:
 
 Useful methods on the typed wrappers:
 
-- `FileLink.TargetFile()` / `MustTargetFile()`
-- `DirLink.TargetDir()` / `MustTargetDir()`
+- `FileLink.TargetFile(policy)` and `DirLink.TargetDir(policy)` validate and return a target handle or an error.
+  Their `MustTargetFile(policy)` and `MustTargetDir(policy)` counterparts panic on error.
+- `Link.AsFileLink(policy)` and `Link.AsDirLink(policy)` convert a `Link` to the corresponding typed link after validation.
 
 Notable behavior:
 
@@ -213,6 +214,8 @@ Notable behavior:
 - `Scan()` and `Load()` fail when the path exists but is not a symlink.
 - `Sync(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
 - `FileLink` and `DirLink` describe how you intend to use the target handle; they do not change the fact that the node at `Path()` is a symlink.
+- Conversions validate the link and any cached target; target access validates the cached target and errors if none is
+  cached. Missing filesystem entries are allowed. Path-safety policy does not protect against concurrent filesystem changes.
 
 ### Typed files
 

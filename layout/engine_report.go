@@ -7,6 +7,11 @@ import (
 	"sync"
 )
 
+// Reporter receives path-level outcomes explicitly recorded by callers.
+type Reporter interface {
+	Record(Entry)
+}
+
 // Entry
 
 // Entry records one path-level outcome supplied by a caller.

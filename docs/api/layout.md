@@ -35,7 +35,6 @@ Methods:
 - `ComposePath(path string)`: binds the handle to a concrete path and resets composition metadata
 - `Exists() bool`: reports whether the path currently exists
 - `Stat() (os.FileInfo, error)`: returns `os.Stat` for the directory path
-- `Lstat() (os.FileInfo, error)`: returns `os.Lstat` for the directory path
 - `Chown(uid, gid int, ctx Context) error`: applies `os.Chown` to the directory path
 - `Chmod(mode os.FileMode, ctx Context) error`: applies `os.Chmod` to the directory path
 - `Chtimes(atime, mtime time.Time, ctx Context) error`: applies `os.Chtimes` to the directory path
@@ -101,7 +100,6 @@ Methods:
 - `ComposePath(path string)`: binds the handle to a concrete path and resets composition metadata
 - `Exists() bool`: reports whether the path currently exists
 - `Stat() (os.FileInfo, error)`: returns `os.Stat` for the file path
-- `Lstat() (os.FileInfo, error)`: returns `os.Lstat` for the file path
 - `Chown(uid, gid int, ctx Context) error`: applies `os.Chown` to the file path
 - `Chmod(mode os.FileMode, ctx Context) error`: applies `os.Chmod` to the file path
 - `Chtimes(atime, mtime time.Time, ctx Context) error`: applies `os.Chtimes` to the file path
@@ -442,7 +440,7 @@ Methods:
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the composed-relative path
 - `ComposePath(path string)`: binds the link to a concrete path and resets cached target and state
 - `Exists() bool`: reports whether a symlink exists at the path
-- `Lstat() (os.FileInfo, error)`: returns `os.Lstat` for the symlink path
+- `Stat() (os.FileInfo, error)`: returns `os.Lstat` for the symlink path, including dangling links
 - `Readlink() (string, error)`: returns `os.Readlink` for the symlink path
 - `Target() (string, bool)`: returns the cached raw symlink target string
 - `MustTarget() string`: returns the cached target string or panics when it is absent
@@ -456,6 +454,7 @@ Methods:
 - `IsDangling() (bool, error)`: reports whether the cached target is currently missing
 - `Delete(ctx Context) error`: removes the symlink when it exists
 - `Validate(opts ValidateOptions) error`: validates that the path is either missing or a symlink and that validation policy accepts the path shape
+- `AsFileLink(policy PathSafetyPolicy) (FileLink, error)` and `AsDirLink(policy PathSafetyPolicy) (DirLink, error)`: validate and narrow without loading
 - `Load() (bool, error)`: reads the symlink target from disk
 - `Unload()`: drops the cached target string without touching disk
 - `Discover() (DiskState, error)`: observes the symlink's presence on disk without loading a new target
@@ -490,8 +489,8 @@ Methods:
 
 - all promoted `Link` methods
 - `Validate(opts ValidateOptions) error`: validates the link entry plus resolved target file type when a target is cached
-- `TargetFile() (File, bool)`: resolves the cached target to a `File` handle
-- `MustTargetFile() File`: panicking version of `TargetFile()`
+- `TargetFile(policy PathSafetyPolicy) (File, error)`: validates and resolves the cached target to a `File` handle
+- `MustTargetFile(policy PathSafetyPolicy) File`: panicking version of `TargetFile`
 
 ### `DirLink`
 
@@ -507,8 +506,11 @@ Methods:
 
 - all promoted `Link` methods
 - `Validate(opts ValidateOptions) error`: validates the link entry plus resolved target directory type when a target is cached
-- `TargetDir() (Dir, bool)`: resolves the cached target to a `Dir` handle
-- `MustTargetDir() Dir`: panicking version of `TargetDir()`
+- `TargetDir(policy PathSafetyPolicy) (Dir, error)`: validates and resolves the cached target to a `Dir` handle
+- `MustTargetDir(policy PathSafetyPolicy) Dir`: panicking version of `TargetDir`
+Typed link conversions validate the link and any cached target. Target access validates the cached target and fails if
+none is cached; missing filesystem entries are allowed. Validation follows the configured path-safety policy; it is not a guarantee against filesystem
+changes after validation.
 
 ### `RunOptions`
 

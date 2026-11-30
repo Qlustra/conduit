@@ -33,17 +33,17 @@ func TestLinkComposeAndTypedTargets(t *testing.T) {
 		t.Fatalf("Assets.ComposedRelativePath() = (%q, %t), want (%q, true)", got, ok, "assets.link")
 	}
 
-	readmeTarget, ok := layout.Readme.TargetFile()
-	if !ok {
-		t.Fatal("Readme.TargetFile() ok = false, want true")
+	readmeTarget, err := layout.Readme.TargetFile(PathSafetyRejectSymlinkParents)
+	if err != nil {
+		t.Fatalf("Readme.TargetFile() error = %v", err)
 	}
 	if got := readmeTarget.Path(); got != filepath.Join(base, "docs", "README.md") {
 		t.Fatalf("Readme.TargetFile().Path() = %q, want %q", got, filepath.Join(base, "docs", "README.md"))
 	}
 
-	assetsTarget, ok := layout.Assets.TargetDir()
-	if !ok {
-		t.Fatal("Assets.TargetDir() ok = false, want true")
+	assetsTarget, err := layout.Assets.TargetDir(PathSafetyRejectSymlinkParents)
+	if err != nil {
+		t.Fatalf("Assets.TargetDir() error = %v", err)
 	}
 	if got := assetsTarget.Path(); got != filepath.Join(filepath.Dir(base), "shared", "assets") {
 		t.Fatalf("Assets.TargetDir().Path() = %q, want %q", got, filepath.Join(filepath.Dir(base), "shared", "assets"))

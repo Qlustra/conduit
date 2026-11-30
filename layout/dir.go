@@ -14,11 +14,7 @@ import (
 // attached through Compose, it can also report declared-path and
 // compose-base-relative metadata in addition to its filesystem path.
 type Dir struct {
-	path         string
-	composeBase  string
-	composedBase bool
-	declaredPath string
-	hasDeclared  bool
+	node
 }
 
 // NewDir returns a standalone directory handle for path.
@@ -27,7 +23,11 @@ func NewDir(path string) Dir {
 }
 
 func newDirWithCompose(path string, composeBase string, composed bool) Dir {
-	dir := Dir{path: filepath.Clean(path)}
+	dir := Dir{
+		node{
+			path: filepath.Clean(path),
+		},
+	}
 	if composed {
 		dir.composeBase = filepath.Clean(composeBase)
 		dir.composedBase = true
@@ -35,149 +35,10 @@ func newDirWithCompose(path string, composeBase string, composed bool) Dir {
 	return dir
 }
 
-// Path returns the bound filesystem path.
-func (d Dir) Path() string {
-	return d.path
-}
-
-// Base returns the final path element.
-func (d Dir) Base() string {
-	return filepath.Base(d.path)
-}
-
-// Stem returns the final path element without its final extension.
-func (d Dir) Stem() string {
-	stem, _ := splitBaseExt(d.Base())
-	return stem
-}
-
-// ParentPath returns filepath.Dir(Path()).
-func (d Dir) ParentPath() string {
-	return filepath.Dir(d.Path())
-}
-
-// ParentDir returns the parent directory handle.
-func (d Dir) ParentDir() Dir {
-	return newDirWithCompose(d.ParentPath(), d.composeBase, d.composedBase)
-}
-
-// ComposedBaseDir returns the root directory that anchored composition, when
-// the handle belongs to a composed tree.
-func (d Dir) ComposedBaseDir() (Dir, bool) {
-	if !d.composedBase {
-		return Dir{}, false
-	}
-	return newDirWithCompose(d.composeBase, d.composeBase, true), true
-}
-
-// DeclaredPath returns the node's own layout tag fragment when the handle was
-// attached through Compose.
-func (d Dir) DeclaredPath() (string, bool) {
-	if !d.hasDeclared {
-		return "", false
-	}
-	return d.declaredPath, true
-}
-
-// JoinDeclaredPath joins parts onto the node's declared layout fragment.
-func (d Dir) JoinDeclaredPath(parts ...string) (string, bool) {
-	declared, ok := d.DeclaredPath()
-	if !ok {
-		return "", false
-	}
-	return joinDeclaredPath(declared, parts...), true
-}
-
-// ComposedRelativePath returns the path relative to the tree's compose base.
-func (d Dir) ComposedRelativePath() (string, bool) {
-	if !d.composedBase {
-		return "", false
-	}
-	rel, err := filepath.Rel(d.composeBase, d.path)
-	if err != nil {
-		return "", false
-	}
-	return rel, true
-}
-
-// JoinComposedPath joins parts onto the compose-base-relative path.
-func (d Dir) JoinComposedPath(parts ...string) (string, bool) {
-	rel, ok := d.ComposedRelativePath()
-	if !ok {
-		return "", false
-	}
-	if len(parts) == 0 {
-		return rel, true
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), true
-}
-
-// RelTo returns the path relative to base.
-func (d Dir) RelTo(base Pather) (string, error) {
-	if base == nil {
-		return "", fmt.Errorf("base path must not be nil")
-	}
-	return filepath.Rel(base.Path(), d.Path())
-}
-
-// JoinRelTo joins parts onto the path relative to base.
-func (d Dir) JoinRelTo(base Pather, parts ...string) (string, error) {
-	rel, err := d.RelTo(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelToPath returns the path relative to base.
-func (d Dir) RelToPath(base string) (string, error) {
-	return filepath.Rel(filepath.Clean(base), d.Path())
-}
-
-// JoinRelToPath joins parts onto the path relative to base.
-func (d Dir) JoinRelToPath(base string, parts ...string) (string, error) {
-	rel, err := d.RelToPath(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelPathTo returns the target path relative to Path().
-func (d Dir) RelPathTo(target string) (string, error) {
-	return filepath.Rel(d.Path(), filepath.Clean(target))
-}
-
-// JoinRelPathTo joins parts onto the target path relative to Path().
-func (d Dir) JoinRelPathTo(target string, parts ...string) (string, error) {
-	rel, err := d.RelPathTo(target)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// Exists reports whether a filesystem entry currently exists at Path.
-func (d Dir) Exists() bool {
-	_, err := os.Stat(d.Path())
-	return err == nil
-}
-
-// Chown applies os.Chown to the directory path.
-func (d Dir) Chown(uid int, gid int, ctx Context) error {
-	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
-		return err
-	}
-	return os.Chown(d.Path(), uid, gid)
+// Validate reports an error when Path exists but is not a directory, or
+// when validation policy rejects any symlink parent in the path.
+func (d Dir) Validate(opts ValidateOptions) error {
+	return d.node.validate(opts, expectDir)
 }
 
 // ChangeTo changes the process working directory to Path.
@@ -293,25 +154,6 @@ func (d Dir) Empty(ctx Context) error {
 	return nil
 }
 
-// Compose
-
-// ComposePath binds the handle to path and resets composition metadata.
-func (d *Dir) ComposePath(path string) {
-	d.path = filepath.Clean(path)
-	d.composeBase = ""
-	d.composedBase = false
-}
-
-func (d *Dir) setComposeBase(path string) {
-	d.composeBase = filepath.Clean(path)
-	d.composedBase = true
-}
-
-func (d *Dir) setDeclaredPath(path string) {
-	d.declaredPath = path
-	d.hasDeclared = true
-}
-
 // Ensure
 
 // Ensure creates the directory tree using ctx.DirMode.
@@ -323,12 +165,6 @@ func (d Dir) Ensure(ctx Context) error {
 		return err
 	}
 	return os.MkdirAll(d.path, ctx.DirMode)
-}
-
-// Validate reports an error when Path exists but is not a directory, or when
-// validation policy rejects any symlink parent in the path.
-func (d Dir) Validate(opts ValidateOptions) error {
-	return guardPathMutation(d.Path(), opts.PathSafetyPolicy, expectDir)
 }
 
 // Copy

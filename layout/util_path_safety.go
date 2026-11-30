@@ -6,6 +6,20 @@ import (
 	"path/filepath"
 )
 
+// PathSafetyPolicy controls how mutating operations treat symlinks encountered
+// while resolving destination paths.
+type PathSafetyPolicy uint8
+
+const (
+	// PathSafetyRejectSymlinkParents rejects existing symlink parents during
+	// mutating path resolution.
+	PathSafetyRejectSymlinkParents PathSafetyPolicy = iota
+
+	// PathSafetyFollowSymlinks preserves the library's historical path-following
+	// behavior.
+	PathSafetyFollowSymlinks
+)
+
 type expectedNodeKind uint8
 
 const (

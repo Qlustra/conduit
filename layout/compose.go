@@ -6,6 +6,24 @@ import (
 	"reflect"
 )
 
+// Compose
+
+// Composable is implemented by values that can be bound to a concrete path
+// during composition.
+type Composable interface {
+	ComposePath(string)
+}
+
+var composableEntryType = reflect.TypeOf((*Composable)(nil)).Elem()
+
+type composeBaseAware interface {
+	setComposeBase(string)
+}
+
+type declaredPathAware interface {
+	setDeclaredPath(string)
+}
+
 // Compose binds a layout value to a filesystem root.
 //
 // target must be a non-nil pointer to a struct. Exported fields tagged with

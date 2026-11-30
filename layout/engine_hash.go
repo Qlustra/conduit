@@ -39,33 +39,6 @@ func HashString(data string, h hash.Hash) []byte {
 	return HashBytes([]byte(data), h)
 }
 
-// Hash reads the file into h and returns the digest bytes.
-func (f File) Hash(ctx Context, h hash.Hash) ([]byte, error) {
-	handle, err := f.OpenRead(ctx, OpenExisting)
-	if err != nil {
-		return nil, err
-	}
-
-	sum, hashErr := HashReader(handle, h)
-	closeErr := handle.Close()
-	if hashErr != nil {
-		return nil, hashErr
-	}
-	if closeErr != nil {
-		return nil, closeErr
-	}
-	return sum, nil
-}
-
-// HashHex reads the file into h and returns the digest as lowercase hex.
-func (f File) HashHex(ctx Context, h hash.Hash) (string, error) {
-	sum, err := f.Hash(ctx, h)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(sum), nil
-}
-
 // HashHexBytes returns the digest for data as lowercase hex.
 //
 // h must not be nil.

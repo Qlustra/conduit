@@ -219,9 +219,9 @@ func TestLinkSlotSupportsTypedLinkVariants(t *testing.T) {
 		t.Fatalf("MemoryState() = %v, want %v", got, MemorySynced)
 	}
 
-	got, ok := files.MustAt("README").TargetFile()
-	if !ok {
-		t.Fatal("TargetFile() ok = false, want true")
+	got, err := files.MustAt("README").TargetFile(PathSafetyRejectSymlinkParents)
+	if err != nil {
+		t.Fatalf("TargetFile() error = %v", err)
 	}
 	if got.Path() != filepath.Join(files.Path(), "docs", "README.md") {
 		t.Fatalf("TargetFile().Path() = %q", got.Path())

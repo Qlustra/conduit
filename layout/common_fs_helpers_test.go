@@ -325,7 +325,7 @@ func TestFileStatAndLstatWrapOS(t *testing.T) {
 		t.Fatalf("Stat().Size() = %d, want %d", stat.Size(), len("payload"))
 	}
 
-	lstat, err := file.Lstat()
+	lstat, err := os.Lstat(file.Path())
 	if err != nil {
 		t.Fatalf("Lstat() error = %v", err)
 	}
@@ -383,7 +383,7 @@ func TestDirStatOpenAndOpenRoot(t *testing.T) {
 	if !stat.IsDir() {
 		t.Fatalf("Stat().IsDir() = false, want true")
 	}
-	lstat, err := dir.Lstat()
+	lstat, err := os.Lstat(dir.Path())
 	if err != nil {
 		t.Fatalf("Lstat() error = %v", err)
 	}
@@ -459,7 +459,7 @@ func TestLinkLstatAndReadlinkWrapOS(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	info, err := link.Lstat()
+	info, err := link.Stat()
 	if err != nil {
 		t.Fatalf("Lstat() error = %v", err)
 	}

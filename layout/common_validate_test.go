@@ -7,6 +7,45 @@ import (
 	"testing"
 )
 
+func TestZeroValueFileAndDirKindDispatch(t *testing.T) {
+	base := t.TempDir()
+	filePath := filepath.Join(base, "file")
+	if err := os.WriteFile(filePath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var file File
+	var dir Dir
+	file.ComposePath(filePath)
+	dir.ComposePath(base)
+	if err := file.Validate(ValidateOptions{}); err != nil {
+		t.Fatalf("File.Validate() on file: %v", err)
+	}
+	if err := dir.Validate(ValidateOptions{}); err != nil {
+		t.Fatalf("Dir.Validate() on directory: %v", err)
+	}
+
+	file.ComposePath(base)
+	dir.ComposePath(filePath)
+	for _, tc := range []struct {
+		name     string
+		want     string
+		validate func() error
+		chown    func() error
+	}{
+		{"file on directory", "is not a file", func() error { return file.Validate(ValidateOptions{}) }, func() error { return file.Chown(-1, -1, DefaultContext) }},
+		{"dir on file", "is not a directory", func() error { return dir.Validate(ValidateOptions{}) }, func() error { return dir.Chown(-1, -1, DefaultContext) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for name, operation := range map[string]func() error{"Validate": tc.validate, "Chown": tc.chown} {
+				if err := operation(); err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("%s() error = %v, want %q", name, err, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestExecValidateRejectsNonExecutableFile(t *testing.T) {
 	var run Exec
 	base := t.TempDir()
