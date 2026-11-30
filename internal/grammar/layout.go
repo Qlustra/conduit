@@ -1,5 +1,6 @@
 // Package grammar describes Conduit declarations, not live filesystem nodes.
 // Carrier acceptance and composition behavior are not defined here yet.
+// Candidate families do not establish inheritance, substitutability, or exact carrier support.
 package grammar
 
 import "github.com/qlustra/sail/legend"
@@ -13,9 +14,18 @@ type Layout struct {
 // Entries permits interleaved declarations at the root and within junctions.
 type Entries struct {
 	legend.Lane
-	Layouts []Junction  `sail:"spot" spot:"multi"`
-	Dirs    []Directory `sail:"spot" spot:"multi"`
-	Files   []File      `sail:"spot" spot:"multi"`
+	Layouts   []Junction  `sail:"spot" spot:"multi"`
+	Dirs      []Directory `sail:"spot" spot:"multi"`
+	Files     []File      `sail:"spot" spot:"multi"`
+	Execs     []Exec      `sail:"spot" spot:"multi"`
+	Formats   []Format    `sail:"spot" spot:"multi"`
+	Templates []Template  `sail:"spot" spot:"multi"`
+	Links     []Link      `sail:"spot" spot:"multi"`
+	FileLinks []FileLink  `sail:"spot" spot:"multi"`
+	DirLinks  []DirLink   `sail:"spot" spot:"multi"`
+	Slots     []Slot      `sail:"spot" spot:"multi"`
+	FileSlots []FileSlot  `sail:"spot" spot:"multi"`
+	LinkSlots []LinkSlot  `sail:"spot" spot:"multi"`
 }
 
 // Junction is a prefix-only declaration, not a filesystem handler.
@@ -32,5 +42,51 @@ type Directory struct {
 
 type File struct {
 	legend.Landmark `sail:"landmark" family:"file"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type Exec struct {
+	legend.Landmark `sail:"landmark" family:"exec"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type Format struct {
+	legend.Landmark `sail:"landmark" family:"format"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type Template struct {
+	legend.Landmark `sail:"landmark" family:"template"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type Link struct {
+	legend.Landmark `sail:"landmark" family:"link"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type FileLink struct {
+	legend.Landmark `sail:"landmark" family:"file-link"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type DirLink struct {
+	legend.Landmark `sail:"landmark" family:"dir-link"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+// Slots are opaque member sources, not regions expanding member declarations.
+type Slot struct {
+	legend.Landmark `sail:"landmark" family:"slot"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type FileSlot struct {
+	legend.Landmark `sail:"landmark" family:"file-slot"`
+	Path            legend.Feature `sail:"feature" symbol:"path"`
+}
+
+type LinkSlot struct {
+	legend.Landmark `sail:"landmark" family:"link-slot"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
 }
