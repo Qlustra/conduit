@@ -402,7 +402,7 @@ Methods:
 - `Run(ctx context.Context, opts RunOptions) error`: runs the executable
 - `Output(ctx context.Context, opts RunOptions) ([]byte, error)`: runs and captures stdout
 - `CombinedOutput(ctx context.Context, opts RunOptions) ([]byte, error)`: runs and captures combined stdout and stderr
-- `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the executable node during deep traversal
+- `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the executable node and returns its outcome without reporting
 
 Notable behavior:
 
@@ -1137,7 +1137,8 @@ Exposed API:
 - `Read() (T, error)`: reads and unmarshals from disk without changing cached state
 - `ReadIfExists() (T, bool, error)`: reads and unmarshals when the file exists
 - `LoadOrInit(defaultValue T) error`: loads existing content or stores a default value in memory when missing
-- `EnsureDeep(ctx Context) (ResultCode, error)`: ensures the backing file when `ctx.EnsurePolicy` includes syncable nodes
+- `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the backing file when `ctx.EnsurePolicy` includes syncable
+  nodes, returning its outcome without reporting
 - `Save(ctx Context) error`: writes the cached value and marks memory state synced
 - `Load() (bool, error)`: loads content into memory and reports whether the file existed
 - `HasContent() bool`: reports whether a value is currently cached
@@ -1204,6 +1205,14 @@ type Validator interface {
 	Validate(opts ValidateOptions) error
 }
 ```
+
+```go
+type EnsurerWithResult interface {
+	EnsureWithResult(ctx Context) (ResultCode, error)
+}
+```
+
+This shallow contract returns an outcome; `EnsureDeep` reports that outcome when a reporter is configured.
 
 ```go
 type DeepEnsurer interface {

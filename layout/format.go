@@ -161,9 +161,9 @@ func (f *Format[T, C]) saveLoaded(ctx Context) error {
 	return nil
 }
 
-// EnsureDeep materializes the backing file for a syncable typed file when the
-// current ensure policy allows syncable nodes.
-func (f Format[T, C]) EnsureDeep(ctx Context) (ResultCode, error) {
+// EnsureWithResult materializes the backing file when the ensure policy allows
+// syncable nodes and returns its outcome without reporting it.
+func (f Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
 	if !ctx.ensurePolicy().allowsSyncable() {
 		return EnsureSkippedPolicy, nil
 	}

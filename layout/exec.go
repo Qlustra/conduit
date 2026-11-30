@@ -161,8 +161,8 @@ func (e Exec) CombinedOutput(ctx context.Context, opts RunOptions) ([]byte, erro
 
 // Ensure
 
-// EnsureDeep ensures the executable node during deep traversal.
-func (e Exec) EnsureDeep(ctx Context) (ResultCode, error) {
+// EnsureWithResult ensures the executable node and returns its outcome without reporting it.
+func (e Exec) EnsureWithResult(ctx Context) (ResultCode, error) {
 	err := e.Ensure(ctx)
 	result := EnsureEnsured
 	if err != nil {

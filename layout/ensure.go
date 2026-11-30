@@ -35,6 +35,13 @@ func ensureDeepValue(v reflect.Value, ctx Context) (ResultCode, error) {
 			}
 			return result, err
 		}
+		if v.Type().Implements(ensurerWithResultType) {
+			result, err := v.Interface().(EnsurerWithResult).EnsureWithResult(ctx)
+			if path, ok := pathOf(v.Interface()); ok {
+				return recordResult(ctx, OpEnsure, path, result, err)
+			}
+			return result, err
+		}
 		if v.Type().Implements(syncerType) && !ctx.ensurePolicy().allowsSyncable() {
 			if path, ok := pathOf(v.Interface()); ok {
 				return recordResult(ctx, OpEnsure, path, EnsureSkippedPolicy, nil)
@@ -48,6 +55,13 @@ func ensureDeepValue(v reflect.Value, ctx Context) (ResultCode, error) {
 		ptr := v.Addr()
 		if ptr.Type().Implements(deepEnsurerType) {
 			result, err := ptr.Interface().(DeepEnsurer).EnsureDeep(ctx)
+			if path, ok := pathOf(ptr.Interface()); ok {
+				return recordResult(ctx, OpEnsure, path, result, err)
+			}
+			return result, err
+		}
+		if ptr.Type().Implements(ensurerWithResultType) {
+			result, err := ptr.Interface().(EnsurerWithResult).EnsureWithResult(ctx)
 			if path, ok := pathOf(ptr.Interface()); ok {
 				return recordResult(ctx, OpEnsure, path, result, err)
 			}

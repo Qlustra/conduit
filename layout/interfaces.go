@@ -37,15 +37,22 @@ type declaredPathAware interface {
 // Ensure
 
 var (
-	dirType         = reflect.TypeOf(Dir{})
-	fileType        = reflect.TypeOf(File{})
-	deepEnsurerType = reflect.TypeOf((*DeepEnsurer)(nil)).Elem()
+	dirType               = reflect.TypeOf(Dir{})
+	fileType              = reflect.TypeOf(File{})
+	deepEnsurerType       = reflect.TypeOf((*DeepEnsurer)(nil)).Elem()
+	ensurerWithResultType = reflect.TypeOf((*EnsurerWithResult)(nil)).Elem()
 )
 
 // DeepEnsurer is implemented by values that handle EnsureDeep traversal
 // themselves.
 type DeepEnsurer interface {
 	EnsureDeep(ctx Context) (ResultCode, error)
+}
+
+// EnsurerWithResult ensures a single node and returns its outcome without
+// reporting it. Callers such as EnsureDeep may report the returned outcome.
+type EnsurerWithResult interface {
+	EnsureWithResult(ctx Context) (ResultCode, error)
 }
 
 // Load
