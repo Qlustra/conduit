@@ -1,6 +1,5 @@
 // Package grammar describes Conduit declarations, not live filesystem nodes.
-// Carrier acceptance and composition behavior are not defined here yet.
-// Candidate families do not establish inheritance, substitutability, or exact carrier support.
+// Families name declaration roles; carrier acceptance and composition behavior are not implemented here yet.
 package grammar
 
 import "github.com/qlustra/sail/legend"
@@ -14,7 +13,7 @@ type Layout struct {
 // Entries permits interleaved declarations at the root and within junctions.
 type Entries struct {
 	legend.Lane
-	Layouts   []Junction  `sail:"spot" spot:"multi"`
+	Junctions []Junction  `sail:"spot" spot:"multi"`
 	Dirs      []Directory `sail:"spot" spot:"multi"`
 	Files     []File      `sail:"spot" spot:"multi"`
 	Execs     []Exec      `sail:"spot" spot:"multi"`
@@ -28,9 +27,9 @@ type Entries struct {
 	LinkSlots []LinkSlot  `sail:"spot" spot:"multi"`
 }
 
-// Junction is a prefix-only declaration, not a filesystem handler.
+// Junction is the only role that opens nested static declarations; all handler roles, including slots, are terminal.
 type Junction struct {
-	legend.Region `sail:"region" family:"layout"`
+	legend.Region `sail:"region" family:"junction"`
 	Path          legend.Feature `sail:"feature" symbol:"path"`
 	Entries       Entries        `sail:"lane"`
 }
@@ -46,7 +45,7 @@ type File struct {
 }
 
 type Exec struct {
-	legend.Landmark `sail:"landmark" family:"exec"`
+	legend.Landmark `sail:"landmark" family:"executable"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
 }
 
@@ -61,7 +60,7 @@ type Template struct {
 }
 
 type Link struct {
-	legend.Landmark `sail:"landmark" family:"link"`
+	legend.Landmark `sail:"landmark" family:"any-link"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
 }
 
@@ -77,7 +76,7 @@ type DirLink struct {
 
 // Slots are opaque member sources, not regions expanding member declarations.
 type Slot struct {
-	legend.Landmark `sail:"landmark" family:"slot"`
+	legend.Landmark `sail:"landmark" family:"dir-slot"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
 }
 

@@ -24,9 +24,9 @@ func TestLayoutDeclarationModel(t *testing.T) {
 			Dir   layout.Dir `conduit:"dir" path:"dir"`
 			Inner struct {
 				File layout.File `conduit:"file" path:"inner-file"`
-			} `conduit:"layout" path:"inner"`
-			Empty struct{} `conduit:"layout" path:""`
-		} `conduit:"layout" path:"group"`
+			} `conduit:"junction" path:"inner"`
+			Empty struct{} `conduit:"junction" path:""`
+		} `conduit:"junction" path:"group"`
 		Missing leaf       `conduit:"file"`
 		Last    layout.Dir `conduit:"dir" path:"last"`
 	}{First: leaf{Hidden: "keep", Value: "unchanged"}, Missing: leaf{Value: "missing"}}
@@ -45,15 +45,15 @@ func TestLayoutDeclarationModel(t *testing.T) {
 	if !reflect.DeepEqual(chart, before) {
 		t.Fatal("population mutated live chart")
 	}
-	if len(model.Entries.Layouts) != 1 || len(model.Entries.Files) != 2 || len(model.Entries.Dirs) != 1 {
+	if len(model.Entries.Junctions) != 1 || len(model.Entries.Files) != 2 || len(model.Entries.Dirs) != 1 {
 		t.Fatalf("unexpected root entries: %+v", model.Entries)
 	}
-	group := model.Entries.Layouts[0]
-	if len(group.Entries.Dirs) != 1 || len(group.Entries.Layouts) != 2 || len(group.Entries.Files) != 0 {
+	group := model.Entries.Junctions[0]
+	if len(group.Entries.Dirs) != 1 || len(group.Entries.Junctions) != 2 || len(group.Entries.Files) != 0 {
 		t.Fatalf("unexpected group entries: %+v", group.Entries)
 	}
-	inner, empty := group.Entries.Layouts[0], group.Entries.Layouts[1]
-	if len(inner.Entries.Files) != 1 || len(empty.Entries.Layouts)+len(empty.Entries.Dirs)+len(empty.Entries.Files) != 0 {
+	inner, empty := group.Entries.Junctions[0], group.Entries.Junctions[1]
+	if len(inner.Entries.Files) != 1 || len(empty.Entries.Junctions)+len(empty.Entries.Dirs)+len(empty.Entries.Files) != 0 {
 		t.Fatal("nested or empty junction has unexpected entries")
 	}
 	checkFeature := func(name string, f legend.Feature, present bool, value string) {
@@ -71,7 +71,7 @@ func TestLayoutDeclarationModel(t *testing.T) {
 	err = nav.Survey(model, sail.ChartOrder, "",
 		sail.Select[*grammar.Junction]().Encounter(func(_ sail.Encounter, parent string, j *grammar.Junction) string {
 			name := parent + "/" + j.Path.Get()
-			order = append(order, "layout:"+name)
+			order = append(order, "junction:"+name)
 			return name
 		}),
 		sail.Select[*grammar.Directory]().Encounter(func(_ sail.Encounter, parent string, d *grammar.Directory) string {
@@ -88,11 +88,11 @@ func TestLayoutDeclarationModel(t *testing.T) {
 	}
 	want := []string{
 		"file:/first",
-		"layout:/group",
+		"junction:/group",
 		"dir:/group/dir",
-		"layout:/group/inner",
+		"junction:/group/inner",
 		"file:/group/inner/inner-file",
-		"layout:/group/",
+		"junction:/group/",
 		"file:/",
 		"dir:/last",
 	}
