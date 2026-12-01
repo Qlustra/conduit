@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/composition/binding"
 )
 
 // LinkSlotItem is the built-in link node family supported by LinkSlot.
@@ -297,6 +298,9 @@ func (s *LinkSlot[T]) setComposeBase(path string) {
 func (s *LinkSlot[T]) setDeclaredPath(path string) {
 	s.root.setDeclaredPath(path)
 }
+
+// ConduitBindMetadata forwards composition metadata to the slot's named root.
+func (s *LinkSlot[T]) ConduitBindMetadata(b binding.Binding) { s.root.node.ConduitBindMetadata(b) }
 
 // Ensure creates the slot root directory.
 func (s *LinkSlot[T]) Ensure(ctx Context) error {

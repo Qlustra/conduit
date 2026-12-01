@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/internal/composition/binding"
 )
 
 // Node
@@ -217,4 +219,10 @@ func (n *node) setComposeBase(path string) {
 func (n *node) setDeclaredPath(path string) {
 	n.declaredPath = path
 	n.hasDeclared = true
+}
+
+// ConduitBindMetadata attaches composition metadata after ComposePath resets it.
+func (n *node) ConduitBindMetadata(b binding.Binding) {
+	n.setComposeBase(b.Base)
+	n.setDeclaredPath(b.DeclaredPath)
 }

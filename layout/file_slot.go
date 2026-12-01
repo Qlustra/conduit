@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/composition/binding"
 )
 
 // FileSlotEntry is one cached key-item pair returned by FileSlot.Entries.
@@ -273,6 +274,9 @@ func (s *FileSlot[T]) setComposeBase(path string) {
 func (s *FileSlot[T]) setDeclaredPath(path string) {
 	s.root.setDeclaredPath(path)
 }
+
+// ConduitBindMetadata forwards composition metadata to the slot's named root.
+func (s *FileSlot[T]) ConduitBindMetadata(b binding.Binding) { s.root.node.ConduitBindMetadata(b) }
 
 // Ensure
 
