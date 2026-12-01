@@ -35,6 +35,37 @@ err := conduit.Compose("/srv/workspace", &ws)
 
 `Compose` requires a non-nil pointer to a struct. Tagged pointer fields are allocated automatically if needed.
 
+## Provisional: `ComposeLayout`
+
+`ComposeLayout` is a separate, experimental composition path; it does not change `Compose` or its `layout` tag
+grammar. It uses Sail-backed tags: `conduit:"junction"` marks a nested declaration struct, while handler fields use
+their role (for example, `conduit:"dir"` or `conduit:"file"`) and a separate `path:"..."` tag.
+
+```go
+type Config struct {
+	File layout.File `conduit:"file" path:"config.yaml"`
+}
+
+type Application struct {
+	Root   layout.Dir `conduit:"dir" path:"."`
+	Config Config     `conduit:"junction" path:"settings"`
+}
+
+var app Application
+err := conduit.ComposeLayout("/srv/app", &app)
+```
+
+Junctions add path context but do not represent filesystem handlers. Declare a handler such as `Dir` when operations on
+the junction's location are needed. A `path` tag is required; an empty value or `"."` means the current path. Path
+containment is checked lexically; this is not a claim about symlink resolution. Composition binds values in memory only,
+does not touch the filesystem, and may leave earlier fields bound if a later field fails.
+
+This API uses the project's existing Go 1.27 requirement. It is provisional, and its supported declaration forms are not
+exhaustive. The current Sail-backed traversal supports handler tags on value fields, but does not imply support for every
+carrier shape.
+In particular, legacy `ComposeAs` composition for slot members follows `Compose`'s `layout` tags; it does not interpret the separate
+`conduit`/`path` grammar for those members.
+
 ## Node types
 
 ### `Dir`
