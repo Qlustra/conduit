@@ -81,10 +81,6 @@ topology, traverse nodes, reconcile slots, or generate traversal reports. A
 `Context.Reporter` is not invoked automatically by local calls; reporting requires
 an explicit caller-controlled operation.
 
-The legacy `DeepEnsurer`, `DeepLoader`, `DeepDiscoverer`, `DeepScanner`,
-`DeepSyncer`, `DeepDefaulter`, `DeepRenderer`, and `DeepValidator` interfaces
-remain available for custom implementations, but Conduit does not dispatch them.
-
 ## Ensure result hook
 
 `layout.EnsurerWithResult` is the shallow result-bearing ensure contract:

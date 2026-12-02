@@ -14,9 +14,3 @@ type Templatable interface {
 	RenderTemplate(string) (string, error)
 	SetRendered(string)
 }
-
-// DeepRenderer is implemented by values that handle RenderDeep traversal
-// themselves.
-type DeepRenderer interface {
-	RenderDeep() error
-}

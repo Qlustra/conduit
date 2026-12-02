@@ -7,9 +7,3 @@ type Loadable interface {
 	HasContent() bool
 	Unload()
 }
-
-// DeepLoader is implemented by values that handle LoadDeep traversal
-// themselves.
-type DeepLoader interface {
-	LoadDeep(ctx Context) (ResultCode, error)
-}

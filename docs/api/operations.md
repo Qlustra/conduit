@@ -355,9 +355,4 @@ other nodes, or produce a traversal report. To sync multiple nodes, call `Sync`
 on each relevant node explicitly. No package-level recursive sync operation is
 provided.
 
-The `DeepSyncer`, `DeepDefaulter`, `DeepRenderer`, `DeepValidator`,
-`DeepDiscoverer`,
-`DeepLoader`, and `DeepScanner` interfaces remain available for custom
-implementations, but Conduit does not dispatch them. Shallow node operations
-remain available. Conduit provides no recursive recipe engine for higher-level
-workflows.
+Shallow node operations remain available. Conduit provides no recursive recipe engine for higher-level workflows.

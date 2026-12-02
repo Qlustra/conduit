@@ -1207,61 +1207,9 @@ type EnsurerWithResult interface {
 
 This shallow contract returns one node's outcome and does not invoke a reporter.
 
-```go
-type DeepEnsurer interface {
-	EnsureDeep(ctx Context) (ResultCode, error)
-}
-```
-
-```go
-type DeepLoader interface {
-	LoadDeep(ctx Context) (ResultCode, error)
-}
-```
-
-```go
-type DeepDiscoverer interface {
-	DiscoverDeep(ctx Context) (ResultCode, error)
-}
-```
-
-```go
-type DeepSyncer interface {
-	SyncDeep(ctx Context) (ResultCode, error)
-}
-```
-
-```go
-type DeepScanner interface {
-	ScanDeep(ctx Context) (ResultCode, error)
-}
-```
-
-```go
-type DeepRenderer interface {
-	RenderDeep() error
-}
-```
-
-```go
-type DeepDefaulter interface {
-	DefaultDeep() error
-}
-```
-
-```go
-type DeepValidator interface {
-	ValidateDeep(opts ValidateOptions) (ResultCode, error)
-}
-```
-
-`Syncer` describes a node-level operation; Conduit provides no recursive sync
-walker. Slot operations do not traverse cached items; invoke node operations
-explicitly on the items you obtain.
-
-`DeepEnsurer`, `DeepSyncer`, `DeepDiscoverer`, `DeepLoader`, `DeepScanner`, `DeepDefaulter`, `DeepRenderer`, and
-`DeepValidator` remain contracts for custom implementations; Conduit does not
-dispatch them. Recursive load, discover, and scan methods were removed.
+`Syncer` describes a node-level operation; no public recursive sync walker is provided.
+Local node operations do not recurse through cached members.
+Invoke the relevant operation explicitly on the items you obtain.
 
 ## Functions
 

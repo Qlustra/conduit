@@ -39,9 +39,3 @@ const (
 type Scannable interface {
 	Scan() (DiskState, error)
 }
-
-// DeepScanner is implemented by values that handle ScanDeep traversal
-// themselves.
-type DeepScanner interface {
-	ScanDeep(ctx Context) (ResultCode, error)
-}

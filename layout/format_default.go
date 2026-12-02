@@ -5,9 +5,3 @@ package layout
 type Defaulter interface {
 	Default() error
 }
-
-// DeepDefaulter is implemented by values that handle DefaultDeep traversal
-// themselves.
-type DeepDefaulter interface {
-	DefaultDeep() error
-}

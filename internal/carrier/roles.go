@@ -1,5 +1,5 @@
-// Package carrier defines independent evidence of layout handler membership.
-// Membership does not bind a carrier to a path or perform any operation.
+// Package carrier defines internal carrier roles and integration contracts.
+// Role evidence does not bind a carrier to a path or perform any operation.
 package carrier
 
 // Directory identifies directory carriers.
