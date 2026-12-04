@@ -56,7 +56,9 @@ func TestWalkVisitsAllRolesDepthFirstWithLiveAddresses(t *testing.T) {
 	chart.Link.ComposePath("sentinel/link")
 	chart.Link.SetTarget("cached target")
 	chart.Slot.ComposePath("sentinel/slot")
-	chart.Slot.Put("member", walkLeaf{File: layout.NewFile("cached/member")})
+	if err := chart.Slot.Put("member", &walkLeaf{File: layout.NewFile("cached/member")}); err != nil {
+		t.Fatal(err)
+	}
 	type expectedVisit struct {
 		name string
 		addr any

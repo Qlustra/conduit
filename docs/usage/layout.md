@@ -26,7 +26,7 @@ type Service struct {
 
 type Workspace struct {
 	Root     layout.Dir             `layout:"."`
-	Services layout.Slot[*Service]  `layout:"services"`
+	Services layout.Slot[Service]   `layout:"services"`
 }
 
 var ws Workspace
@@ -272,11 +272,13 @@ type Service struct {
 }
 
 type Workspace struct {
-	Services layout.Slot[*Service] `layout:"services"`
+	Services layout.Slot[Service] `layout:"services"`
 }
 ```
 
-Each key becomes a child root under the slot path:
+Each key becomes a child root under the slot path. The type argument `T` is the
+member type; the slot stores and exposes each member as `*T`. For example, use
+`Slot[Service]` (not `Slot[*Service]`) to store `*Service` members.
 
 ```text
 services/
@@ -291,16 +293,21 @@ Useful methods:
 - `At(name)` composes and caches an item lazily.
 - `MustAt(name)` is the panicking version of `At`.
 - `Delete(name)` removes the child tree from disk when it exists and evicts the cached item.
-- `Get(name)` reads the cache without composing.
+- `Get(name)` reads the cache without composing and returns the stored `*T`.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the slot field's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose the slot root relative to the tree's compose base.
 - `Entries()` returns a sorted snapshot of cached `{Name, Item}` pairs.
 - `All()` iterates cached items in sorted key order with `for name, item := range slot.All()`.
-- `Put(name, item)`, `Remove(name)`, `Clear()`, `Len()`, and `Keys()` manage the cache. `Remove(name)` is cache-only.
+- `Put(name, item)` inserts or replaces the cached member pointer and returns an error for a nil pointer; a rejected
+  insertion leaves existing membership unchanged. `Remove(name)`, `Clear()`, `Len()`, and `Keys()` manage the cache.
+  `Remove(name)` is cache-only.
 - `Require(name)` fails unless the child directory already exists on disk.
 - `Root()` returns the slot root as a `Dir`.
 
-`Entries()` and `All()` are cache-based only. They do not discover from disk or lazily compose missing items.
+`Entries()` and `All()` are cache-based only; they neither discover from disk nor compose missing items. A present `Get`
+and a successful `At` or `Require` return non-nil pointers, and enumeration returns the original non-nil pointers.
+`Entries()` snapshots membership and pointers, not member state. The slot's mutex protects membership, not arbitrary
+mutation of member objects. Members may themselves contain slots, accessed through their shared member pointers.
 
 Slot item names must identify one direct child only. Empty names, absolute paths, `.` / `..`, and names containing path separators are rejected.
 
@@ -320,7 +327,9 @@ type Workspace struct {
 }
 ```
 
-Each key becomes a file path directly under the slot path:
+Each key becomes a file path directly under the slot path. `T` is the member
+type; the slot stores and exposes each member as `*T` (for example,
+`FileSlot[formats.YAMLFile[ServiceConfig]]`).
 
 ```text
 configs/
@@ -336,7 +345,9 @@ Useful methods include `At` lookup and cache management, but no `Add`:
 - `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
   children recursively.
 
-As with `Slot[T]`, `Entries()`, `All()`, `Len()`, and `Keys()` are cache-based only.
+As with `Slot[T]`, `Entries()`, `All()`, `Len()`, and `Keys()` are cache-based only. `Put(name, item)` stores the supplied
+`*T` and returns an error for nil; a rejected insertion leaves existing membership unchanged. The non-nil shared pointer,
+snapshot, and membership-lock guarantees described for `Slot[T]` apply here too.
 
 File slot item names follow the same direct-child restriction as `Slot[T]`.
 
@@ -350,7 +361,9 @@ type Workspace struct {
 }
 ```
 
-Each key becomes one symlink path directly under the slot path:
+Each key becomes one symlink path directly under the slot path. `T` is the
+member type; the slot stores and exposes each member as `*T` (for example,
+`LinkSlot[layout.Link]` stores `*layout.Link`).
 
 ```text
 context/
@@ -377,6 +390,9 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 Use `LinkSlot[layout.Link]` when targets may vary between files and directories.
 
 Link slot item names follow the same direct-child restriction as `Slot[T]`.
+`Put(name, item)` stores the supplied `*T` and returns an error for nil; a rejected insertion leaves existing membership
+unchanged. The non-nil shared pointer, snapshot, and membership-lock guarantees described for `Slot[T]` apply here too;
+successful `Add` also returns a non-nil pointer.
 
 ## Composition rules
 
@@ -430,7 +446,7 @@ type Project struct {
 
 type Monorepo struct {
 	Root     layout.Dir             `layout:"."`
-	Projects layout.Slot[*Project]  `layout:"projects"`
+	Projects layout.Slot[Project]   `layout:"projects"`
 }
 ```
 

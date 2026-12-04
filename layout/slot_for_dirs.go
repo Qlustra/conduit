@@ -14,18 +14,20 @@ import (
 // SlotEntry is one cached key-item pair returned by Slot.Entries.
 type SlotEntry[T any] struct {
 	Name string
-	Item T
+	Item *T
 }
 
 // Slot models repeated child layouts under one directory.
 //
 // Each key maps to one child root below the slot path. Slot caches composed
-// items in memory; callers manage membership explicitly.
+// items in memory as shared, non-nil *T members; callers manage membership
+// explicitly. The slot protects membership, not mutation of member objects.
+// A present Get and a successful At, MustAt, or Require return a non-nil member.
 type Slot[T any] struct {
 	carrier.DirSlotRole
 	root  Dir
 	mu    sync.RWMutex
-	items map[string]T
+	items map[string]*T
 }
 
 // NewSlot returns a slot rooted at root.
@@ -86,7 +88,7 @@ func (s *Slot[T]) Has(name string) bool {
 }
 
 // Get returns the cached item for name without composing a missing one.
-func (s *Slot[T]) Get(name string) (T, bool) {
+func (s *Slot[T]) Get(name string) (*T, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -94,15 +96,19 @@ func (s *Slot[T]) Get(name string) (T, bool) {
 	return item, ok
 }
 
-// Put inserts or replaces a cached item without touching disk.
-func (s *Slot[T]) Put(name string, item T) {
+// Put inserts or replaces a cached item without touching disk. It rejects nil.
+func (s *Slot[T]) Put(name string, item *T) error {
+	if item == nil {
+		return fmt.Errorf("slot item %q is nil", name)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.items == nil {
-		s.items = make(map[string]T)
+		s.items = make(map[string]*T)
 	}
 	s.items[name] = item
+	return nil
 }
 
 // Remove evicts a cached item without touching disk.
@@ -135,12 +141,13 @@ func (s *Slot[T]) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.items = make(map[string]T)
+	s.items = make(map[string]*T)
 }
 
 // Entries returns a sorted snapshot of cached entries.
 //
-// Entries is cache-based only; it does not discover from disk.
+// Entries snapshots membership and pointers, not the members' mutable state.
+// It is cache-based only; it does not discover from disk.
 func (s *Slot[T]) Entries() []SlotEntry[T] {
 	s.mu.RLock()
 	entries := make([]SlotEntry[T], 0, len(s.items))
@@ -162,8 +169,8 @@ func (s *Slot[T]) Entries() []SlotEntry[T] {
 // All iterates cached entries in sorted key order.
 //
 // All is cache-based only; it does not discover from disk.
-func (s *Slot[T]) All() iter.Seq2[string, T] {
-	return func(yield func(string, T) bool) {
+func (s *Slot[T]) All() iter.Seq2[string, *T] {
+	return func(yield func(string, *T) bool) {
 		for _, entry := range s.Entries() {
 			if !yield(entry.Name, entry.Item) {
 				return
@@ -189,10 +196,9 @@ func (s *Slot[T]) Keys() []string {
 // needed.
 //
 // At does not ensure the item exists on disk.
-func (s *Slot[T]) At(name string) (T, error) {
+func (s *Slot[T]) At(name string) (*T, error) {
 	if err := validateSlotItemName("slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	s.mu.RLock()
 	// Fast path under RLock. On a miss, compose outside the mutex and
@@ -204,17 +210,16 @@ func (s *Slot[T]) At(name string) (T, error) {
 	s.mu.RUnlock()
 
 	// Compose outside the lock, then check again under the write lock.
-	item, err := ComposeAs[T](s.root.Dir(name))
+	item, err := ComposeAs[*T](s.root.Dir(name))
 	if err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.items == nil {
-		s.items = make(map[string]T)
+		s.items = make(map[string]*T)
 	}
 
 	// Another goroutine may have populated s.items[name] while we were composing.
@@ -227,7 +232,7 @@ func (s *Slot[T]) At(name string) (T, error) {
 }
 
 // MustAt returns At(name) or panics on composition error.
-func (s *Slot[T]) MustAt(name string) T {
+func (s *Slot[T]) MustAt(name string) *T {
 	v, err := s.At(name)
 	if err != nil {
 		panic(err)
@@ -237,15 +242,13 @@ func (s *Slot[T]) MustAt(name string) T {
 
 // Require returns the named item only if its child directory already exists on
 // disk.
-func (s *Slot[T]) Require(name string) (T, error) {
+func (s *Slot[T]) Require(name string) (*T, error) {
 	if err := validateSlotItemName("slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	child := s.root.Dir(name)
 	if _, err := os.Stat(child.Path()); err != nil {
-		var zero T
-		return zero, fmt.Errorf("slot item %q not found under %s: %w", name, s.Path(), err)
+		return nil, fmt.Errorf("slot item %q not found under %s: %w", name, s.Path(), err)
 	}
 
 	return s.At(name)
@@ -256,7 +259,7 @@ func (s *Slot[T]) Require(name string) (T, error) {
 // ComposePath binds the slot root and clears the cache.
 func (s *Slot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
-	s.items = make(map[string]T)
+	s.items = make(map[string]*T)
 }
 
 func (s *Slot[T]) setComposeBase(path string) {

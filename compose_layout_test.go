@@ -130,7 +130,10 @@ func TestComposeLayoutResetsCarrierStateAndSlotCaches(t *testing.T) {
 	got.Link.SetTarget("cached")
 	got.JSON.Set(42)
 	got.Text.SetContext("cached")
-	got.Slot.Put("old", layout.NewFile("old"))
+	old := layout.NewFile("old")
+	if err := got.Slot.Put("old", &old); err != nil {
+		t.Fatal(err)
+	}
 	if err := conduit.ComposeLayout(second, &got); err != nil {
 		t.Fatal(err)
 	}

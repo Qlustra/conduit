@@ -19,18 +19,21 @@ type LinkSlotItem interface {
 // LinkSlotEntry is one cached key-item pair returned by LinkSlot.Entries.
 type LinkSlotEntry[T LinkSlotItem] struct {
 	Name string
-	Item T
+	Item *T
 }
 
 // LinkSlot models repeated direct-child symlink entries under one directory.
 //
 // Each key maps directly to a symlink path below the slot root. LinkSlot caches
-// composed items in memory; callers manage membership explicitly.
+// composed items in memory as shared, non-nil *T members; callers manage
+// membership explicitly. The slot protects membership, not mutation of member
+// objects. A present Get and a successful At, MustAt, Add, or Require return a
+// non-nil member.
 type LinkSlot[T LinkSlotItem] struct {
 	carrier.LinkSlotRole
 	root  Dir
 	mu    sync.RWMutex
-	items map[string]T
+	items map[string]*T
 }
 
 // NewLinkSlot returns a link slot rooted at root.
@@ -91,7 +94,7 @@ func (s *LinkSlot[T]) Has(name string) bool {
 }
 
 // Get returns the cached item for name without composing a missing one.
-func (s *LinkSlot[T]) Get(name string) (T, bool) {
+func (s *LinkSlot[T]) Get(name string) (*T, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -99,15 +102,19 @@ func (s *LinkSlot[T]) Get(name string) (T, bool) {
 	return item, ok
 }
 
-// Put inserts or replaces a cached item without touching disk.
-func (s *LinkSlot[T]) Put(name string, item T) {
+// Put inserts or replaces a cached item without touching disk. It rejects nil.
+func (s *LinkSlot[T]) Put(name string, item *T) error {
+	if item == nil {
+		return fmt.Errorf("link slot item %q is nil", name)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.items == nil {
-		s.items = make(map[string]T)
+		s.items = make(map[string]*T)
 	}
 	s.items[name] = item
+	return nil
 }
 
 // Remove evicts a cached item without touching disk.
@@ -140,12 +147,13 @@ func (s *LinkSlot[T]) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.items = make(map[string]T)
+	s.items = make(map[string]*T)
 }
 
 // Entries returns a sorted snapshot of cached entries.
 //
-// Entries is cache-based only; it does not discover from disk.
+// Entries snapshots membership and pointers, not the members' mutable state.
+// It is cache-based only; it does not discover from disk.
 func (s *LinkSlot[T]) Entries() []LinkSlotEntry[T] {
 	s.mu.RLock()
 	entries := make([]LinkSlotEntry[T], 0, len(s.items))
@@ -167,8 +175,8 @@ func (s *LinkSlot[T]) Entries() []LinkSlotEntry[T] {
 // All iterates cached entries in sorted key order.
 //
 // All is cache-based only; it does not discover from disk.
-func (s *LinkSlot[T]) All() iter.Seq2[string, T] {
-	return func(yield func(string, T) bool) {
+func (s *LinkSlot[T]) All() iter.Seq2[string, *T] {
+	return func(yield func(string, *T) bool) {
 		for _, entry := range s.Entries() {
 			if !yield(entry.Name, entry.Item) {
 				return
@@ -194,10 +202,9 @@ func (s *LinkSlot[T]) Keys() []string {
 // needed.
 //
 // At does not ensure the symlink exists on disk.
-func (s *LinkSlot[T]) At(name string) (T, error) {
+func (s *LinkSlot[T]) At(name string) (*T, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	s.mu.RLock()
 	if item, ok := s.items[name]; ok {
@@ -211,17 +218,16 @@ func (s *LinkSlot[T]) At(name string) (T, error) {
 		composeBase = base.Path()
 	}
 
-	item, err := composePathAs[T](s.root.File(name).Path(), composeBase)
+	item, err := composePathAs[*T](s.root.File(name).Path(), composeBase)
 	if err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.items == nil {
-		s.items = make(map[string]T)
+		s.items = make(map[string]*T)
 	}
 
 	if existing, ok := s.items[name]; ok {
@@ -233,7 +239,7 @@ func (s *LinkSlot[T]) At(name string) (T, error) {
 }
 
 // MustAt returns At(name) or panics on composition error.
-func (s *LinkSlot[T]) MustAt(name string) T {
+func (s *LinkSlot[T]) MustAt(name string) *T {
 	v, err := s.At(name)
 	if err != nil {
 		panic(err)
@@ -244,14 +250,12 @@ func (s *LinkSlot[T]) MustAt(name string) T {
 // Add ensures the slot root exists on disk, composes the item, and caches it.
 //
 // The link entry itself is still materialized by Sync.
-func (s *LinkSlot[T]) Add(name string, ctx Context) (T, error) {
+func (s *LinkSlot[T]) Add(name string, ctx Context) (*T, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	if err := s.root.Ensure(ctx); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 
 	s.mu.RLock()
@@ -266,20 +270,17 @@ func (s *LinkSlot[T]) Add(name string, ctx Context) (T, error) {
 
 // Require returns the named item only if its symlink entry already exists on
 // disk.
-func (s *LinkSlot[T]) Require(name string) (T, error) {
+func (s *LinkSlot[T]) Require(name string) (*T, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	childPath := s.root.File(name).Path()
 	ok, err := isSymlinkPath(childPath)
 	if err != nil {
-		var zero T
-		return zero, fmt.Errorf("link slot item %q not found under %s: %w", name, s.Path(), err)
+		return nil, fmt.Errorf("link slot item %q not found under %s: %w", name, s.Path(), err)
 	}
 	if !ok {
-		var zero T
-		return zero, fmt.Errorf("link slot item %q not found under %s: path is not a symlink", name, s.Path())
+		return nil, fmt.Errorf("link slot item %q not found under %s: path is not a symlink", name, s.Path())
 	}
 
 	return s.At(name)
@@ -288,7 +289,7 @@ func (s *LinkSlot[T]) Require(name string) (T, error) {
 // ComposePath binds the slot root and clears the cache.
 func (s *LinkSlot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
-	s.items = make(map[string]T)
+	s.items = make(map[string]*T)
 }
 
 func (s *LinkSlot[T]) setComposeBase(path string) {

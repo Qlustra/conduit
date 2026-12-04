@@ -80,8 +80,8 @@ Dynamic collections use `Slot[T]` to model repeated children:
 
 ```go
 type Workspace struct {
-	Root layout.Dir         `layout:"."`
-	Apps layout.Slot[*App]  `layout:"apps"`
+	Root layout.Dir        `layout:"."`
+	Apps layout.Slot[App]  `layout:"apps"`
 }
 
 var ws Workspace
@@ -98,6 +98,11 @@ ctx.SyncPolicy = conduit.SyncIfMissing
 
 _, _ = app.Config.Sync(ctx)
 ```
+
+Slot type arguments name the member type: `Slot[App]` stores shared `*App` members.
+A present `Get` and a successful `At` or `Require` return non-nil pointers; enumeration retains those same pointers.
+`Put(name, item)` rejects nil without changing membership. The slot protects its membership, not arbitrary member mutation.
+Members can themselves contain slots.
 
 `FileSlot[T]` retains cached members and supports `At` lookup; create and
 ensure nodes using explicit shallow calls rather than a slot `Add` operation.
@@ -118,7 +123,9 @@ _ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
 _, _ = cfg.Sync(conduit.DefaultContext)
 ```
 
-`LinkSlot[T].Add(name, ctx)` remains available to ensure the slot root and
+`FileSlot` and `LinkSlot` likewise store and expose pointers to their member
+type (`*T`). Their `Put` methods return an error for nil pointers and preserve
+existing membership on rejection. `LinkSlot[T].Add(name, ctx)` remains available to ensure the slot root and
 obtain/cache a link node; call `Sync` on that link to materialize its symlink.
 
 Managed executables stay part of the layout and can be run through `Exec`:

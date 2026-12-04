@@ -629,7 +629,7 @@ type Slot[T any] struct{}
 ```go
 type SlotEntry[T any] struct {
 	Name string
-	Item T
+	Item *T
 }
 ```
 
@@ -650,17 +650,17 @@ Methods:
 - `Root() Dir`: returns the slot root as a `Dir`
 - `Len() int`: returns the number of cached items
 - `Has(name string) bool`: reports whether a named child directory exists on disk
-- `Get(name string) (T, bool)`: returns a cached item only
-- `Put(name string, item T)`: inserts or replaces a cached item
+- `Get(name string) (*T, bool)`: returns a cached item only
+- `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
 - `Delete(name string, ctx Context) error`: removes the child tree from disk if present and evicts the cached item
 - `Clear()`: clears the cache
 - `Entries() []SlotEntry[T]`: returns a sorted snapshot of cached entries
-- `All() iter.Seq2[string, T]`: iterates cached entries in sorted key order
+- `All() iter.Seq2[string, *T]`: iterates cached entries in sorted key order
 - `Keys() []string`: returns sorted cached keys
-- `At(name string) (T, error)`: returns a cached item or composes and caches one lazily
-- `MustAt(name string) T`: panicking form of `At`
-- `Require(name string) (T, error)`: returns an item only when the child root already exists on disk
+- `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
+- `MustAt(name string) *T`: panicking form of `At`
+- `Require(name string) (*T, error)`: returns an item only when the child root already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
 
 Notable behavior:
@@ -668,7 +668,10 @@ Notable behavior:
 - `At` composes items relative to `slotRoot/<name>` and caches them
 - `Delete` removes both the on-disk child tree and the cached entry
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
-- `Entries` and `All` return cached items as-is, preserving pointer or value semantics chosen by `T`
+- A present `Get` and a successful `At` or `Require` return non-nil pointers; enumeration returns the original
+  non-nil pointers.
+- `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
+- Members can themselves contain slots, accessed through their shared pointers.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
 - slot operations do not traverse cached items; use `At` and invoke node operations explicitly
@@ -684,7 +687,7 @@ type FileSlot[T any] struct{}
 ```go
 type FileSlotEntry[T any] struct {
 	Name string
-	Item T
+	Item *T
 }
 ```
 
@@ -705,17 +708,17 @@ Methods:
 - `Root() Dir`: returns the slot root as a `Dir`
 - `Len() int`: returns the number of cached items
 - `Has(name string) bool`: reports whether a named child file exists on disk
-- `Get(name string) (T, bool)`: returns a cached item only
-- `Put(name string, item T)`: inserts or replaces a cached item
+- `Get(name string) (*T, bool)`: returns a cached item only
+- `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
 - `Delete(name string, ctx Context) error`: removes the child file from disk if present and evicts the cached item
 - `Clear()`: clears the cache
 - `Entries() []FileSlotEntry[T]`: returns a sorted snapshot of cached entries
-- `All() iter.Seq2[string, T]`: iterates cached entries in sorted key order
+- `All() iter.Seq2[string, *T]`: iterates cached entries in sorted key order
 - `Keys() []string`: returns sorted cached keys
-- `At(name string) (T, error)`: returns a cached item or composes and caches one lazily
-- `MustAt(name string) T`: panicking form of `At`
-- `Require(name string) (T, error)`: returns an item only when the child file already exists on disk
+- `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
+- `MustAt(name string) *T`: panicking form of `At`
+- `Require(name string) (*T, error)`: returns an item only when the child file already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
 
 Notable behavior:
@@ -727,7 +730,9 @@ Notable behavior:
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Has` and `Require` treat only regular files as valid child entries; symlinks are rejected
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
-- `Entries` and `All` return cached items as-is, preserving pointer or value semantics chosen by `T`
+- A present `Get` and a successful `At` or `Require` return non-nil pointers; enumeration returns the original
+  non-nil pointers.
+- `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
 - slot operations do not traverse cached items; use `At` and invoke node operations explicitly
@@ -743,7 +748,7 @@ type LinkSlot[T layout.LinkSlotItem] struct{}
 ```go
 type LinkSlotEntry[T layout.LinkSlotItem] struct {
 	Name string
-	Item T
+	Item *T
 }
 ```
 
@@ -764,18 +769,18 @@ Methods:
 - `Root() Dir`: returns the slot root as a `Dir`
 - `Len() int`: returns the number of cached items
 - `Has(name string) bool`: reports whether a named child symlink exists on disk
-- `Get(name string) (T, bool)`: returns a cached item only
-- `Put(name string, item T)`: inserts or replaces a cached item
+- `Get(name string) (*T, bool)`: returns a cached item only
+- `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
 - `Delete(name string, ctx Context) error`: removes the child symlink from disk if present and evicts the cached item
 - `Clear()`: clears the cache
 - `Entries() []LinkSlotEntry[T]`: returns a sorted snapshot of cached entries
-- `All() iter.Seq2[string, T]`: iterates cached entries in sorted key order
+- `All() iter.Seq2[string, *T]`: iterates cached entries in sorted key order
 - `Keys() []string`: returns sorted cached keys
-- `At(name string) (T, error)`: returns a cached item or composes and caches one lazily
-- `MustAt(name string) T`: panicking form of `At`
-- `Add(name string, ctx Context) (T, error)`: ensures the slot root, composes the link item, and caches it
-- `Require(name string) (T, error)`: returns an item only when the child symlink already exists on disk
+- `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
+- `MustAt(name string) *T`: panicking form of `At`
+- `Add(name string, ctx Context) (*T, error)`: ensures the slot root, composes the link item, and caches it
+- `Require(name string) (*T, error)`: returns an item only when the child symlink already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
 
 Notable behavior:
@@ -786,7 +791,9 @@ Notable behavior:
 - `Delete` removes only symlink entries and returns an error when a non-symlink entry exists at the child path
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
-- `Entries` and `All` return cached items as-is, preserving value semantics chosen by `T`
+- A present `Get` and a successful `At`, `Add`, or `Require` return non-nil pointers; enumeration returns the original
+  non-nil pointers.
+- `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
 - the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
 - slot operations do not traverse cached items; use `At` and invoke node operations explicitly

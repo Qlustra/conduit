@@ -116,7 +116,10 @@ func TestBindingResetsLinkAndAllSlotCaches(t *testing.T) {
 	}
 
 	dirs := layout.Slot[layout.File]{}
-	dirs.Put("old", layout.NewFile("old"))
+	oldDir := layout.NewFile("old")
+	if err := dirs.Put("old", &oldDir); err != nil {
+		t.Fatal(err)
+	}
 	binding.Bind(&dirs, binding.Binding{Path: "dirs", Base: "root", DeclaredPath: "dirs"})
 	if dirs.Len() != 0 {
 		t.Error("directory slot cache survived rebind")
@@ -124,7 +127,10 @@ func TestBindingResetsLinkAndAllSlotCaches(t *testing.T) {
 	checkRoot("dirs", dirs.Root())
 
 	files := layout.FileSlot[layout.File]{}
-	files.Put("old", layout.NewFile("old"))
+	oldFile := layout.NewFile("old")
+	if err := files.Put("old", &oldFile); err != nil {
+		t.Fatal(err)
+	}
 	binding.Bind(&files, binding.Binding{Path: "files", Base: "root", DeclaredPath: "files"})
 	if files.Len() != 0 {
 		t.Error("file slot cache survived rebind")
@@ -132,7 +138,9 @@ func TestBindingResetsLinkAndAllSlotCaches(t *testing.T) {
 	checkRoot("files", files.Root())
 
 	links := layout.LinkSlot[layout.Link]{}
-	links.Put("old", layout.Link{})
+	if err := links.Put("old", &layout.Link{}); err != nil {
+		t.Fatal(err)
+	}
 	binding.Bind(&links, binding.Binding{Path: "links", Base: "root", DeclaredPath: "links"})
 	if links.Len() != 0 {
 		t.Error("link slot cache survived rebind")

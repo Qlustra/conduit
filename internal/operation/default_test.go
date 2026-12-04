@@ -44,17 +44,17 @@ type child struct {
 }
 
 type nestedChild struct {
-	Children layout.Slot[*child] `conduit:"dir-slot" path:"children"`
+	Children layout.Slot[child] `conduit:"dir-slot" path:"children"`
 }
 
 type childPopulation interface {
-	Put(string, *child)
+	Put(string, *child) error
 }
 
 type diskChildPopulation interface {
 	Path() string
 	Get(string) (*child, bool)
-	Put(string, *child)
+	Put(string, *child) error
 }
 
 func testEngine(t *testing.T) *traversal.Engine {
@@ -86,14 +86,18 @@ func (f *broadFormat) Default() error { f.Count++; return nil }
 
 func TestNestedSourcesAndBroadFormat(t *testing.T) {
 	var c struct {
-		Format broadFormat               `conduit:"file" path:"format"`
-		Outer  layout.Slot[*nestedChild] `conduit:"dir-slot" path:"outer"`
+		Format broadFormat              `conduit:"file" path:"format"`
+		Outer  layout.Slot[nestedChild] `conduit:"dir-slot" path:"outer"`
 	}
 	n := &nestedChild{}
 	p := &child{}
 	p.File.Name = "nested"
-	n.Children.Put("leaf", p)
-	c.Outer.Put("inner", n)
+	if err := n.Children.Put("leaf", p); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Outer.Put("inner", n); err != nil {
+		t.Fatal(err)
+	}
 	if err := Default(&c); err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +108,12 @@ func TestNestedSourcesAndBroadFormat(t *testing.T) {
 
 func TestPopulationReachesNestedSource(t *testing.T) {
 	var c struct {
-		Outer layout.Slot[*nestedChild] `conduit:"dir-slot" path:"outer"`
+		Outer layout.Slot[nestedChild] `conduit:"dir-slot" path:"outer"`
 	}
 	nested := &nestedChild{}
-	c.Outer.Put("existing", nested)
+	if err := c.Outer.Put("existing", nested); err != nil {
+		t.Fatal(err)
+	}
 	added := &child{}
 	added.File.Name = "added"
 	var sources []any
@@ -117,7 +123,7 @@ func TestPopulationReachesNestedSource(t *testing.T) {
 	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		sources = append(sources, v.Value)
 		if v.Value == &nested.Children {
-			nested.Children.Put("added", added)
+			return nested.Children.Put("added", added)
 		}
 		return nil
 	})
@@ -132,7 +138,7 @@ func TestPopulationReachesNestedSource(t *testing.T) {
 
 func TestTypedPopulation(t *testing.T) {
 	var c struct {
-		Children layout.Slot[*child] `conduit:"dir-slot" path:"children"`
+		Children layout.Slot[child] `conduit:"dir-slot" path:"children"`
 	}
 	engine, err := traversal.New()
 	if err != nil {
@@ -144,8 +150,7 @@ func TestTypedPopulation(t *testing.T) {
 		return v.Value.Default()
 	})
 	hooks.OnCollection[childPopulation]("population", func(v traversal.HandlerVisit[childPopulation]) error {
-		v.Value.Put("new", added)
-		return nil
+		return v.Value.Put("new", added)
 	})
 	err = engine.Run(&c, hooks)
 	if err != nil || added.File.Value != "default" {
@@ -153,9 +158,11 @@ func TestTypedPopulation(t *testing.T) {
 	}
 }
 
-func TestCacheCallbackUnlockedAndMutexValueRejected(t *testing.T) {
+func TestCacheCallbackUnlockedAndNestedMember(t *testing.T) {
 	var s layout.FileSlot[defaultFile]
-	s.Put("x", defaultFile{})
+	if err := s.Put("x", &defaultFile{}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ConduitCachedMembers(func(_ string, _ any) error { _ = s.Len(); return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +170,17 @@ func TestCacheCallbackUnlockedAndMutexValueRejected(t *testing.T) {
 	if err := nested.ConduitCachedMembers(func(string, any) error { t.Fatal("unexpected callback"); return nil }); err != nil {
 		t.Fatalf("empty source: %v", err)
 	}
-	nested.Put("entry", nestedChild{})
-	if err := nested.ConduitCachedMembers(func(string, any) error { t.Fatal("unexpected callback"); return nil }); err == nil {
-		t.Fatal("mutex-containing value accepted")
+	member := &nestedChild{}
+	if err := nested.Put("entry", member); err != nil {
+		t.Fatal(err)
+	}
+	if err := nested.ConduitCachedMembers(func(_ string, got any) error {
+		if got != member {
+			t.Fatal("identity changed")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -174,7 +189,7 @@ type chart struct {
 	Nested struct {
 		Second defaultFile `conduit:"file" path:"second"`
 	} `conduit:"junction" path:"nested"`
-	Dirs  layout.Slot[*child]          `conduit:"dir-slot" path:"dirs"`
+	Dirs  layout.Slot[child]           `conduit:"dir-slot" path:"dirs"`
 	Files layout.FileSlot[defaultFile] `conduit:"file-slot" path:"files"`
 }
 
@@ -186,9 +201,15 @@ func TestDefaultCachedAndFailure(t *testing.T) {
 	c.Nested.Second.Name = "second"
 	p := &child{}
 	p.File.Name = "pointer"
-	c.Dirs.Put("p", p)
-	c.Files.Put("v", defaultFile{Name: "value", Fail: true})
-	c.Files.Put("z", defaultFile{Name: "later"})
+	if err := c.Dirs.Put("p", p); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Files.Put("v", &defaultFile{Name: "value", Fail: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Files.Put("z", &defaultFile{Name: "later"}); err != nil {
+		t.Fatal(err)
+	}
 	err := Default(&c)
 	if !errors.Is(err, failure) || !strings.Contains(err.Error(), "member \"v\"") {
 		t.Fatalf("error: %v", err)
@@ -211,9 +232,9 @@ func TestDefaultCachedAndFailure(t *testing.T) {
 
 func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 	var c struct {
-		First layout.Slot[*child] `conduit:"dir-slot" path:"first"`
-		Later layout.Slot[*child] `conduit:"dir-slot" path:"later"`
-		Last  defaultFile         `conduit:"file" path:"last"`
+		First layout.Slot[child] `conduit:"dir-slot" path:"first"`
+		Later layout.Slot[child] `conduit:"dir-slot" path:"later"`
+		Last  defaultFile        `conduit:"file" path:"last"`
 	}
 	m := &child{}
 	m.File.Name = "inserted"
@@ -226,7 +247,9 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 		if v.Value != &c.First {
 			t.Fatal("later population invoked")
 		}
-		c.First.Put("inserted", m)
+		if err := c.First.Put("inserted", m); err != nil {
+			return err
+		}
 		return failure
 	})
 	err := testEngine(t).Run(&c, hooks)
@@ -241,11 +264,15 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 func TestLocalFailureSuppressesLaterPopulation(t *testing.T) {
 	var c struct {
 		Files layout.FileSlot[defaultFile] `conduit:"file-slot" path:"files"`
-		Later layout.Slot[*child]          `conduit:"dir-slot" path:"later"`
+		Later layout.Slot[child]           `conduit:"dir-slot" path:"later"`
 		Last  defaultFile                  `conduit:"file" path:"last"`
 	}
-	c.Files.Put("a", defaultFile{Name: "failure", Fail: true})
-	c.Files.Put("b", defaultFile{Name: "later member"})
+	if err := c.Files.Put("a", &defaultFile{Name: "failure", Fail: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Files.Put("b", &defaultFile{Name: "later member"}); err != nil {
+		t.Fatal(err)
+	}
 	calls = nil
 	populations := 0
 	var hooks traversal.Hooks
@@ -269,8 +296,8 @@ func TestSailRejectsPointerDeclarations(t *testing.T) {
 			Field *defaultFile `conduit:"file" path:"field"`
 		}{Field: &defaultFile{}},
 		&struct {
-			Field *layout.Slot[*child] `conduit:"dir-slot" path:"field"`
-		}{Field: &layout.Slot[*child]{}},
+			Field *layout.Slot[child] `conduit:"dir-slot" path:"field"`
+		}{Field: &layout.Slot[child]{}},
 	} {
 		if err := Default(target); err == nil || !strings.Contains(err.Error(), "must be a value, not a pointer") {
 			t.Fatalf("pointer admission: %v", err)
@@ -278,9 +305,12 @@ func TestSailRejectsPointerDeclarations(t *testing.T) {
 	}
 }
 
-func TestLinkSlotValueWritebackOnFailure(t *testing.T) {
+func TestLinkSlotPointerMutationOnFailure(t *testing.T) {
 	var s layout.LinkSlot[layout.Link]
-	s.Put("link", layout.NewLink("link"))
+	original := layout.NewLink("link")
+	if err := s.Put("link", &original); err != nil {
+		t.Fatal(err)
+	}
 	err := s.ConduitCachedMembers(func(_ string, member any) error {
 		member.(*layout.Link).SetTarget("target")
 		return failure
@@ -289,7 +319,7 @@ func TestLinkSlotValueWritebackOnFailure(t *testing.T) {
 		t.Fatalf("error %v", err)
 	}
 	link, ok := s.Get("link")
-	if !ok {
+	if !ok || link != &original {
 		t.Fatal("missing link")
 	}
 	if target, ok := link.Target(); !ok || target != "target" {
@@ -309,7 +339,9 @@ func TestPopulationContrast(t *testing.T) {
 	}
 	old.File.Name = "old"
 	old.File.Value = "existing"
-	c.Dirs.Put("old", old)
+	if err := c.Dirs.Put("old", old); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(c.Dirs.Path(), "new"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +373,9 @@ func TestPopulationContrast(t *testing.T) {
 				return err
 			}
 			m.File.Name = e.Name()
-			s.Put(e.Name(), m)
+			if err := s.Put(e.Name(), m); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -374,11 +408,9 @@ func TestInvalidAndPopulationError(t *testing.T) {
 		}
 	}
 	var c chart
-	c.Dirs.Put("nil", nil)
-	if err := Default(&c); err == nil || !strings.Contains(err.Error(), "nil") {
-		t.Fatalf("nil member: %v", err)
+	if err := c.Dirs.Put("nil", nil); err == nil {
+		t.Fatal("nil member accepted")
 	}
-	c.Dirs.Remove("nil")
 	calls = nil
 	var hooks traversal.Hooks
 	defaultHooks(&hooks)

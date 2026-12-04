@@ -21,7 +21,7 @@ type Service struct {
 
 type Workspace struct {
 	Root     layout.Dir            `layout:"."`
-	Services layout.Slot[*Service] `layout:"services"`
+	Services layout.Slot[Service] `layout:"services"`
 }
 ```
 
@@ -44,7 +44,7 @@ workspace/
 
 Why this works well:
 
-- `Slot[*Service]` keeps each service isolated under its own root
+- `Slot[Service]` keeps each service isolated under its own root
 - `Dir`, `YAMLFile`, and `Exec` let one service describe both data and tooling
 - the same struct works for bootstrap, load, and sync flows
 
@@ -59,7 +59,7 @@ type AppManifest struct {
 type Deployment struct {
 	Root      layout.Dir                     `layout:"."`
 	Env       formats.TOMLFile[map[string]string] `layout:"env.toml"`
-	Manifests layout.Slot[*ManifestDir]      `layout:"manifests"`
+	Manifests layout.Slot[ManifestDir]       `layout:"manifests"`
 }
 
 type ManifestDir struct {
@@ -225,7 +225,7 @@ type Tenant struct {
 
 type Tenants struct {
 	Root  layout.Dir             `layout:"."`
-	Items layout.Slot[*Tenant]   `layout:"tenants"`
+	Items layout.Slot[Tenant]    `layout:"tenants"`
 }
 ```
 

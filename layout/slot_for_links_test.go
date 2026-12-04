@@ -59,7 +59,6 @@ func TestLinkSlotDeleteRemovesSymlinkAndCache(t *testing.T) {
 		t.Fatalf("At() error = %v", err)
 	}
 	item.SetTarget("docs/README.md")
-	slot.Put("README", item)
 
 	if _, err := item.Sync(DefaultContext); err != nil {
 		t.Fatalf("Sync() error = %v", err)
@@ -209,12 +208,10 @@ func TestLinkSlotSupportsTypedLinkVariants(t *testing.T) {
 		t.Fatalf("At() error = %v", err)
 	}
 	readme.SetTarget("docs/README.md")
-	files.Put("README", readme)
 
 	if _, err := readme.Sync(DefaultContext); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	files.Put("README", readme)
 	if got := files.MustAt("README").MemoryState(); got != MemorySynced {
 		t.Fatalf("MemoryState() = %v, want %v", got, MemorySynced)
 	}

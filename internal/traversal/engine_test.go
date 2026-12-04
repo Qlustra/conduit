@@ -127,12 +127,14 @@ func TestReusableEngineAndTypedEncounters(t *testing.T) {
 	}
 	nav := e.nav
 	var root struct {
-		Junction junction             `conduit:"junction" path:"j"`
-		Plain    layout.File          `conduit:"file" path:"plain"`
-		Children layout.Slot[*branch] `conduit:"dir-slot" path:"children"`
+		Junction junction            `conduit:"junction" path:"j"`
+		Plain    layout.File         `conduit:"file" path:"plain"`
+		Children layout.Slot[branch] `conduit:"dir-slot" path:"children"`
 	}
 	child := &branch{}
-	root.Children.Put("x", child)
+	if err := root.Children.Put("x", child); err != nil {
+		t.Fatal(err)
+	}
 	var handlers, junctions, collections int
 	var hooks Hooks
 	hooks.OnHandler[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error {
@@ -239,7 +241,9 @@ func TestDirectCarrierAndCollectionEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var slot layout.FileSlot[file]
-	slot.Put("value", file{})
+	if err := slot.Put("value", &file{}); err != nil {
+		t.Fatal(err)
+	}
 	var delivered, collections int
 	var hooks Hooks
 	hooks.OnHandler[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error {
@@ -263,9 +267,11 @@ func TestDirectCarrierAndCollectionEvidence(t *testing.T) {
 	if delivered != 1 || collections != 1 || v.count != 1 {
 		t.Fatalf("delivery %d collections %d count %d", delivered, collections, v.count)
 	}
-	var pointerSlot layout.FileSlot[*file]
+	var pointerSlot layout.FileSlot[file]
 	p := &file{}
-	pointerSlot.Put("pointer", p)
+	if err := pointerSlot.Put("pointer", p); err != nil {
+		t.Fatal(err)
+	}
 	var handlerOnly Hooks
 	handlerOnly.OnHandler[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error { return v.Value.Default() })
 	if err := e.Run(&pointerSlot, handlerOnly); err != nil {

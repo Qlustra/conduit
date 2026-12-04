@@ -70,7 +70,7 @@ func TestComposedPathsTrackComposeBaseAcrossTree(t *testing.T) {
 
 	type workspace struct {
 		Root     Dir                    `layout:"."`
-		Services Slot[*service]         `layout:"services"`
+		Services Slot[service]          `layout:"services"`
 		Configs  FileSlot[testJSONFile] `layout:"configs"`
 	}
 
@@ -137,7 +137,7 @@ func TestComposedPathsTrackComposeBaseAcrossTree(t *testing.T) {
 func TestComposedPathsAreUnavailableWithoutComposition(t *testing.T) {
 	dir := NewDir("workspace")
 	file := NewFile(filepath.Join("workspace", "config.yaml"))
-	slot := NewSlot[*struct{}](dir)
+	slot := NewSlot[struct{}](dir)
 	fileSlot := NewFileSlot[testJSONFile](dir)
 
 	if _, ok := dir.ComposedBaseDir(); ok {
@@ -192,7 +192,7 @@ func TestDeclaredPathsTrackLocalLayoutFragments(t *testing.T) {
 
 	type workspace struct {
 		Root     Dir                    `layout:"."`
-		Services Slot[*service]         `layout:"services"`
+		Services Slot[service]          `layout:"services"`
 		Configs  FileSlot[testJSONFile] `layout:"configs"`
 	}
 
@@ -292,8 +292,8 @@ func TestRelHelpersWorkWithSlotAsBase(t *testing.T) {
 	}
 
 	type workspace struct {
-		Root     Dir            `layout:"."`
-		Services Slot[*service] `layout:"services"`
+		Root     Dir           `layout:"."`
+		Services Slot[service] `layout:"services"`
 	}
 
 	var ws workspace

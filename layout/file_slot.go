@@ -14,18 +14,21 @@ import (
 // FileSlotEntry is one cached key-item pair returned by FileSlot.Entries.
 type FileSlotEntry[T any] struct {
 	Name string
-	Item T
+	Item *T
 }
 
 // FileSlot models repeated direct-child files under one directory.
 //
 // Each key maps directly to a file path below the slot root. FileSlot caches
-// composed items in memory; callers manage membership explicitly.
+// composed items in memory as shared, non-nil *T members; callers manage
+// membership explicitly. The slot protects membership, not mutation of member
+// objects. A present Get and a successful At, MustAt, or Require return a
+// non-nil member.
 type FileSlot[T any] struct {
 	carrier.FileSlotRole
 	root  Dir
 	mu    sync.RWMutex
-	items map[string]T
+	items map[string]*T
 }
 
 // NewFileSlot returns a file slot rooted at root.
@@ -86,7 +89,7 @@ func (s *FileSlot[T]) Has(name string) bool {
 }
 
 // Get returns the cached item for name without composing a missing one.
-func (s *FileSlot[T]) Get(name string) (T, bool) {
+func (s *FileSlot[T]) Get(name string) (*T, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -94,15 +97,19 @@ func (s *FileSlot[T]) Get(name string) (T, bool) {
 	return item, ok
 }
 
-// Put inserts or replaces a cached item without touching disk.
-func (s *FileSlot[T]) Put(name string, item T) {
+// Put inserts or replaces a cached item without touching disk. It rejects nil.
+func (s *FileSlot[T]) Put(name string, item *T) error {
+	if item == nil {
+		return fmt.Errorf("file slot item %q is nil", name)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.items == nil {
-		s.items = make(map[string]T)
+		s.items = make(map[string]*T)
 	}
 	s.items[name] = item
+	return nil
 }
 
 // Remove evicts a cached item without touching disk.
@@ -134,12 +141,13 @@ func (s *FileSlot[T]) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.items = make(map[string]T)
+	s.items = make(map[string]*T)
 }
 
 // Entries returns a sorted snapshot of cached entries.
 //
-// Entries is cache-based only; it does not discover from disk.
+// Entries snapshots membership and pointers, not the members' mutable state.
+// It is cache-based only; it does not discover from disk.
 func (s *FileSlot[T]) Entries() []FileSlotEntry[T] {
 	s.mu.RLock()
 	entries := make([]FileSlotEntry[T], 0, len(s.items))
@@ -161,8 +169,8 @@ func (s *FileSlot[T]) Entries() []FileSlotEntry[T] {
 // All iterates cached entries in sorted key order.
 //
 // All is cache-based only; it does not discover from disk.
-func (s *FileSlot[T]) All() iter.Seq2[string, T] {
-	return func(yield func(string, T) bool) {
+func (s *FileSlot[T]) All() iter.Seq2[string, *T] {
+	return func(yield func(string, *T) bool) {
 		for _, entry := range s.Entries() {
 			if !yield(entry.Name, entry.Item) {
 				return
@@ -188,10 +196,9 @@ func (s *FileSlot[T]) Keys() []string {
 // needed.
 //
 // At does not ensure the file exists on disk.
-func (s *FileSlot[T]) At(name string) (T, error) {
+func (s *FileSlot[T]) At(name string) (*T, error) {
 	if err := validateSlotItemName("file slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	s.mu.RLock()
 	if item, ok := s.items[name]; ok {
@@ -205,17 +212,16 @@ func (s *FileSlot[T]) At(name string) (T, error) {
 		composeBase = base.Path()
 	}
 
-	item, err := composePathAs[T](s.root.File(name).Path(), composeBase)
+	item, err := composePathAs[*T](s.root.File(name).Path(), composeBase)
 	if err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.items == nil {
-		s.items = make(map[string]T)
+		s.items = make(map[string]*T)
 	}
 
 	if existing, ok := s.items[name]; ok {
@@ -227,7 +233,7 @@ func (s *FileSlot[T]) At(name string) (T, error) {
 }
 
 // MustAt returns At(name) or panics on composition error.
-func (s *FileSlot[T]) MustAt(name string) T {
+func (s *FileSlot[T]) MustAt(name string) *T {
 	v, err := s.At(name)
 	if err != nil {
 		panic(err)
@@ -236,24 +242,20 @@ func (s *FileSlot[T]) MustAt(name string) T {
 }
 
 // Require returns the named item only if its file already exists on disk.
-func (s *FileSlot[T]) Require(name string) (T, error) {
+func (s *FileSlot[T]) Require(name string) (*T, error) {
 	if err := validateSlotItemName("file slot item", name); err != nil {
-		var zero T
-		return zero, err
+		return nil, err
 	}
 	child := s.root.File(name)
 	info, err := os.Lstat(child.Path())
 	if err != nil {
-		var zero T
-		return zero, fmt.Errorf("file slot item %q not found under %s: %w", name, s.Path(), err)
+		return nil, fmt.Errorf("file slot item %q not found under %s: %w", name, s.Path(), err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		var zero T
-		return zero, fmt.Errorf("file slot item %q not found under %s: path is a symlink", name, s.Path())
+		return nil, fmt.Errorf("file slot item %q not found under %s: path is a symlink", name, s.Path())
 	}
 	if info.IsDir() {
-		var zero T
-		return zero, fmt.Errorf("file slot item %q not found under %s: path is a directory", name, s.Path())
+		return nil, fmt.Errorf("file slot item %q not found under %s: path is a directory", name, s.Path())
 	}
 
 	return s.At(name)
@@ -264,7 +266,7 @@ func (s *FileSlot[T]) Require(name string) (T, error) {
 // ComposePath binds the slot root and clears the cache.
 func (s *FileSlot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
-	s.items = make(map[string]T)
+	s.items = make(map[string]*T)
 }
 
 func (s *FileSlot[T]) setComposeBase(path string) {

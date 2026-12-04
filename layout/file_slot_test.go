@@ -7,7 +7,7 @@ import (
 )
 
 func TestFileSlotAtCachesComposedItems(t *testing.T) {
-	var slot FileSlot[*testMapFile]
+	var slot FileSlot[testMapFile]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
 	first, err := slot.At("api.json")
@@ -31,7 +31,7 @@ func TestFileSlotAtCachesComposedItems(t *testing.T) {
 }
 
 func TestFileSlotDeleteRemovesDiskAndCache(t *testing.T) {
-	var slot FileSlot[*testMapFile]
+	var slot FileSlot[testMapFile]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
 	added, err := slot.At("api.json")
@@ -64,18 +64,22 @@ func TestFileSlotEntriesReturnSortedSnapshot(t *testing.T) {
 	var slot FileSlot[int]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
-	slot.Put("worker.json", 2)
-	slot.Put("api.json", 1)
+	if err := slot.Put("worker.json", new(2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Put("api.json", new(1)); err != nil {
+		t.Fatal(err)
+	}
 
 	entries := slot.Entries()
 	if len(entries) != 2 {
 		t.Fatalf("len(Entries()) = %d, want 2", len(entries))
 	}
-	if entries[0].Name != "api.json" || entries[0].Item != 1 {
-		t.Fatalf("Entries()[0] = {%q, %d}, want {%q, %d}", entries[0].Name, entries[0].Item, "api.json", 1)
+	if entries[0].Name != "api.json" || *entries[0].Item != 1 {
+		t.Fatalf("Entries()[0] = {%q, %d}, want {%q, %d}", entries[0].Name, *entries[0].Item, "api.json", 1)
 	}
-	if entries[1].Name != "worker.json" || entries[1].Item != 2 {
-		t.Fatalf("Entries()[1] = {%q, %d}, want {%q, %d}", entries[1].Name, entries[1].Item, "worker.json", 2)
+	if entries[1].Name != "worker.json" || *entries[1].Item != 2 {
+		t.Fatalf("Entries()[1] = {%q, %d}, want {%q, %d}", entries[1].Name, *entries[1].Item, "worker.json", 2)
 	}
 
 	slot.Remove("api.json")
@@ -88,14 +92,18 @@ func TestFileSlotAllIteratesSortedCachedItems(t *testing.T) {
 	var slot FileSlot[int]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
-	slot.Put("worker.json", 2)
-	slot.Put("api.json", 1)
+	if err := slot.Put("worker.json", new(2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Put("api.json", new(1)); err != nil {
+		t.Fatal(err)
+	}
 
 	var gotNames []string
 	var gotItems []int
 	for name, item := range slot.All() {
 		gotNames = append(gotNames, name)
-		gotItems = append(gotItems, item)
+		gotItems = append(gotItems, *item)
 	}
 
 	if len(gotNames) != 2 {
@@ -117,8 +125,12 @@ func TestFileSlotLenTracksCachedItems(t *testing.T) {
 		t.Fatalf("Len() = %d, want 0", got)
 	}
 
-	slot.Put("api.json", 1)
-	slot.Put("worker.json", 2)
+	if err := slot.Put("api.json", new(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Put("worker.json", new(2)); err != nil {
+		t.Fatal(err)
+	}
 	if got := slot.Len(); got != 2 {
 		t.Fatalf("Len() after Put() = %d, want 2", got)
 	}
@@ -135,7 +147,7 @@ func TestFileSlotLenTracksCachedItems(t *testing.T) {
 }
 
 func TestFileSlotRequireNeedsExistingFile(t *testing.T) {
-	var slot FileSlot[*testMapFile]
+	var slot FileSlot[testMapFile]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
 	if _, err := slot.Require("missing.json"); err == nil {
@@ -159,7 +171,7 @@ func TestFileSlotRequireNeedsExistingFile(t *testing.T) {
 }
 
 func TestFileSlotHasAndRequireRejectSymlinkChildren(t *testing.T) {
-	var slot FileSlot[*testMapFile]
+	var slot FileSlot[testMapFile]
 	base := t.TempDir()
 	slot.ComposePath(filepath.Join(base, "configs"))
 
@@ -182,7 +194,7 @@ func TestFileSlotHasAndRequireRejectSymlinkChildren(t *testing.T) {
 }
 
 func TestFileSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
-	var slot FileSlot[*testMapFile]
+	var slot FileSlot[testMapFile]
 	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
 
 	invalid := []string{"", ".", "..", "nested/api.json", "../api.json", `/tmp/api.json`}

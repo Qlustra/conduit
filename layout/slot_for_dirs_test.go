@@ -11,7 +11,7 @@ func TestSlotAtCachesComposedItems(t *testing.T) {
 		Config testMapFile `layout:"config.json"`
 	}
 
-	var slot Slot[*item]
+	var slot Slot[item]
 	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
 
 	first, err := slot.At("api")
@@ -39,7 +39,7 @@ func TestSlotDeleteRemovesDiskAndCache(t *testing.T) {
 		Config testMapFile `layout:"config.json"`
 	}
 
-	var slot Slot[*item]
+	var slot Slot[item]
 	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
 
 	added, err := slot.At("api")
@@ -76,14 +76,18 @@ func TestSlotEntriesReturnSortedSnapshot(t *testing.T) {
 		Name string
 	}
 
-	var slot Slot[*item]
+	var slot Slot[item]
 	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
 
 	worker := &item{Name: "worker"}
 	api := &item{Name: "api"}
 
-	slot.Put("worker", worker)
-	slot.Put("api", api)
+	if err := slot.Put("worker", worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Put("api", api); err != nil {
+		t.Fatal(err)
+	}
 
 	entries := slot.Entries()
 	if len(entries) != 2 {
@@ -107,14 +111,18 @@ func TestSlotAllIteratesSortedCachedItems(t *testing.T) {
 		Name string
 	}
 
-	var slot Slot[*item]
+	var slot Slot[item]
 	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
 
 	worker := &item{Name: "worker"}
 	api := &item{Name: "api"}
 
-	slot.Put("worker", worker)
-	slot.Put("api", api)
+	if err := slot.Put("worker", worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Put("api", api); err != nil {
+		t.Fatal(err)
+	}
 
 	var gotNames []string
 	var gotItems []*item
@@ -142,8 +150,12 @@ func TestSlotLenTracksCachedItems(t *testing.T) {
 		t.Fatalf("Len() = %d, want 0", got)
 	}
 
-	slot.Put("api", 1)
-	slot.Put("worker", 2)
+	if err := slot.Put("api", new(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Put("worker", new(2)); err != nil {
+		t.Fatal(err)
+	}
 	if got := slot.Len(); got != 2 {
 		t.Fatalf("Len() after Put() = %d, want 2", got)
 	}
@@ -164,7 +176,7 @@ func TestSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 		Config testMapFile `layout:"config.json"`
 	}
 
-	var slot Slot[*item]
+	var slot Slot[item]
 	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
 
 	invalid := []string{"", ".", "..", "nested/api", "../api", `/tmp/api`}
