@@ -31,7 +31,7 @@ func (e Entry) IsError() bool {
 // outcome.
 func (e Entry) IsSkipped() bool {
 	switch e.Result {
-	case EnsureSkippedPolicy, LoadNotApplicable, DiscoverNotApplicable, ScanNotApplicable, SyncNotApplicable, SyncSkippedNoContent, SyncSkippedPolicy, ValidateNotApplicable:
+	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EnsureSkippedPolicy, LoadNotApplicable, DiscoverNotApplicable, ScanNotApplicable, SyncNotApplicable, SyncSkippedNoContent, SyncSkippedPolicy, ValidateNotApplicable:
 		return true
 	default:
 		return false
@@ -46,6 +46,20 @@ func (e Entry) IsSuccess() bool {
 // ResultName returns a stable lowercase name for the result code relative to
 // the entry's operation.
 func (e Entry) ResultName() string {
+	switch e.Result {
+	case EffectApplied:
+		return "applied"
+	case EffectAlreadySatisfied:
+		return "already_satisfied"
+	case EffectPreserved:
+		return "preserved"
+	case EffectPreservedConflict:
+		return "preserved_conflict"
+	case EffectPreservedPolicy:
+		return "preserved_policy"
+	case EffectFailed:
+		return "failed"
+	}
 	switch e.Op {
 	case OpEnsure:
 		switch e.Result {

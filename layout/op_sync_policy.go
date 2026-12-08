@@ -1,6 +1,9 @@
 package layout
 
-// SyncPolicy is a bitmask that controls which in-memory states Sync may write.
+import "fmt"
+
+// SyncPolicy is the legacy local Sync eligibility mask, not the policy for a
+// future guarded deep Save. It controls which in-memory states Sync may write.
 //
 // Memory-state bits select whether loaded, synced, or dirty values are
 // eligible to be written. Disk-state bits optionally further restrict writes
@@ -57,6 +60,13 @@ func (p SyncPolicy) normalizedMemory() SyncPolicy {
 		return SyncRewrite
 	}
 	return p
+}
+
+func (p SyncPolicy) validate() error {
+	if p & ^(syncPolicyMemoryMask|syncPolicyDiskMask) != 0 {
+		return fmt.Errorf("invalid SyncPolicy %d", p)
+	}
+	return nil
 }
 
 func (p SyncPolicy) allowsMemory(state MemoryState) bool {

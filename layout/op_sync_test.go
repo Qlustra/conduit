@@ -159,8 +159,10 @@ func TestFormatSyncDefaultsToRewriteWhenPolicyUnset(t *testing.T) {
 	f.Set(map[string]string{"a": "b"})
 
 	ctx := Context{
-		DirMode:  0o755,
-		FileMode: 0o644,
+		DirMode:          0o755,
+		FileMode:         0o644,
+		WritePolicy:      WriteDirect,
+		PathSafetyPolicy: PathSafetyRejectSymlinkParents,
 	}
 
 	if _, err := f.Sync(ctx); err != nil {

@@ -5,6 +5,14 @@ import "os"
 // Context carries per-operation filesystem modes, node-operation policies, write
 // behavior, and optional reporting hooks.
 type Context struct {
+	// These policies describe future deep operations; those operations are not yet provided.
+	ObservationPolicy     ObservationPolicy
+	ConflictPolicy        ConflictPolicy
+	RefreshStalePolicy    RefreshStalePolicy
+	RefreshContentPolicy  RefreshContentPolicy
+	LoadStalePolicy       LoadStalePolicy
+	LoadUnaccountedPolicy LoadUnaccountedPolicy
+	SaveExistingPolicy    SaveExistingPolicy
 	// DirMode is used when creating directories.
 	DirMode os.FileMode
 
@@ -16,7 +24,7 @@ type Context struct {
 	ExecMode os.FileMode
 
 	// EnsurePolicy controls which node kinds node-level Ensure may materialize.
-	// The zero value behaves like EnsureAll.
+	// Zero is unspecified.
 	EnsurePolicy EnsurePolicy
 
 	// SyncPolicy controls which cached values Sync may write.
@@ -40,24 +48,33 @@ type Context struct {
 	Reporter Reporter
 }
 
-// DefaultContext is the default mode and sync policy set used throughout the
-// library examples.
+// DefaultContext is an explicitly selected profile for current local operations
+// and the policy contracts of future deep operations.
 //
 // It creates directories with mode 0o755, regular files with 0o644,
 // executables with 0o755, uses EnsureAll behavior, uses SyncRewrite behavior,
 // rejects symlink parents during mutating path resolution, and rewrites files
-// directly through WriteDirect.
+// directly through WriteDirect. Atomic writes use system temporary storage.
 var DefaultContext = Context{
-	DirMode:          0o755,
-	FileMode:         0o644,
-	ExecMode:         0o755,
-	EnsurePolicy:     EnsureAll,
-	SyncPolicy:       SyncRewrite,
-	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
+	ObservationPolicy:     ObserveAll,
+	ConflictPolicy:        ConflictFail,
+	RefreshStalePolicy:    RefreshStaleMark,
+	RefreshContentPolicy:  RefreshContentOff,
+	LoadStalePolicy:       LoadStaleIgnore,
+	LoadUnaccountedPolicy: LoadUnaccountedIgnore,
+	SaveExistingPolicy:    SaveExistingOverwrite,
+	DirMode:               0o755,
+	FileMode:              0o644,
+	ExecMode:              0o755,
+	EnsurePolicy:          EnsureAll,
+	SyncPolicy:            SyncRewrite,
+	PathSafetyPolicy:      PathSafetyRejectSymlinkParents,
+	WritePolicy:           WriteDirect,
+	TempFilePlacement:     TempFileSystem,
 }
 
 func (ctx Context) ensurePolicy() EnsurePolicy {
-	return ctx.EnsurePolicy.normalized()
+	return ctx.EnsurePolicy
 }
 
 func (ctx Context) withEnsurePolicy(policy EnsurePolicy) Context {
@@ -79,4 +96,49 @@ func (ctx Context) writePolicy() WritePolicy {
 
 func (ctx Context) tempFilePlacement() TempFilePlacement {
 	return ctx.TempFilePlacement
+}
+
+// These helpers validate the operation-level policy contracts only. Actual
+// filesystem policy relevance depends on the selected subject and effect.
+func (ctx Context) validateStatusPolicies() error {
+	return ctx.ObservationPolicy.Validate()
+}
+
+func (ctx Context) validateRefreshPolicies() error {
+	if err := ctx.ObservationPolicy.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.RefreshStalePolicy.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.RefreshContentPolicy.Validate(); err != nil {
+		return err
+	}
+	if ctx.RefreshContentPolicy == RefreshContentOn {
+		return ctx.ConflictPolicy.Validate()
+	}
+	return nil
+}
+
+func (ctx Context) validateLoadPolicies() error {
+	if err := ctx.ObservationPolicy.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.LoadStalePolicy.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.LoadUnaccountedPolicy.Validate(); err != nil {
+		return err
+	}
+	return ctx.ConflictPolicy.Validate()
+}
+
+func (ctx Context) validateSavePolicies() error {
+	if err := ctx.ObservationPolicy.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.SaveExistingPolicy.Validate(); err != nil {
+		return err
+	}
+	return ctx.ConflictPolicy.Validate()
 }

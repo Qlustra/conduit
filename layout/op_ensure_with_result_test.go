@@ -17,8 +17,32 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 	t.Run("exec policy denied", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "exec")
 		result, err := NewExec(path).EnsureWithResult(Context{EnsurePolicy: EnsureFiles})
+		if err != nil || result != EnsureSkippedPolicy {
+			t.Fatalf("EnsureWithResult() = %v, %v; want skipped, nil", result, err)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("os.Stat() error = %v, want not-exist", err)
+		}
+	})
+
+	t.Run("exec only", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "exec")
+		ctx := DefaultContext
+		ctx.EnsurePolicy = EnsureExecs
+		result, err := NewExec(path).EnsureWithResult(ctx)
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("ensure none", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "exec")
+		result, err := NewExec(path).EnsureWithResult(Context{EnsurePolicy: EnsureNone})
+		if err != nil || result != EnsureSkippedPolicy {
+			t.Fatalf("EnsureWithResult() = %v, %v; want skipped, nil", result, err)
 		}
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("os.Stat() error = %v, want not-exist", err)
@@ -68,7 +92,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"keep": "value"})
-		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureSyncables})
+		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureSyncables, PathSafetyPolicy: PathSafetyRejectSymlinkParents})
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
 		}

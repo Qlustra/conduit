@@ -97,6 +97,9 @@ func (f Format[T, C]) codec() C {
 // Unlike Save and Sync, Write does not update the cached content or tracked
 // disk and memory state.
 func (f Format[T, C]) Write(value T, ctx Context) error {
+	if err := validateWritePolicies(ctx); err != nil {
+		return err
+	}
 	data, err := f.codec().Marshal(value)
 	if err != nil {
 		return err
@@ -167,6 +170,9 @@ func (f *Format[T, C]) saveLoaded(ctx Context) error {
 // EnsureWithResult materializes the backing file when the ensure policy allows
 // syncable nodes and returns its outcome without reporting it.
 func (f Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
+	if err := ctx.EnsurePolicy.validate(); err != nil {
+		return EnsureFailed, err
+	}
 	if !ctx.ensurePolicy().allowsSyncable() {
 		return EnsureSkippedPolicy, nil
 	}
@@ -246,6 +252,9 @@ func (f *Format[T, C]) Discover() (DiskState, error) {
 func (f *Format[T, C]) Sync(ctx Context) (ResultCode, error) {
 	if f.content == nil {
 		return SyncSkippedNoContent, nil
+	}
+	if err := ctx.SyncPolicy.validate(); err != nil {
+		return SyncFailed, err
 	}
 	if !ctx.syncPolicy().allows(f.memory, f.disk) {
 		return SyncSkippedPolicy, nil

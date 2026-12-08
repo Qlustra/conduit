@@ -39,7 +39,7 @@ const (
 
 // CopyOptions configures File and Dir copy helpers.
 //
-// The zero value is treated as DefaultCopyOptions.
+// Select a path safety policy explicitly, or use DefaultCopyOptions.
 type CopyOptions struct {
 	// Overwrite controls whether an existing destination is rejected or
 	// replaced.
@@ -72,6 +72,18 @@ var DefaultCopyOptions = CopyOptions{
 	Symlinks:         CopySymlinkPreserve,
 	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
 	PreserveMode:     true,
+}
+
+func (opts CopyOptions) validate() error {
+	if err := validatePathSafetyPolicy(opts.PathSafetyPolicy); err != nil {
+		return err
+	}
+	switch opts.Symlinks {
+	case CopySymlinkPreserve, CopySymlinkFollow, CopySymlinkReject:
+		return nil
+	default:
+		return fmt.Errorf("unsupported symlink policy %d", opts.Symlinks)
+	}
 }
 
 type copier struct {
@@ -302,9 +314,6 @@ func (c copier) prepareDestination(dst string) error {
 }
 
 func (opts CopyOptions) normalized() CopyOptions {
-	if opts == (CopyOptions{}) {
-		return DefaultCopyOptions
-	}
 	if !opts.PreserveMode {
 		if opts.FileMode == 0 {
 			opts.FileMode = DefaultContext.FileMode

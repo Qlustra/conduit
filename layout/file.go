@@ -101,6 +101,9 @@ func (f File) ReadBytesIfExists() ([]byte, bool, error) {
 //
 // Existing contents are preserved.
 func (f File) Ensure(ctx Context) error {
+	if err := ctx.EnsurePolicy.validate(); err != nil {
+		return err
+	}
 	if !ctx.ensurePolicy().allowsFile() {
 		return nil
 	}
@@ -123,6 +126,9 @@ func (f File) Ensure(ctx Context) error {
 
 // CopyToPath copies the file payload onto the exact destination path.
 func (f File) CopyToPath(path string, opts CopyOptions) error {
+	if err := opts.validate(); err != nil {
+		return err
+	}
 	dst := filepath.Clean(path)
 	if samePath(f.Path(), dst) {
 		return fmt.Errorf("source and destination must differ: %s", f.Path())

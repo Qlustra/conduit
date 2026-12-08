@@ -19,6 +19,51 @@ type FileFingerprint = layout.FileFingerprint
 // See layout.Context for the full field and behavior documentation.
 type Context = layout.Context
 
+// Policy contracts for future deep operations; the types do not provide drivers.
+type ObservationPolicy = layout.ObservationPolicy
+type ConflictPolicy = layout.ConflictPolicy
+type RefreshStalePolicy = layout.RefreshStalePolicy
+type RefreshContentPolicy = layout.RefreshContentPolicy
+type LoadStalePolicy = layout.LoadStalePolicy
+type LoadUnaccountedPolicy = layout.LoadUnaccountedPolicy
+type SaveExistingPolicy = layout.SaveExistingPolicy
+
+const (
+	ObserveChecksum           = layout.ObserveChecksum
+	ObserveSize               = layout.ObserveSize
+	ObserveModTime            = layout.ObserveModTime
+	ObservePermissions        = layout.ObservePermissions
+	ObserveAll                = layout.ObserveAll
+	ConflictFail              = layout.ConflictFail
+	ConflictPreferDiskState   = layout.ConflictPreferDiskState
+	ConflictPreferMemoryState = layout.ConflictPreferMemoryState
+	RefreshStaleMark          = layout.RefreshStaleMark
+	RefreshStalePrune         = layout.RefreshStalePrune
+	RefreshContentOff         = layout.RefreshContentOff
+	RefreshContentOn          = layout.RefreshContentOn
+	LoadStaleFail             = layout.LoadStaleFail
+	LoadStaleIgnore           = layout.LoadStaleIgnore
+	LoadStaleClear            = layout.LoadStaleClear
+	LoadUnaccountedIgnore     = layout.LoadUnaccountedIgnore
+	LoadUnaccountedFail       = layout.LoadUnaccountedFail
+	SaveExistingPreserve      = layout.SaveExistingPreserve
+	SaveExistingOverwrite     = layout.SaveExistingOverwrite
+)
+
+// Completion is the effect-completeness dimension of an operation outcome.
+type Completion = layout.Completion
+
+const (
+	CompletionComplete      = layout.CompletionComplete
+	CompletionIncomplete    = layout.CompletionIncomplete
+	EffectApplied           = layout.EffectApplied
+	EffectAlreadySatisfied  = layout.EffectAlreadySatisfied
+	EffectPreserved         = layout.EffectPreserved
+	EffectFailed            = layout.EffectFailed
+	EffectPreservedConflict = layout.EffectPreservedConflict
+	EffectPreservedPolicy   = layout.EffectPreservedPolicy
+)
+
 // SyncPolicy is an alias for layout.SyncPolicy.
 //
 // It controls which in-memory states Sync may write. See
@@ -86,8 +131,8 @@ type Operation = layout.Operation
 // See layout.ResultCode for the full result taxonomy.
 type ResultCode = layout.ResultCode
 
-// DefaultContext aliases layout.DefaultContext for callers using the root
-// conduit facade.
+// DefaultContext is an initial copy of layout.DefaultContext for callers using
+// the root conduit facade. Subsequent variable assignments are independent.
 //
 // See layout.DefaultContext for the exact default modes and ensure/sync policy.
 var DefaultContext = layout.DefaultContext
@@ -152,6 +197,14 @@ const (
 	OpScan     Operation = layout.OpScan
 	OpSync     Operation = layout.OpSync
 	OpValidate Operation = layout.OpValidate
+	OpStatus   Operation = layout.OpStatus
+	OpRefresh  Operation = layout.OpRefresh
+	OpSave     Operation = layout.OpSave
+	OpSeed     Operation = layout.OpSeed
+	OpClear    Operation = layout.OpClear
+	OpEmpty    Operation = layout.OpEmpty
+	OpReset    Operation = layout.OpReset
+	OpRender   Operation = layout.OpRender
 )
 
 const (

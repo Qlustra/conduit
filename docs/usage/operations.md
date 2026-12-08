@@ -107,6 +107,7 @@ ctx := conduit.Context{
 	SyncPolicy:       conduit.SyncRewrite,
 	PathSafetyPolicy: conduit.PathSafetyRejectSymlinkParents,
 	WritePolicy:      conduit.WriteDirect,
+	TempFilePlacement: conduit.TempFileSystem,
 	Reporter:         &conduit.Report{},
 }
 ```
@@ -121,6 +122,11 @@ ctx := conduit.Context{
 - `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file.
 - `Reporter` optionally receives path-level outcomes explicitly recorded by callers; local operations do not record
   outcomes automatically.
+
+Zero policy values are unspecified for Ensure, path safety, writing, and atomic staging. An operation validates the
+policies relevant to its effect; for example, direct writing ignores staging placement. A denied Ensure kind does not
+require write or path policies. Use `DefaultContext` for the explicitly selected default profile. Local Sync's existing
+policy is not the future guarded deep Save contract.
 
 Available ensure policy bits: `EnsureDirs`, `EnsureFiles`, `EnsureExecs`, and `EnsureSyncables`.
 

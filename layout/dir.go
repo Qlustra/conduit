@@ -161,6 +161,9 @@ func (d Dir) Empty(ctx Context) error {
 
 // Ensure creates the directory tree using ctx.DirMode.
 func (d Dir) Ensure(ctx Context) error {
+	if err := ctx.EnsurePolicy.validate(); err != nil {
+		return err
+	}
 	if !ctx.ensurePolicy().allowsDir() {
 		return nil
 	}
@@ -177,6 +180,9 @@ func (d Dir) Ensure(ctx Context) error {
 // The destination must differ from the source and must not be inside the
 // source tree.
 func (d Dir) CopyToPath(path string, opts CopyOptions) error {
+	if err := opts.validate(); err != nil {
+		return err
+	}
 	dst := filepath.Clean(path)
 	if samePath(d.Path(), dst) {
 		return fmt.Errorf("source and destination must differ: %s", d.Path())

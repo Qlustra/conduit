@@ -14,7 +14,7 @@ type WritePolicy uint8
 
 const (
 	// WriteDirect rewrites the destination path directly.
-	WriteDirect WritePolicy = iota
+	WriteDirect WritePolicy = iota + 1
 
 	// WriteAtomicReplace writes to a temporary file, then atomically replaces the
 	// destination when the filesystem can guarantee an atomic rename.
@@ -26,7 +26,7 @@ type TempFilePlacement uint8
 
 const (
 	// TempFileSystem creates temporary files in the system temp directory.
-	TempFileSystem TempFilePlacement = iota
+	TempFileSystem TempFilePlacement = iota + 1
 
 	// TempFileDir creates temporary files in Context.TempDir.
 	TempFileDir
@@ -77,6 +77,9 @@ func (f File) AppendString(content string, ctx Context) error {
 // AppendFile creates parent directories if needed and appends the source file
 // payload.
 func (f File) AppendFile(src File, ctx Context) (err error) {
+	if err := validatePathSafetyPolicy(ctx.PathSafetyPolicy); err != nil {
+		return err
+	}
 	if samePath(f.Path(), src.Path()) {
 		return fmt.Errorf("source and destination must differ: %s", f.Path())
 	}
@@ -109,6 +112,26 @@ func (f File) AppendFiles(ctx Context, srcs ...File) error {
 	return nil
 }
 
+func validateWritePolicies(ctx Context) error {
+	if err := validatePathSafetyPolicy(ctx.PathSafetyPolicy); err != nil {
+		return err
+	}
+	switch ctx.writePolicy() {
+	case WriteDirect:
+		return nil
+	case WriteAtomicReplace:
+		if ctx.TempFilePlacement != TempFileSystem && ctx.TempFilePlacement != TempFileDir && ctx.TempFilePlacement != TempFileAdjacent {
+			return fmt.Errorf("unsupported temp file placement %d", ctx.TempFilePlacement)
+		}
+		if ctx.TempFilePlacement == TempFileDir && ctx.TempDir.Path() == "" {
+			return fmt.Errorf("TempDir is required for TempFileDir")
+		}
+		return nil
+	default:
+		return fmt.Errorf("unsupported write policy %d", ctx.writePolicy())
+	}
+}
+
 // WriteBytes creates parent directories if needed and rewrites the file contents.
 //
 // With WriteDirect it rewrites the destination path directly. With
@@ -116,14 +139,13 @@ func (f File) AppendFiles(ctx Context, srcs ...File) error {
 // TempFilePlacement and renames that file over the destination only when the
 // filesystem can guarantee atomic replacement.
 func (f File) WriteBytes(data []byte, ctx Context) error {
-	switch ctx.writePolicy() {
-	case WriteDirect:
-		return f.writeBytesDirect(data, ctx)
-	case WriteAtomicReplace:
-		return f.writeBytesAtomic(data, ctx)
-	default:
-		return fmt.Errorf("unsupported write policy %d", ctx.writePolicy())
+	if err := validateWritePolicies(ctx); err != nil {
+		return err
 	}
+	if ctx.WritePolicy == WriteDirect {
+		return f.writeBytesDirect(data, ctx)
+	}
+	return f.writeBytesAtomic(data, ctx)
 }
 
 func (f File) writeBytesDirect(data []byte, ctx Context) error {

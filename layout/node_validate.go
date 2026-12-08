@@ -7,7 +7,7 @@ type ValidateOptions struct {
 	Reporter Reporter
 
 	// PathSafetyPolicy controls whether validation rejects symlink parents for
-	// typed filesystem nodes.
+	// typed filesystem nodes. Zero is unspecified and is rejected by those nodes.
 	PathSafetyPolicy PathSafetyPolicy
 }
 

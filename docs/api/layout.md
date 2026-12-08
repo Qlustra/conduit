@@ -201,7 +201,7 @@ Fields:
 Notable behavior:
 
 - `DefaultCopyOptions` preserves source symlinks, preserves source modes, rejects symlink parents in destination paths, and fails when the destination already exists
-- the zero `CopyOptions{}` value is treated as `DefaultCopyOptions`
+- select `DefaultCopyOptions` explicitly for the default profile; a zero path safety policy is invalid
 - when `PreserveMode` is false and a mode field is zero, copy falls back to `DefaultContext.FileMode` or `DefaultContext.DirMode`
 
 ### `CopyOverwritePolicy`
@@ -838,6 +838,13 @@ Notable behavior:
 
 ```go
 type Context struct {
+	ObservationPolicy ObservationPolicy
+	ConflictPolicy ConflictPolicy
+	RefreshStalePolicy RefreshStalePolicy
+	RefreshContentPolicy RefreshContentPolicy
+	LoadStalePolicy LoadStalePolicy
+	LoadUnaccountedPolicy LoadUnaccountedPolicy
+	SaveExistingPolicy SaveExistingPolicy
 	DirMode          os.FileMode
 	FileMode         os.FileMode
 	ExecMode         os.FileMode
@@ -876,6 +883,13 @@ Default value:
 
 ```go
 Context{
+	ObservationPolicy: ObserveAll,
+	ConflictPolicy: ConflictFail,
+	RefreshStalePolicy: RefreshStaleMark,
+	RefreshContentPolicy: RefreshContentOff,
+	LoadStalePolicy: LoadStaleIgnore,
+	LoadUnaccountedPolicy: LoadUnaccountedIgnore,
+	SaveExistingPolicy: SaveExistingOverwrite,
 	DirMode:          0o755,
 	FileMode:         0o644,
 	ExecMode:         0o755,
@@ -883,6 +897,7 @@ Context{
 	SyncPolicy:       SyncRewrite,
 	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
 	WritePolicy:      WriteDirect,
+	TempFilePlacement: TempFileSystem,
 }
 ```
 
@@ -942,10 +957,13 @@ Constants:
 - `TempFileDir`: create temporary files in `Context.TempDir`
 - `TempFileAdjacent`: create temporary files next to the destination file
 
-`TempFileSystem` is the zero-value default. It avoids temp files beside watched
+`DefaultContext` explicitly selects `TempFileSystem`. It avoids temp files beside watched
 destinations. If the temp file cannot be atomically renamed over the destination,
 the write fails with corrective actions instead of falling back to adjacent temp
 files.
+
+Zero is unspecified for path safety, write, staging, and Ensure policies; operations reject invalid relevant selections.
+Irrelevant selections are ignored. Policies for future deep operations do not implement those operations.
 
 ### `EnsurePolicy`
 

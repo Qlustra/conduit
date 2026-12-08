@@ -18,10 +18,10 @@ func TestZeroValueFileAndDirKindDispatch(t *testing.T) {
 	var dir Dir
 	file.ComposePath(filePath)
 	dir.ComposePath(base)
-	if err := file.Validate(ValidateOptions{}); err != nil {
+	if err := file.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents}); err != nil {
 		t.Fatalf("File.Validate() on file: %v", err)
 	}
-	if err := dir.Validate(ValidateOptions{}); err != nil {
+	if err := dir.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents}); err != nil {
 		t.Fatalf("Dir.Validate() on directory: %v", err)
 	}
 
@@ -33,8 +33,8 @@ func TestZeroValueFileAndDirKindDispatch(t *testing.T) {
 		validate func() error
 		chown    func() error
 	}{
-		{"file on directory", "is not a file", func() error { return file.Validate(ValidateOptions{}) }, func() error { return file.Chown(-1, -1, DefaultContext) }},
-		{"dir on file", "is not a directory", func() error { return dir.Validate(ValidateOptions{}) }, func() error { return dir.Chown(-1, -1, DefaultContext) }},
+		{"file on directory", "is not a file", func() error { return file.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents}) }, func() error { return file.Chown(-1, -1, DefaultContext) }},
+		{"dir on file", "is not a directory", func() error { return dir.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents}) }, func() error { return dir.Chown(-1, -1, DefaultContext) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for name, operation := range map[string]func() error{"Validate": tc.validate, "Chown": tc.chown} {
@@ -57,7 +57,7 @@ func TestExecValidateRejectsNonExecutableFile(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	err := run.Validate(ValidateOptions{})
+	err := run.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents})
 	if err == nil {
 		t.Fatal("Validate() error = nil, want non-nil")
 	}
@@ -77,7 +77,7 @@ func TestFileLinkValidateRejectsDirectoryTarget(t *testing.T) {
 	}
 	link.SetTarget("target")
 
-	err := link.Validate(ValidateOptions{})
+	err := link.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents})
 	if err == nil {
 		t.Fatal("Validate() error = nil, want non-nil")
 	}
@@ -100,7 +100,7 @@ func TestFileValidateRejectsSymlinkParentByDefault(t *testing.T) {
 
 	var config File
 	config.ComposePath(filepath.Join(linkBase, "config.json"))
-	err := config.Validate(ValidateOptions{})
+	err := config.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents})
 	if err == nil {
 		t.Fatal("Validate() error = nil, want non-nil")
 	}
@@ -144,7 +144,7 @@ func TestExecValidateRejectsSymlinkLeaf(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	err := run.Validate(ValidateOptions{})
+	err := run.Validate(ValidateOptions{PathSafetyPolicy: PathSafetyRejectSymlinkParents})
 	if err == nil {
 		t.Fatal("Validate() error = nil, want non-nil")
 	}

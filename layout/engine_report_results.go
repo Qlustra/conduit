@@ -6,6 +6,26 @@ package layout
 // Interpret a ResultCode together with the Operation that produced it.
 type ResultCode uint8
 
+// Completion describes effect fulfillment separately from execution error.
+// A completion accompanying a non-nil error is not a successful outcome.
+type Completion uint8
+
+const (
+	CompletionComplete Completion = iota + 1
+	CompletionIncomplete
+)
+
+// General effect results can be reported for any operation. Preserved denotes
+// an intended effect declined by policy, not an execution failure.
+const (
+	EffectApplied ResultCode = iota + 96
+	EffectAlreadySatisfied
+	EffectPreserved
+	EffectFailed
+	EffectPreservedConflict
+	EffectPreservedPolicy
+)
+
 const (
 	// EnsureEnsured reports that the visited node was ensured successfully.
 	EnsureEnsured ResultCode = iota + 1

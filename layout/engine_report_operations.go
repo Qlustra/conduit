@@ -22,6 +22,15 @@ const (
 
 	// OpValidate identifies validation.
 	OpValidate
+	// These names describe report vocabulary, not available deep drivers.
+	OpStatus
+	OpRefresh
+	OpSave
+	OpSeed
+	OpClear
+	OpEmpty
+	OpReset
+	OpRender
 )
 
 // String returns the lowercase operation name used in reports.
@@ -39,6 +48,22 @@ func (op Operation) String() string {
 		return "sync"
 	case OpValidate:
 		return "validate"
+	case OpStatus:
+		return "status"
+	case OpRefresh:
+		return "refresh"
+	case OpSave:
+		return "save"
+	case OpSeed:
+		return "seed"
+	case OpClear:
+		return "clear"
+	case OpEmpty:
+		return "empty"
+	case OpReset:
+		return "reset"
+	case OpRender:
+		return "render"
 	default:
 		return "unknown"
 	}

@@ -166,6 +166,9 @@ func (l Link) IsDangling() (bool, error) {
 // Validate reports an error when Path exists but is not a symlink, or when
 // validation policy rejects any symlink parent in the path.
 func (l Link) Validate(opts ValidateOptions) error {
+	if err := validatePathSafetyPolicy(opts.PathSafetyPolicy); err != nil {
+		return err
+	}
 	if l.Path() == "" {
 		return nil
 	}
@@ -321,6 +324,9 @@ func (l *Link) Discover() (DiskState, error) {
 func (l *Link) Sync(ctx Context) (ResultCode, error) {
 	if l.target == nil {
 		return SyncSkippedNoContent, nil
+	}
+	if err := ctx.SyncPolicy.validate(); err != nil {
+		return SyncFailed, err
 	}
 	if !ctx.syncPolicy().allows(l.memory, l.disk) {
 		return SyncSkippedPolicy, nil

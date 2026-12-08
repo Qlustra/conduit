@@ -1,10 +1,11 @@
 package layout
 
+import "fmt"
+
 // EnsurePolicy is a bitmask that controls which node kinds Ensure may
 // materialize.
 //
-// The zero value preserves the historical default behavior and is treated as
-// EnsureAll. Use EnsureNone when an explicit no-op ensure pass is desired.
+// Zero is unspecified. Use EnsureNone for an explicit no-op ensure pass.
 type EnsurePolicy uint8
 
 const (
@@ -34,37 +35,53 @@ const (
 
 	// EnsureNone disables ensure materialization explicitly.
 	EnsureNone EnsurePolicy = ensurePolicyNoneSentinel
+
+	ensurePolicyInvalid EnsurePolicy = 1 << 7
 )
 
 func (p EnsurePolicy) normalized() EnsurePolicy {
 	if p&EnsureNone != 0 {
 		return 0
 	}
-	p &= EnsureAll
-	if p == 0 {
-		return EnsureAll
+	return p & EnsureAll
+}
+
+func (p EnsurePolicy) validate() error {
+	if p == EnsureNone || (p != 0 && p & ^EnsureAll == 0) {
+		return nil
 	}
-	return p
+	return fmt.Errorf("invalid EnsurePolicy %d", p)
 }
 
 // Allow returns p with bits enabled.
 //
-// Bits outside the public EnsureAll mask are ignored. Allow clears the
-// explicit EnsureNone sentinel so callers can build a policy up from
-// EnsureNone.
+// Allow clears EnsureNone so callers can build a policy up from EnsureNone.
+// An unspecified receiver may also be used as a builder by enabling kind bits.
+// Malformed requested bits produce an invalid policy.
 func (p EnsurePolicy) Allow(bits EnsurePolicy) EnsurePolicy {
-	if p&EnsureNone != 0 {
-		p = 0
+	if bits & ^EnsureAll != 0 {
+		return p | bits | ensurePolicyInvalid
 	}
-	return p | (bits & EnsureAll)
+	if p == EnsureNone {
+		p = 0
+		if bits == 0 {
+			return EnsureNone
+		}
+	}
+	return p | bits
 }
 
 // Deny returns p with bits disabled.
 //
-// Bits outside the public EnsureAll mask are ignored. When the resulting mask
-// would be empty, Deny returns EnsureNone so the explicit no-op intent is
-// preserved instead of falling back to default EnsureAll normalization.
+// Malformed requested bits produce an invalid policy. When the resulting mask would be empty, Deny
+// returns EnsureNone to preserve explicit no-op intent.
 func (p EnsurePolicy) Deny(bits EnsurePolicy) EnsurePolicy {
+	if bits & ^EnsureAll != 0 {
+		return p | bits | ensurePolicyInvalid
+	}
+	if p.validate() != nil {
+		return p
+	}
 	if p&EnsureNone != 0 {
 		return p
 	}
@@ -78,8 +95,11 @@ func (p EnsurePolicy) Deny(bits EnsurePolicy) EnsurePolicy {
 
 // Has reports whether all requested bits are enabled on p.
 //
-// Bits outside the public EnsureAll mask are ignored.
+// Invalid masks and invalid requested bits do not match.
 func (p EnsurePolicy) Has(bits EnsurePolicy) bool {
+	if p.validate() != nil || bits == 0 || bits & ^EnsureAll != 0 {
+		return false
+	}
 	p = p.normalized()
 	bits &= EnsureAll
 	return bits != 0 && p&bits == bits

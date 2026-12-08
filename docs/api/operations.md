@@ -16,6 +16,13 @@ Default value:
 
 ```go
 conduit.Context{
+	ObservationPolicy: conduit.ObserveAll,
+	ConflictPolicy: conduit.ConflictFail,
+	RefreshStalePolicy: conduit.RefreshStaleMark,
+	RefreshContentPolicy: conduit.RefreshContentOff,
+	LoadStalePolicy: conduit.LoadStaleIgnore,
+	LoadUnaccountedPolicy: conduit.LoadUnaccountedIgnore,
+	SaveExistingPolicy: conduit.SaveExistingOverwrite,
 	DirMode:          0o755,
 	FileMode:         0o644,
 	ExecMode:         0o755,
@@ -23,6 +30,7 @@ conduit.Context{
 	SyncPolicy:       conduit.SyncRewrite,
 	PathSafetyPolicy: conduit.PathSafetyRejectSymlinkParents,
 	WritePolicy:      conduit.WriteDirect,
+	TempFilePlacement: conduit.TempFileSystem,
 }
 ```
 
@@ -35,12 +43,29 @@ Notable behavior:
 - `WritePolicy` defaults to direct rewrites
 - atomic writes stage temporary files in the system temp directory by default
 
+The observation, conflict, Refresh, Load, and Save policy fields describe contracts for future deep operations;
+their presence does not provide those operations. Local Sync retains its legacy eligibility policy and is not guarded Save.
+Relevant policy fields must be explicitly selected; irrelevant fields are ignored.
+
+`CompletionComplete` and `CompletionIncomplete` describe effect completeness separately from an execution error.
+Report entries describe individual effects, including `EffectApplied`, `EffectAlreadySatisfied`, `EffectPreserved`, and
+`EffectFailed`; `EffectPreservedConflict` and `EffectPreservedPolicy` identify preservation reasons.
+A preserved effect may be successful but incomplete; a non-nil entry error indicates failure.
+The framework orchestration layer owns recording built-in outcomes once; local hooks do not report automatically.
+
 ## Types
 
 ### `Context`
 
 ```go
 type Context struct {
+	ObservationPolicy conduit.ObservationPolicy
+	ConflictPolicy conduit.ConflictPolicy
+	RefreshStalePolicy conduit.RefreshStalePolicy
+	RefreshContentPolicy conduit.RefreshContentPolicy
+	LoadStalePolicy conduit.LoadStalePolicy
+	LoadUnaccountedPolicy conduit.LoadUnaccountedPolicy
+	SaveExistingPolicy conduit.SaveExistingPolicy
 	DirMode          os.FileMode
 	FileMode         os.FileMode
 	ExecMode         os.FileMode
@@ -70,12 +95,11 @@ Fields:
 Notable behavior:
 
 - when `ExecMode` is zero, `Exec` falls back to `FileMode` and adds execute bits automatically
-- when `EnsurePolicy` is zero, ensure operations fall back to `EnsureAll`
+- a zero or invalid relevant `EnsurePolicy` is rejected
 - when `SyncPolicy` has no memory-state bits, sync operations fall back to `SyncRewrite`
 - when `SyncPolicy` has no disk-state bits, sync operations do not restrict by disk state
-- when `PathSafetyPolicy` is zero, mutating typed filesystem operations reject symlink parents
-- when `WritePolicy` is zero, `File.WriteBytes` rewrites directly
-- when `TempFilePlacement` is zero, atomic writes use the system temp directory
+- zero or invalid relevant path safety, write, and atomic temp placement policies are rejected
+- direct writes ignore temp placement; denied Ensure kinds ignore path and write policies
 - local operations do not infer topology or produce traversal reports
 
 ### `EnsurePolicy`
@@ -186,9 +210,9 @@ Fields:
 
 Notable behavior:
 
-- the zero value is ready to use
+- built-in typed filesystem validation requires an explicit path safety policy
 - validation reporting is separate from `Context` because validation does not need file modes or sync policy
-- the zero-value path policy is `PathSafetyRejectSymlinkParents`
+- `PathSafetyRejectSymlinkParents` selects rejection; zero is unspecified
 
 ### `Reporter`
 

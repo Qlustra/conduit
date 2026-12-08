@@ -188,7 +188,9 @@ if fp.Changed() {
 
 Mutating `File`, `Dir`, and `Exec` operations are type-strict: they expect the on-disk leaf to match the handle kind and reject symlink leaves instead of following them. `Link` is the type that intentionally manages symlink leaves.
 
-`Context.PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution. The default is `layout.PathSafetyRejectSymlinkParents`; set `layout.PathSafetyFollowSymlinks` only when following symlink parents is intentional.
+`Context.PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
+`DefaultContext` explicitly selects `layout.PathSafetyRejectSymlinkParents`; zero is unspecified.
+Select `layout.PathSafetyFollowSymlinks` only when following symlink parents is intentional.
 
 Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `layout.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `layout.CopySymlinkFollow` or `layout.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `layout.PathSafetyFollowSymlinks` when destination symlink parents are intentional.
 

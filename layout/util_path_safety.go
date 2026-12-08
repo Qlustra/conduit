@@ -13,7 +13,7 @@ type PathSafetyPolicy uint8
 const (
 	// PathSafetyRejectSymlinkParents rejects existing symlink parents during
 	// mutating path resolution.
-	PathSafetyRejectSymlinkParents PathSafetyPolicy = iota
+	PathSafetyRejectSymlinkParents PathSafetyPolicy = iota + 1
 
 	// PathSafetyFollowSymlinks preserves the library's historical path-following
 	// behavior.
@@ -35,7 +35,17 @@ func guardPathMutation(path string, policy PathSafetyPolicy, kind expectedNodeKi
 	return guardNodeKind(path, kind)
 }
 
+func validatePathSafetyPolicy(policy PathSafetyPolicy) error {
+	if policy != PathSafetyRejectSymlinkParents && policy != PathSafetyFollowSymlinks {
+		return fmt.Errorf("invalid PathSafetyPolicy %d", policy)
+	}
+	return nil
+}
+
 func guardPathParents(path string, policy PathSafetyPolicy) error {
+	if err := validatePathSafetyPolicy(policy); err != nil {
+		return err
+	}
 	if policy == PathSafetyFollowSymlinks {
 		return nil
 	}

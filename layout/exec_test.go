@@ -19,7 +19,8 @@ func TestExecEnsureAppliesExecutableMode(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	ctx := Context{DirMode: 0o755, FileMode: 0o644, ExecMode: 0o750}
+	ctx := DefaultContext
+	ctx.ExecMode = 0o750
 	if err := execFile.Ensure(ctx); err != nil {
 		t.Fatalf("Ensure() error = %v", err)
 	}
@@ -44,7 +45,9 @@ func TestExecEnsureWithResultUsesExecModeForExistingFiles(t *testing.T) {
 	if err := os.WriteFile(execFile.Path(), []byte("#!/bin/sh\n"), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	result, err := execFile.EnsureWithResult(Context{DirMode: 0o755, FileMode: 0o644, ExecMode: 0o751})
+	ctx := DefaultContext
+	ctx.ExecMode = 0o751
+	result, err := execFile.EnsureWithResult(ctx)
 	if err != nil || result != EnsureEnsured {
 		t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
 	}

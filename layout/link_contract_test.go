@@ -133,6 +133,33 @@ func TestLinkConversionAllowsMissingLinkWithoutCachedTarget(t *testing.T) {
 	}
 }
 
+func TestLinkValidationRequiresPathPolicyEvenWithoutTarget(t *testing.T) {
+	for _, link := range []Link{{}, NewLink(filepath.Join(t.TempDir(), "missing"))} {
+		for _, policy := range []PathSafetyPolicy{0, 99} {
+			if err := link.Validate(ValidateOptions{PathSafetyPolicy: policy}); err == nil {
+				t.Errorf("Validate accepted policy %d", policy)
+			}
+			if _, err := link.AsFileLink(policy); err == nil {
+				t.Errorf("AsFileLink accepted policy %d", policy)
+			}
+			if _, err := link.AsDirLink(policy); err == nil {
+				t.Errorf("AsDirLink accepted policy %d", policy)
+			}
+		}
+		for _, policy := range []PathSafetyPolicy{PathSafetyRejectSymlinkParents, PathSafetyFollowSymlinks} {
+			if err := link.Validate(ValidateOptions{PathSafetyPolicy: policy}); err != nil {
+				t.Errorf("Validate(%d): %v", policy, err)
+			}
+			if _, err := link.AsFileLink(policy); err != nil {
+				t.Errorf("AsFileLink(%d): %v", policy, err)
+			}
+			if _, err := link.AsDirLink(policy); err != nil {
+				t.Errorf("AsDirLink(%d): %v", policy, err)
+			}
+		}
+	}
+}
+
 func TestLinkTypedConversionAllowsMissingCachedTarget(t *testing.T) {
 	link := NewLink(filepath.Join(t.TempDir(), "link"))
 	link.SetTarget("missing.txt")
