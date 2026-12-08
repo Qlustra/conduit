@@ -41,6 +41,10 @@ type locationProvider interface {
 // After a visitor or resolution error, Survey continues but further resolution
 // and visitor calls are suppressed.
 func Walk(root string, target any, visit func(Visit) error) error {
+	return walk(root, root, target, visit)
+}
+
+func walk(root, base string, target any, visit func(Visit) error) error {
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Type().Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("composition: target must be a non-nil pointer to a struct")
@@ -80,7 +84,7 @@ func Walk(root string, target any, visit func(Visit) error) error {
 		}
 	}
 	root = filepath.Clean(root)
-	err = nav.Survey(model, sail.ChartOrder, Prefix{Root: root, Base: root},
+	err = nav.Survey(model, sail.ChartOrder, Prefix{Root: root, Base: filepath.Clean(base)},
 		sail.Select[*grammar.Junction]().Encounter(func(at sail.Encounter, prefix Prefix, token *grammar.Junction) Prefix {
 			next := prefix
 			next.Base = filepath.Join(prefix.Base, token.Path.Get())

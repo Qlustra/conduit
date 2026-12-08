@@ -8,7 +8,7 @@ import (
 
 func TestFileSlotAtCachesComposedItems(t *testing.T) {
 	var slot FileSlot[testMapFile]
-	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
+	composeTest(t, filepath.Join(t.TempDir(), "configs"), &slot)
 
 	first, err := slot.At("api.json")
 	if err != nil {
@@ -32,7 +32,7 @@ func TestFileSlotAtCachesComposedItems(t *testing.T) {
 
 func TestFileSlotDeleteRemovesDiskAndCache(t *testing.T) {
 	var slot FileSlot[testMapFile]
-	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
+	composeTest(t, filepath.Join(t.TempDir(), "configs"), &slot)
 
 	added, err := slot.At("api.json")
 	if err != nil {
@@ -148,7 +148,7 @@ func TestFileSlotLenTracksCachedItems(t *testing.T) {
 
 func TestFileSlotRequireNeedsExistingFile(t *testing.T) {
 	var slot FileSlot[testMapFile]
-	slot.ComposePath(filepath.Join(t.TempDir(), "configs"))
+	composeTest(t, filepath.Join(t.TempDir(), "configs"), &slot)
 
 	if _, err := slot.Require("missing.json"); err == nil {
 		t.Fatal("Require() error = nil, want error for missing file")

@@ -8,11 +8,11 @@ import (
 
 func TestSlotAtCachesComposedItems(t *testing.T) {
 	type item struct {
-		Config testMapFile `layout:"config.json"`
+		Config testMapFile `conduit:"format" path:"config.json"`
 	}
 
 	var slot Slot[item]
-	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
+	composeTest(t, filepath.Join(t.TempDir(), "services"), &slot)
 
 	first, err := slot.At("api")
 	if err != nil {
@@ -36,11 +36,11 @@ func TestSlotAtCachesComposedItems(t *testing.T) {
 
 func TestSlotDeleteRemovesDiskAndCache(t *testing.T) {
 	type item struct {
-		Config testMapFile `layout:"config.json"`
+		Config testMapFile `conduit:"format" path:"config.json"`
 	}
 
 	var slot Slot[item]
-	slot.ComposePath(filepath.Join(t.TempDir(), "services"))
+	composeTest(t, filepath.Join(t.TempDir(), "services"), &slot)
 
 	added, err := slot.At("api")
 	if err != nil {
@@ -173,7 +173,7 @@ func TestSlotLenTracksCachedItems(t *testing.T) {
 
 func TestSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 	type item struct {
-		Config testMapFile `layout:"config.json"`
+		Config testMapFile `conduit:"format" path:"config.json"`
 	}
 
 	var slot Slot[item]

@@ -219,7 +219,7 @@ func TestComposeLayoutResetsAllFileRoleStateAndPreservesMetadata(t *testing.T) {
 	}
 }
 
-func TestComposeLayoutPathValidationAndLegacyComposeBoundary(t *testing.T) {
+func TestComposeLayoutPathValidation(t *testing.T) {
 	root := t.TempDir()
 	var unsafe struct {
 		Good  layout.File `conduit:"file" path:"good"`
@@ -233,41 +233,12 @@ func TestComposeLayoutPathValidationAndLegacyComposeBoundary(t *testing.T) {
 		t.Fatalf("valid declaration before error was not bound: %q", unsafe.Good.Path())
 	}
 
-	// Legacy Compose keeps its independent layout-tag grammar.
-	var legacy struct {
-		File layout.File `layout:"legacy.txt" conduit:"file" path:"legacy.txt"`
-	}
-	if err := conduit.Compose(root, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	if legacy.File.Path() != filepath.Join(root, "legacy.txt") {
-		t.Fatalf("legacy Compose path = %q", legacy.File.Path())
-	}
-	if got, ok := legacy.File.DeclaredPath(); !ok || got != "legacy.txt" {
-		t.Fatalf("legacy declared path = (%q, %t), want (%q, true)", got, ok, "legacy.txt")
-	}
-	if got, ok := legacy.File.ComposedRelativePath(); !ok || got != "legacy.txt" {
-		t.Fatalf("legacy relative path = (%q, %t), want (%q, true)", got, ok, "legacy.txt")
-	}
-	var modern struct {
-		File layout.File `layout:"legacy.txt" conduit:"file" path:"legacy.txt"`
-	}
-	if err := conduit.ComposeLayout(root, &modern); err != nil {
-		t.Fatal(err)
-	}
-	ld, lok := legacy.File.DeclaredPath()
-	md, mok := modern.File.DeclaredPath()
-	lr, lrok := legacy.File.ComposedRelativePath()
-	mr, mrok := modern.File.ComposedRelativePath()
-	if modern.File.Path() != legacy.File.Path() || ld != md || lok != mok || lr != mr || lrok != mrok {
-		t.Fatal("legacy and provisional binding metadata differ")
-	}
 }
 
-func TestComposeLayoutSlotMemberRetainsLegacyComposition(t *testing.T) {
+func TestComposeLayoutSlotMemberUsesNewGrammar(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "source")
 	type member struct {
-		File layout.File `layout:"member.txt"`
+		File layout.File `conduit:"file" path:"member.txt"`
 	}
 	var got struct {
 		Source layout.Slot[member] `conduit:"dir-slot" path:"members"`
@@ -402,6 +373,17 @@ func TestComposeLayoutMembershipWithoutBindingReceiverFailsBeforeMethodCall(t *t
 	}
 	if called != 0 {
 		t.Fatalf("receiver method called despite failed admission: %d", called)
+	}
+}
+
+func TestComposeLayoutDirectMembershipWithoutBindingReceiverFails(t *testing.T) {
+	calls := 0
+	value := composeLayoutMembershipOnly{calls: &calls}
+	if err := conduit.ComposeLayout(t.TempDir(), &value); err == nil {
+		t.Fatal("expected missing binding receiver error")
+	}
+	if calls != 0 {
+		t.Fatal("called ComposePath without a binding receiver")
 	}
 }
 

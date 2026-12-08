@@ -189,11 +189,3 @@ const (
 	ValidateNotApplicable ResultCode = layout.ValidateNotApplicable
 	ValidateFailed        ResultCode = layout.ValidateFailed
 )
-
-// Ops
-
-// Compose aliases layout.Compose for callers that prefer the root conduit
-// facade.
-//
-// See layout.Compose for full behavior details.
-var Compose = layout.Compose

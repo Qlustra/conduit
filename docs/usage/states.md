@@ -33,7 +33,7 @@ Values:
 
 How disk state changes:
 
-- `Compose` or `ComposePath` resets it to `DiskUnknown`
+- `ComposeLayout` or `ComposePath` resets it to `DiskUnknown`
 - `Scan` sets it to `DiskMissing` or `DiskPresent`
 - `Discover` sets it to `DiskMissing` or `DiskPresent`
 - `Load` sets it to `DiskMissing` or `DiskPresent`
@@ -66,7 +66,7 @@ Values:
 
 How memory state changes:
 
-- `Compose` or `ComposePath` resets it to `MemoryUnknown`
+- `ComposeLayout` or `ComposePath` resets it to `MemoryUnknown`
 - `Load` sets it to `MemoryLoaded` when the file exists
 - `Load` sets it to `MemoryUnknown` when the file is missing
 - `LoadOrInit` sets it to `MemoryDirty` only when the file is missing and the default is installed in memory
@@ -103,7 +103,7 @@ The table below focuses on `Format[T]` behavior.
 
 | Operation                 | Disk state effect   | Memory state effect   | Content effect                  |
 |---------------------------|---------------------|-----------------------|---------------------------------|
-| `Compose` / `ComposePath` | reset to unknown    | reset to unknown      | clears content                  |
+| `ComposeLayout` / `ComposePath` | reset to unknown    | reset to unknown      | clears content                  |
 | `Discover()` present      | set to present      | unchanged             | unchanged                       |
 | `Discover()` missing      | set to missing      | unchanged             | unchanged                       |
 | `Scan()` present          | set to present      | unchanged             | unchanged                       |

@@ -8,7 +8,7 @@ import (
 
 func TestLinkSlotAtCachesComposedItems(t *testing.T) {
 	var slot LinkSlot[Link]
-	slot.ComposePath(filepath.Join(t.TempDir(), "context"))
+	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
 
 	first, err := slot.At("README")
 	if err != nil {
@@ -32,7 +32,7 @@ func TestLinkSlotAtCachesComposedItems(t *testing.T) {
 
 func TestLinkSlotAddEnsuresOnlySlotRoot(t *testing.T) {
 	var slot LinkSlot[Link]
-	slot.ComposePath(filepath.Join(t.TempDir(), "context"))
+	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
 
 	added, err := slot.Add("README", DefaultContext)
 	if err != nil {
@@ -52,7 +52,7 @@ func TestLinkSlotAddEnsuresOnlySlotRoot(t *testing.T) {
 
 func TestLinkSlotDeleteRemovesSymlinkAndCache(t *testing.T) {
 	var slot LinkSlot[Link]
-	slot.ComposePath(filepath.Join(t.TempDir(), "context"))
+	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
 
 	item, err := slot.At("README")
 	if err != nil {
@@ -77,7 +77,7 @@ func TestLinkSlotDeleteRemovesSymlinkAndCache(t *testing.T) {
 
 func TestLinkSlotHasAndRequireUseSymlinkSemantics(t *testing.T) {
 	var slot LinkSlot[Link]
-	slot.ComposePath(filepath.Join(t.TempDir(), "context"))
+	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
 
 	if slot.Has("missing") {
 		t.Fatal("Has(missing) = true, want false")
@@ -201,7 +201,7 @@ func TestLinkDiscoverPreservesTargetWithoutLoading(t *testing.T) {
 
 func TestLinkSlotSupportsTypedLinkVariants(t *testing.T) {
 	var files LinkSlot[FileLink]
-	files.ComposePath(filepath.Join(t.TempDir(), "context"))
+	composeTest(t, filepath.Join(t.TempDir(), "context"), &files)
 
 	readme, err := files.At("README")
 	if err != nil {

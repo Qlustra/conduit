@@ -25,12 +25,14 @@ type SlotEntry[T any] struct {
 // A present Get and a successful At, MustAt, or Require return a non-nil member.
 type Slot[T any] struct {
 	carrier.DirSlotRole
-	root  Dir
-	mu    sync.RWMutex
-	items map[string]*T
+	root     Dir
+	composer binding.MemberComposer
+	mu       sync.RWMutex
+	items    map[string]*T
 }
 
-// NewSlot returns a slot rooted at root.
+// NewSlot returns a slot rooted at root. Configure it through conduit.ComposeLayout
+// before constructing cold members with At; Put and cached access remain available.
 func NewSlot[T any](root Dir) Slot[T] {
 	return Slot[T]{root: root}
 }
@@ -210,7 +212,8 @@ func (s *Slot[T]) At(name string) (*T, error) {
 	s.mu.RUnlock()
 
 	// Compose outside the lock, then check again under the write lock.
-	item, err := ComposeAs[*T](s.root.Dir(name))
+	child := s.root.Dir(name)
+	item, err := composeSlotMember[T](s.composer, child.Path(), s.root)
 	if err != nil {
 		return nil, err
 	}
@@ -259,19 +262,15 @@ func (s *Slot[T]) Require(name string) (*T, error) {
 // ComposePath binds the slot root and clears the cache.
 func (s *Slot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
+	s.composer = nil
 	s.items = make(map[string]*T)
 }
 
-func (s *Slot[T]) setComposeBase(path string) {
-	s.root.setComposeBase(path)
-}
-
-func (s *Slot[T]) setDeclaredPath(path string) {
-	s.root.setDeclaredPath(path)
-}
-
 // ConduitBindMetadata forwards composition metadata to the slot's named root.
-func (s *Slot[T]) ConduitBindMetadata(b binding.Binding) { s.root.node.ConduitBindMetadata(b) }
+func (s *Slot[T]) ConduitBindMetadata(b binding.Binding) {
+	s.root.node.ConduitBindMetadata(b)
+	s.composer = b.MemberComposer
+}
 
 // Ensure
 

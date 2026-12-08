@@ -13,15 +13,15 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	Root    layout.Dir                      `layout:"."`
-	Config  formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
-	Logs    layout.Dir                      `layout:"logs"`
-	Runner  layout.Exec                     `layout:"bin/run"`
+	Root    layout.Dir                      `conduit:"dir" path:"."`
+	Config  formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
+	Logs    layout.Dir                      `conduit:"dir" path:"logs"`
+	Runner  layout.Exec                     `conduit:"executable" path:"bin/run"`
 }
 
 type Workspace struct {
-	Root     layout.Dir            `layout:"."`
-	Services layout.Slot[Service] `layout:"services"`
+	Root     layout.Dir            `conduit:"dir" path:"."`
+	Services layout.Slot[Service] `conduit:"dir-slot" path:"services"`
 }
 ```
 
@@ -57,14 +57,14 @@ type AppManifest struct {
 }
 
 type Deployment struct {
-	Root      layout.Dir                     `layout:"."`
-	Env       formats.TOMLFile[map[string]string] `layout:"env.toml"`
-	Manifests layout.Slot[ManifestDir]       `layout:"manifests"`
+	Root      layout.Dir                     `conduit:"dir" path:"."`
+	Env       formats.TOMLFile[map[string]string] `conduit:"format" path:"env.toml"`
+	Manifests layout.Slot[ManifestDir]       `conduit:"dir-slot" path:"manifests"`
 }
 
 type ManifestDir struct {
-	Root    layout.Dir                    `layout:"."`
-	Current formats.JSONFile[AppManifest] `layout:"current.json"`
+	Root    layout.Dir                    `conduit:"dir" path:"."`
+	Current formats.JSONFile[AppManifest] `conduit:"format" path:"current.json"`
 }
 ```
 
@@ -78,12 +78,12 @@ This gives you:
 
 ```go
 type Toolchain struct {
-	Root     layout.Dir                    `layout:"."`
-	Settings formats.YAMLFile[map[string]any] `layout:"settings.yaml"`
+	Root     layout.Dir                    `conduit:"dir" path:"."`
+	Settings formats.YAMLFile[map[string]any] `conduit:"format" path:"settings.yaml"`
 	Scripts struct {
-		Build  layout.Exec `layout:"build"`
-		Deploy layout.Exec `layout:"deploy"`
-	} `layout:"bin"`
+		Build  layout.Exec `conduit:"executable" path:"build"`
+		Deploy layout.Exec `conduit:"executable" path:"deploy"`
+	} `conduit:"junction" path:"bin"`
 }
 ```
 
@@ -179,8 +179,8 @@ type ServiceOverride struct {
 }
 
 type Environment struct {
-	Root      layout.Dir                                           `layout:"."`
-	Overrides layout.FileSlot[formats.YAMLFile[ServiceOverride]]   `layout:"overrides"`
+	Root      layout.Dir                                           `conduit:"dir" path:"."`
+	Overrides layout.FileSlot[formats.YAMLFile[ServiceOverride]]   `conduit:"file-slot" path:"overrides"`
 }
 ```
 
@@ -203,10 +203,10 @@ Why this works well:
 
 ```go
 type Service struct {
-	Root      layout.Dir      `layout:"."`
-	Config    formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
-	SharedEnv layout.FileLink `layout:".env"`
-	Cache     layout.DirLink  `layout:"cache"`
+	Root      layout.Dir      `conduit:"dir" path:"."`
+	Config    formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
+	SharedEnv layout.FileLink `conduit:"file-link" path:".env"`
+	Cache     layout.DirLink  `conduit:"dir-link" path:"cache"`
 }
 ```
 
@@ -220,12 +220,12 @@ This works well when the layout owns the link entry but not the target payload:
 
 ```go
 type Tenant struct {
-	Profile formats.YAMLFile[map[string]string] `layout:"profile.yaml"`
+	Profile formats.YAMLFile[map[string]string] `conduit:"format" path:"profile.yaml"`
 }
 
 type Tenants struct {
-	Root  layout.Dir             `layout:"."`
-	Items layout.Slot[Tenant]    `layout:"tenants"`
+	Root  layout.Dir             `conduit:"dir" path:"."`
+	Items layout.Slot[Tenant]    `conduit:"dir-slot" path:"tenants"`
 }
 ```
 

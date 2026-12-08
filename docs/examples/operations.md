@@ -9,7 +9,7 @@ Goal: create the filesystem contract first, then write initial config.
 ```go
 var ws Workspace
 
-_ = conduit.Compose("/srv/workspace", &ws)
+_ = conduit.ComposeLayout("/srv/workspace", &ws)
 _ = ws.Root.Ensure(conduit.DefaultContext)
 _ = ws.Services.Ensure(conduit.DefaultContext)
 
@@ -26,7 +26,7 @@ _, _ = svc.Config.Sync(conduit.DefaultContext)
 
 Why the sequence matters:
 
-- `Compose` binds paths
+- `ComposeLayout` binds paths
 - explicit `Ensure` calls materialize the known nodes
 - `At` composes one named dynamic child
 - `Config.Sync` persists that node's in-memory config

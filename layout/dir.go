@@ -13,7 +13,7 @@ import (
 // Dir is a stateless handle to a directory path.
 //
 // A Dir may be created directly or attached to a composed layout. When it is
-// attached through Compose, it can also report declared-path and
+// attached through ComposeLayout, it can also report declared-path and
 // compose-base-relative metadata in addition to its filesystem path.
 type Dir struct {
 	node

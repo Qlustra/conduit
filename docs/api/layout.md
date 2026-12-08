@@ -63,9 +63,9 @@ Notable behavior:
 - `List` returns entries sorted by filename, matching `os.ReadDir`
 - `ParentDir` preserves compose-base metadata when the receiver belongs to a composed tree
 - `RelToPath` and `RelPathTo` differ only by direction: `RelToPath` makes the receiver relative to a base, while `RelPathTo` makes a target relative to the receiver
-- the declared-path helpers return `ok == false` when the handle was not attached through `Compose`
-- for a root field declared as `layout:"."`, `DeclaredPath()` returns `.`
-- the composed-path helpers return `ok == false` when the handle was not attached through `Compose`
+- the declared-path helpers return `ok == false` when the handle has no declaration-site binding
+- for a root field declared with `path:"."`, `DeclaredPath()` returns `.`
+- the composed-path helpers return `ok == false` when the handle was not attached through `ComposeLayout`
 - for the compose base directory itself, `ComposedRelativePath()` returns `.`
 
 ### `File`
@@ -173,8 +173,8 @@ Notable behavior:
 - `IsExecutable` returns false for missing paths and non-regular filesystem entries
 - `CopyTo*` uses streamed I/O through `io.Copy`; it does not read the whole file into memory first
 - `Exists` only checks that some filesystem entry exists at the path
-- the declared-path helpers return `ok == false` when the handle was not attached through `Compose`
-- the composed-path helpers return `ok == false` when the handle was not attached through `Compose`
+- the declared-path helpers return `ok == false` when the handle has no declaration-site binding
+- the composed-path helpers return `ok == false` when the handle was not attached through `ComposeLayout`
 - `ParentDir` preserves compose-base metadata when the receiver belongs to a composed tree
 - `RelToPath` and `RelPathTo` differ only by direction: `RelToPath` makes the receiver relative to a base, while `RelPathTo` makes a target relative to the receiver
 - dotfiles such as `.env` report an empty extension and keep the full basename as the stem
@@ -673,7 +673,7 @@ Notable behavior:
 - `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
 - Members can themselves contain slots, accessed through their shared pointers.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
-- the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
+- the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `ComposeLayout`
 - slot operations do not traverse cached items; use `At` and invoke node operations explicitly
 
 ### `FileSlot[T]`
@@ -734,7 +734,7 @@ Notable behavior:
   non-nil pointers.
 - `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
-- the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
+- the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `ComposeLayout`
 - slot operations do not traverse cached items; use `At` and invoke node operations explicitly
 
 ### `LinkSlot[T]`
@@ -795,7 +795,7 @@ Notable behavior:
   non-nil pointers.
 - `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
-- the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `Compose`
+- the composed-path helpers delegate to the slot root and return `ok == false` until the slot has been attached through `ComposeLayout`
 - slot operations do not traverse cached items; use `At` and invoke node operations explicitly
 
 ### `TextTemplate[C]`
@@ -827,7 +827,7 @@ Context methods:
 Notable behavior:
 
 - mirrors the same disk and memory state model as `Format[string]`
-- resets cached render context when `Compose` rebinds the file path
+- resets cached render context when `ComposeLayout` rebinds the file path
 - `SetDefaultContext` returns `false` and leaves context unchanged when context is already cached
 - provides the built-in templated render path used by `Templatable`
 - leaves custom render validation and semantics to the user-defined `Render()` implementation
@@ -1159,12 +1159,6 @@ Exposed API:
 type Node interface {
 	Path() string
 	Exists() bool
-}
-```
-
-```go
-type Composable interface {
-	ComposePath(string)
 }
 ```
 
@@ -1667,6 +1661,7 @@ func NewSlot[T any](root Dir) Slot[T]
 Description:
 
 - returns a slot rooted at `root` with an empty cache
+- requires `conduit.ComposeLayout(root.Path(), &slot)` before a cold `At`; `Put` and cached access work without it
 
 ### `NewFileSlot[T]`
 
@@ -1677,6 +1672,7 @@ func NewFileSlot[T any](root Dir) FileSlot[T]
 Description:
 
 - returns a file slot rooted at `root` with an empty cache
+- requires `conduit.ComposeLayout(root.Path(), &slot)` before a cold `At`; `Put` and cached access work without it
 
 ### `NewLinkSlot[T]`
 
@@ -1687,18 +1683,4 @@ func NewLinkSlot[T LinkSlotItem](root Dir) LinkSlot[T]
 Description:
 
 - returns a link slot rooted at `root` with an empty cache
-
-### `ComposeAs[T]`
-
-```go
-func ComposeAs[T any](root Dir) (T, error)
-```
-
-Description:
-
-- composes a new value of `T` rooted at `root`
-
-Notable behavior:
-
-- `T` must be a struct or pointer to a struct that follows Conduit composition rules
-- especially useful when creating slot-backed children lazily from an already composed `Dir`
+- requires `conduit.ComposeLayout(root.Path(), &slot)` before a cold `At`; `Put` and cached access work without it

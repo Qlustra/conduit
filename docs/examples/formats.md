@@ -12,7 +12,7 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	Config formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
+	Config formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
 }
 ```
 
@@ -50,7 +50,7 @@ type Manifest struct {
 }
 
 type ArtifactDir struct {
-	Manifest formats.JSONFile[Manifest] `layout:"manifest.json"`
+	Manifest formats.JSONFile[Manifest] `conduit:"format" path:"manifest.json"`
 }
 ```
 
@@ -83,7 +83,7 @@ type DevSettings struct {
 }
 
 type Environment struct {
-	Settings formats.TOMLFile[DevSettings] `layout:"dev.toml"`
+	Settings formats.TOMLFile[DevSettings] `conduit:"format" path:"dev.toml"`
 }
 ```
 
@@ -111,7 +111,7 @@ Why TOML here:
 
 ```go
 type RuntimeFiles struct {
-	Env formats.EnvFile `layout:".env"`
+	Env formats.EnvFile `conduit:"format" path:".env"`
 }
 ```
 
@@ -174,9 +174,9 @@ You can use different file formats in the same tree based on who consumes each f
 
 ```go
 type Project struct {
-	Runtime  formats.YAMLFile[RuntimeConfig] `layout:"runtime.yaml"`
-	Manifest formats.JSONFile[Manifest]      `layout:"manifest.json"`
-	Local    formats.TOMLFile[LocalDev]      `layout:"dev.toml"`
+	Runtime  formats.YAMLFile[RuntimeConfig] `conduit:"format" path:"runtime.yaml"`
+	Manifest formats.JSONFile[Manifest]      `conduit:"format" path:"manifest.json"`
+	Local    formats.TOMLFile[LocalDev]      `conduit:"format" path:"dev.toml"`
 }
 ```
 

@@ -3,6 +3,8 @@ package layout
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/internal/composition"
 )
 
 type testJSONFile struct {
@@ -63,19 +65,19 @@ func TestPathHelpersPreserveDotfilesAndExtensionlessNames(t *testing.T) {
 
 func TestComposedPathsTrackComposeBaseAcrossTree(t *testing.T) {
 	type service struct {
-		Root   Dir  `layout:"."`
-		Config File `layout:"config.yaml"`
-		Logs   Dir  `layout:"logs"`
+		Root   Dir  `conduit:"dir" path:"."`
+		Config File `conduit:"file" path:"config.yaml"`
+		Logs   Dir  `conduit:"dir" path:"logs"`
 	}
 
 	type workspace struct {
-		Root     Dir                    `layout:"."`
-		Services Slot[service]          `layout:"services"`
-		Configs  FileSlot[testJSONFile] `layout:"configs"`
+		Root     Dir                    `conduit:"dir" path:"."`
+		Services Slot[service]          `conduit:"dir-slot" path:"services"`
+		Configs  FileSlot[testJSONFile] `conduit:"file-slot" path:"configs"`
 	}
 
 	var ws workspace
-	if err := Compose("workspace", &ws); err != nil {
+	if err := composition.Compose("workspace", &ws); err != nil {
 		t.Fatalf("Compose() error = %v", err)
 	}
 
@@ -185,19 +187,19 @@ func TestComposedPathsAreUnavailableWithoutComposition(t *testing.T) {
 
 func TestDeclaredPathsTrackLocalLayoutFragments(t *testing.T) {
 	type service struct {
-		Root   Dir  `layout:"."`
-		Config File `layout:"config.yaml"`
-		Logs   Dir  `layout:"logs"`
+		Root   Dir  `conduit:"dir" path:"."`
+		Config File `conduit:"file" path:"config.yaml"`
+		Logs   Dir  `conduit:"dir" path:"logs"`
 	}
 
 	type workspace struct {
-		Root     Dir                    `layout:"."`
-		Services Slot[service]          `layout:"services"`
-		Configs  FileSlot[testJSONFile] `layout:"configs"`
+		Root     Dir                    `conduit:"dir" path:"."`
+		Services Slot[service]          `conduit:"dir-slot" path:"services"`
+		Configs  FileSlot[testJSONFile] `conduit:"file-slot" path:"configs"`
 	}
 
 	var ws workspace
-	if err := Compose("workspace", &ws); err != nil {
+	if err := composition.Compose("workspace", &ws); err != nil {
 		t.Fatalf("Compose() error = %v", err)
 	}
 
@@ -252,13 +254,13 @@ func TestDeclaredPathsTrackLocalLayoutFragments(t *testing.T) {
 
 func TestRelHelpersUsePatherAndStringBases(t *testing.T) {
 	type workspace struct {
-		Root   Dir  `layout:"."`
-		Config File `layout:"config.yaml"`
-		Logs   Dir  `layout:"logs"`
+		Root   Dir  `conduit:"dir" path:"."`
+		Config File `conduit:"file" path:"config.yaml"`
+		Logs   Dir  `conduit:"dir" path:"logs"`
 	}
 
 	var ws workspace
-	if err := Compose(filepath.Join("workspace", "app"), &ws); err != nil {
+	if err := composition.Compose(filepath.Join("workspace", "app"), &ws); err != nil {
 		t.Fatalf("Compose() error = %v", err)
 	}
 
@@ -287,17 +289,17 @@ func TestRelHelpersUsePatherAndStringBases(t *testing.T) {
 
 func TestRelHelpersWorkWithSlotAsBase(t *testing.T) {
 	type service struct {
-		Root   Dir  `layout:"."`
-		Config File `layout:"config.yaml"`
+		Root   Dir  `conduit:"dir" path:"."`
+		Config File `conduit:"file" path:"config.yaml"`
 	}
 
 	type workspace struct {
-		Root     Dir           `layout:"."`
-		Services Slot[service] `layout:"services"`
+		Root     Dir           `conduit:"dir" path:"."`
+		Services Slot[service] `conduit:"dir-slot" path:"services"`
 	}
 
 	var ws workspace
-	if err := Compose("workspace", &ws); err != nil {
+	if err := composition.Compose("workspace", &ws); err != nil {
 		t.Fatalf("Compose() error = %v", err)
 	}
 
@@ -309,11 +311,11 @@ func TestRelHelpersWorkWithSlotAsBase(t *testing.T) {
 
 func TestComposeRejectsAbsoluteLayoutTag(t *testing.T) {
 	type workspace struct {
-		Config File `layout:"/etc/passwd"`
+		Config File `conduit:"file" path:"/etc/passwd"`
 	}
 
 	var ws workspace
-	err := Compose("/workspace", &ws)
+	err := composition.Compose("/workspace", &ws)
 	if err == nil {
 		t.Fatal("Compose() error = nil, want non-nil")
 	}
@@ -321,17 +323,17 @@ func TestComposeRejectsAbsoluteLayoutTag(t *testing.T) {
 
 func TestComposeRejectsEscapingLayoutTag(t *testing.T) {
 	type service struct {
-		Config File `layout:"../../../secrets/config.yaml"`
+		Config File `conduit:"file" path:"../../../secrets/config.yaml"`
 	}
 
 	type workspace struct {
 		Services struct {
-			API service `layout:"api"`
-		} `layout:"services"`
+			API service `conduit:"junction" path:"api"`
+		} `conduit:"junction" path:"services"`
 	}
 
 	var ws workspace
-	err := Compose("/workspace", &ws)
+	err := composition.Compose("/workspace", &ws)
 	if err == nil {
 		t.Fatal("Compose() error = nil, want non-nil")
 	}
@@ -340,12 +342,12 @@ func TestComposeRejectsEscapingLayoutTag(t *testing.T) {
 func TestComposeAllowsBacktrackingThatStaysWithinComposeRoot(t *testing.T) {
 	type tooling struct {
 		Bin struct {
-			Hooks Dir `layout:"../hooks"`
-		} `layout:"bin"`
+			Hooks Dir `conduit:"dir" path:"../hooks"`
+		} `conduit:"junction" path:"bin"`
 	}
 
 	var layout tooling
-	if err := Compose("/workspace", &layout); err != nil {
+	if err := composition.Compose("/workspace", &layout); err != nil {
 		t.Fatalf("Compose() error = %v", err)
 	}
 

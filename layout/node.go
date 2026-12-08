@@ -72,8 +72,8 @@ func (n node) ComposedBaseDir() (Dir, bool) {
 	return newDirWithCompose(n.composeBase, n.composeBase, true), true
 }
 
-// DeclaredPath returns the node's own layout tag fragment when the handle was
-// attached through Compose.
+// DeclaredPath returns the node's own path tag fragment when the handle was
+// attached through a declaration.
 func (n node) DeclaredPath() (string, bool) {
 	if !n.hasDeclared {
 		return "", false
@@ -224,5 +224,7 @@ func (n *node) setDeclaredPath(path string) {
 // ConduitBindMetadata attaches composition metadata after ComposePath resets it.
 func (n *node) ConduitBindMetadata(b binding.Binding) {
 	n.setComposeBase(b.Base)
-	n.setDeclaredPath(b.DeclaredPath)
+	if !b.Root {
+		n.setDeclaredPath(b.DeclaredPath)
+	}
 }

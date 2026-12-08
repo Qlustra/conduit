@@ -11,7 +11,7 @@ The module is split into three public packages:
 
 It lets you describe a filesystem as semantic Go types, then move state explicitly between disk and memory:
 
-- `Compose` binds paths to a layout.
+- `ComposeLayout` binds paths to a layout.
 - node-level `Ensure` materializes a node; call it explicitly for each known node.
 - `Format.Sync` and `Link.Sync` write sync-eligible node state back to disk.
 
@@ -19,7 +19,7 @@ It lets you describe a filesystem as semantic Go types, then move state explicit
 `Sync` are shallow node operations. Slots retain cached members; use `At` to
 compose or retrieve a named member, then invoke operations explicitly on known
 nodes. Conduit performs no automatic filesystem traversal or report collection.
-`Compose` still interprets layout tags to bind declared topology and paths.
+`ComposeLayout` interprets conduit role and path tags to bind declared topology and paths.
 
 `layout.EnsurerWithResult` describes a local `EnsureWithResult(ctx)` hook that
 returns a result code and error. `Exec` and `Format` implement it; the hook does
@@ -50,14 +50,14 @@ type AppConfig struct {
 }
 
 type App struct {
-	Root   layout.Dir                  `layout:"."`
-	Config formats.YAMLFile[AppConfig] `layout:"config.yaml"`
+	Root   layout.Dir                  `conduit:"dir" path:"."`
+	Config formats.YAMLFile[AppConfig] `conduit:"format" path:"config.yaml"`
 }
 
 func main() {
 	var app App
 
-	_ = conduit.Compose("/workspace/app", &app)
+	_ = conduit.ComposeLayout("/workspace/app", &app)
 	_ = app.Root.Ensure(conduit.DefaultContext)
 	_ = app.Config.Ensure(conduit.DefaultContext)
 
@@ -80,12 +80,12 @@ Dynamic collections use `Slot[T]` to model repeated children:
 
 ```go
 type Workspace struct {
-	Root layout.Dir        `layout:"."`
-	Apps layout.Slot[App]  `layout:"apps"`
+	Root layout.Dir        `conduit:"dir" path:"."`
+	Apps layout.Slot[App]  `conduit:"dir-slot" path:"apps"`
 }
 
 var ws Workspace
-_ = conduit.Compose("/workspace", &ws)
+_ = conduit.ComposeLayout("/workspace", &ws)
 
 _ = ws.Apps.Ensure(conduit.DefaultContext)
 app, _ := ws.Apps.At("billing")
@@ -110,11 +110,11 @@ Direct child files can be modeled with `FileSlot[T]`:
 
 ```go
 type Workspace struct {
-	Configs layout.FileSlot[formats.YAMLFile[AppConfig]] `layout:"configs"`
+	Configs layout.FileSlot[formats.YAMLFile[AppConfig]] `conduit:"file-slot" path:"configs"`
 }
 
 var ws Workspace
-_ = conduit.Compose("/workspace", &ws)
+_ = conduit.ComposeLayout("/workspace", &ws)
 
 _ = ws.Configs.Ensure(conduit.DefaultContext)
 cfg, _ := ws.Configs.At("billing.yaml")
@@ -139,12 +139,12 @@ import (
 )
 
 type Tooling struct {
-	Root  layout.Dir   `layout:"."`
-	Build layout.Exec  `layout:"bin/build"`
+	Root  layout.Dir   `conduit:"dir" path:"."`
+	Build layout.Exec  `conduit:"executable" path:"bin/build"`
 }
 
 var tools Tooling
-_ = conduit.Compose("/workspace", &tools)
+_ = conduit.ComposeLayout("/workspace", &tools)
 
 out, _ := tools.Build.Output(context.Background(), layout.RunOptions{
 	Args: []string{"--check"},

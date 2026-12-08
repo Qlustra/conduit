@@ -1,6 +1,6 @@
 # Operations usage
 
-Conduit separates layout declaration from filesystem operations. `Compose` binds
+Conduit separates layout declaration from filesystem operations. `ComposeLayout` binds
 paths without touching the filesystem. Operations such as `Ensure`, `Load`,
 `Discover`, `Scan`, `Default`, `Render`, `Validate`, and `Sync` act on one node.
 Choose the nodes and operations explicitly.
@@ -12,7 +12,7 @@ composed struct, this means selecting its node fields explicitly:
 
 ```go
 var ws Workspace
-if err := conduit.Compose("/srv/workspace", &ws); err != nil {
+if err := conduit.ComposeLayout("/srv/workspace", &ws); err != nil {
 	return err
 }
 
@@ -153,12 +153,12 @@ discovery or traversal/reporting machinery.
 
 ## Typical workflow
 
-Compose, ensure the nodes required by the use case, obtain a dynamic member with
+Compose the layout, ensure the nodes required by the use case, obtain a dynamic member with
 `At`, and invoke node operations explicitly:
 
 ```go
 var ws Workspace
-if err := conduit.Compose("/srv/workspace", &ws); err != nil {
+if err := conduit.ComposeLayout("/srv/workspace", &ws); err != nil {
 	return err
 }
 if err := ws.Root.Ensure(conduit.DefaultContext); err != nil {

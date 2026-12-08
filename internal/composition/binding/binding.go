@@ -6,7 +6,13 @@ type Binding struct {
 	Path         string
 	Base         string
 	DeclaredPath string
+	// Root has no declaration-site path, unlike a field in a layout.
+	Root           bool
+	MemberComposer MemberComposer
 }
+
+// MemberComposer binds a freshly allocated member at path within the original base.
+type MemberComposer func(path, base string, target any) error
 
 // Receiver accepts composition paths and associated metadata.
 type Receiver interface {

@@ -316,15 +316,15 @@ Constants:
 
 ## Functions
 
-### `Compose`
+### `ComposeLayout`
 
 ```go
-func Compose(root string, target any) error
+func ComposeLayout(root string, target any) error
 ```
 
 Description:
 
-- binds a layout struct to a filesystem root by assigning resolved paths to tagged fields
+- binds a direct carrier or layout struct to a filesystem root and configures slots for member construction
 
 Arguments:
 
@@ -335,9 +335,10 @@ Notable behavior:
 
 - does not touch the filesystem
 - returns an error if `target` is nil, not a pointer, or does not point to a struct
-- allocates tagged pointer-to-struct fields as needed
-- only fields tagged with `layout:"..."` are composed
-- layout tags must stay within the original compose root; absolute tags and escaping relative tags return an error
+- declared handlers use `conduit` role and `path` tags; nested declaration structs use the `junction` role
+- selected declaration fields are values; tagged pointer fields are not allocated
+- paths must stay within the original compose root; absolute fragments and escaping paths return an error
+- binding is sequential; an error can leave earlier fields bound
 
 ### `Sync`
 

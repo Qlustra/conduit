@@ -21,10 +21,10 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	YAML formats.YAMLFile[ServiceConfig] `layout:"service.yaml"`
-	JSON formats.JSONFile[ServiceConfig] `layout:"service.json"`
-	TOML formats.TOMLFile[ServiceConfig] `layout:"service.toml"`
-	Env  formats.EnvFile                 `layout:".env"`
+	YAML formats.YAMLFile[ServiceConfig] `conduit:"format" path:"service.yaml"`
+	JSON formats.JSONFile[ServiceConfig] `conduit:"format" path:"service.json"`
+	TOML formats.TOMLFile[ServiceConfig] `conduit:"format" path:"service.toml"`
+	Env  formats.EnvFile                 `conduit:"format" path:".env"`
 }
 ```
 

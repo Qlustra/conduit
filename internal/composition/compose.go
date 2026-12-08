@@ -3,8 +3,10 @@ package composition
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 
+	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/internal/grammar"
 )
@@ -12,8 +14,27 @@ import (
 // Compose traverses the declared layout and binds every supported live handler
 // to its validated path. Junctions contribute path context but have no receiver.
 func Compose(root string, target any) error {
-	root = filepath.Clean(root)
-	return Walk(root, target, func(v Visit) error {
+	return compose(root, root, target)
+}
+
+func compose(path, root string, target any) error {
+	root, path = filepath.Clean(root), filepath.Clean(path)
+	v := reflect.ValueOf(target)
+	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
+		return fmt.Errorf("composition: target must be a non-nil pointer to a struct")
+	}
+	if !withinRoot(path, root) {
+		return fmt.Errorf("path %q resolves outside composition root %q", path, root)
+	}
+	if isHandler(target) {
+		receiver, ok := target.(binding.Receiver)
+		if !ok {
+			return fmt.Errorf("root %T does not implement binding.Receiver", target)
+		}
+		binding.Bind(receiver, binding.Binding{Path: path, Base: root, Root: true, MemberComposer: compose})
+		return nil
+	}
+	return walk(root, path, target, func(v Visit) error {
 		var declared string
 		switch token := v.Token.(type) {
 		case *grammar.Junction:
@@ -43,9 +64,18 @@ func Compose(root string, target any) error {
 		if !ok {
 			return fmt.Errorf("declaration %T does not implement binding.Receiver", v.Address)
 		}
-		binding.Bind(receiver, binding.Binding{Path: v.Path, Base: v.Prefix.Root, DeclaredPath: declared})
+		binding.Bind(receiver, binding.Binding{Path: v.Path, Base: v.Prefix.Root, DeclaredPath: declared, MemberComposer: compose})
 		return nil
 	})
+}
+
+func isHandler(target any) bool {
+	switch target.(type) {
+	case carrier.Directory, carrier.File, carrier.AnyLink, carrier.DirSlot, carrier.FileSlot, carrier.LinkSlot:
+		return true
+	default:
+		return false
+	}
 }
 
 func withinRoot(path, root string) bool {

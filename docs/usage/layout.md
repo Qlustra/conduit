@@ -1,16 +1,17 @@
 # Layout usage
 
-Conduit layouts are plain Go structs with `layout` tags. `Compose` walks the struct, resolves each tagged field relative to a root path, and binds the corresponding filesystem handle or typed file.
+Conduit layouts are plain Go structs with `conduit` role and `path` tags. `ComposeLayout` resolves declared fields
+relative to a root path and binds the corresponding filesystem handles or typed files.
 
 In code, that usually means:
 
-- import `github.com/qlustra/conduit` for operations such as `Compose`
+- import `github.com/qlustra/conduit` for operations such as `ComposeLayout`
 - import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, and `TextTemplate[C]`
 - import `github.com/qlustra/conduit/formats` for `JSONFile[T]`, `YAMLFile[T]`, `TOMLFile[T]`, and `EnvFile`
 
 ## Defining a layout
 
-Use `layout:"."` for the root and relative paths for children:
+Use `path:"."` for the root and relative paths for children:
 
 ```go
 type ServiceConfig struct {
@@ -19,26 +20,25 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	Root   layout.Dir                      `layout:"."`
-	Config formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
-	Logs   layout.Dir                      `layout:"logs"`
+	Root   layout.Dir                      `conduit:"dir" path:"."`
+	Config formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
+	Logs   layout.Dir                      `conduit:"dir" path:"logs"`
 }
 
 type Workspace struct {
-	Root     layout.Dir             `layout:"."`
-	Services layout.Slot[Service]   `layout:"services"`
+	Root     layout.Dir             `conduit:"dir" path:"."`
+	Services layout.Slot[Service]   `conduit:"dir-slot" path:"services"`
 }
 
 var ws Workspace
-err := conduit.Compose("/srv/workspace", &ws)
+err := conduit.ComposeLayout("/srv/workspace", &ws)
 ```
 
-`Compose` requires a non-nil pointer to a struct. Tagged pointer fields are allocated automatically if needed.
+`ComposeLayout` requires a non-nil pointer to a struct. Selected declaration fields must be values, not pointers.
 
-## Provisional: `ComposeLayout`
+## `ComposeLayout`
 
-`ComposeLayout` is a separate, experimental composition path; it does not change `Compose` or its `layout` tag
-grammar. It uses Sail-backed tags: `conduit:"junction"` marks a nested declaration struct, while handler fields use
+`ComposeLayout` uses Sail-backed tags: `conduit:"junction"` marks a nested declaration struct, while handler fields use
 their role (for example, `conduit:"dir"` or `conduit:"file"`) and a separate `path:"..."` tag.
 
 ```go
@@ -60,11 +60,15 @@ the junction's location are needed. A `path` tag is required; an empty value or 
 containment is checked lexically; this is not a claim about symlink resolution. Composition binds values in memory only,
 does not touch the filesystem, and may leave earlier fields bound if a later field fails.
 
-This API uses the project's existing Go 1.27 requirement. It is provisional, and its supported declaration forms are not
+This API uses the project's Go 1.27 requirement. Its supported declaration forms are not
 exhaustive. The current Sail-backed traversal supports handler tags on value fields, but does not imply support for every
 carrier shape.
-In particular, legacy `ComposeAs` composition for slot members follows `Compose`'s `layout` tags; it does not interpret the separate
-`conduit`/`path` grammar for those members.
+`ComposeLayout` also accepts a direct carrier or slot root. Slots bound this way, including declared and nested slots,
+construct cold members using the `conduit`/`path` grammar; direct carrier members are bound at their member paths.
+Member declarations remain contained within the original composition root. Rebinding clears the slot cache.
+A standalone slot can be configured with `conduit.ComposeLayout(root, &slot)`. Low-level constructors and raw
+`ComposePath` do not configure member construction: a cold `At` returns an error until the slot is composed.
+Cached members inserted with `Put` remain accessible without composition.
 
 ## Node types
 
@@ -256,7 +260,7 @@ They behave like regular layout nodes, but also keep typed content in memory:
 
 ```go
 type App struct {
-	Config formats.JSONFile[map[string]any] `layout:"config.json"`
+	Config formats.JSONFile[map[string]any] `conduit:"format" path:"config.json"`
 }
 ```
 
@@ -268,11 +272,11 @@ See [Formats usage](formats.md) for the full content API.
 
 ```go
 type Service struct {
-	Config formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
+	Config formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
 }
 
 type Workspace struct {
-	Services layout.Slot[Service] `layout:"services"`
+	Services layout.Slot[Service] `conduit:"dir-slot" path:"services"`
 }
 ```
 
@@ -311,9 +315,9 @@ mutation of member objects. Members may themselves contain slots, accessed throu
 
 Slot item names must identify one direct child only. Empty names, absolute paths, `.` / `..`, and names containing path separators are rejected.
 
-The composed-path helpers return `ok == false` until a node has been attached through `Compose`. When they are available, the compose base is the same root that anchored the whole composed tree, not the nearest nested struct or slot item.
+The composed-path helpers return `ok == false` until a node has been attached through `ComposeLayout`. When they are available, the compose base is the same root that anchored the whole composed tree, not the nearest nested struct or slot item.
 
-The declared-path helpers are different: they return the node's own declared layout fragment only. They do not reconstruct ancestor fragments. For example, a field declared as `layout:"build"` reports `build`, not `bin/build`, even when it lives inside a nested struct rooted at `layout:"bin"`.
+The declared-path helpers are different: they return the node's own declared path fragment only. They do not reconstruct ancestor fragments. For example, a field declared as `path:"build"` reports `build`, not `bin/build`, even when it lives inside a nested junction rooted at `path:"bin"`.
 
 The ordinary relative helpers are different again: they ignore composition metadata and declared layout metadata entirely. They just perform `filepath.Rel` and optional joining against another path-bearing node or a raw base path.
 
@@ -323,7 +327,7 @@ The ordinary relative helpers are different again: they ignore composition metad
 
 ```go
 type Workspace struct {
-	Configs layout.FileSlot[formats.YAMLFile[ServiceConfig]] `layout:"configs"`
+	Configs layout.FileSlot[formats.YAMLFile[ServiceConfig]] `conduit:"file-slot" path:"configs"`
 }
 ```
 
@@ -357,7 +361,7 @@ File slot item names follow the same direct-child restriction as `Slot[T]`.
 
 ```go
 type Workspace struct {
-	Context layout.LinkSlot[layout.Link] `layout:"context"`
+	Context layout.LinkSlot[layout.Link] `conduit:"link-slot" path:"context"`
 }
 ```
 
@@ -396,14 +400,14 @@ successful `Add` also returns a non-nil pointer.
 
 ## Composition rules
 
-`Compose` only binds:
+`ComposeLayout` binds:
 
 - exported fields
-- fields tagged with `layout:"..."`
+- fields tagged with a `conduit` role and `path`
 
-The tag is always resolved relative to the containing struct's root. `layout:"."` means "bind this field to the current root".
+The path is resolved relative to the containing junction. `path:"."` means "bind this field to the current root".
 
-Tags must remain inside the original `Compose` root. Absolute tags are rejected, and relative tags that would resolve outside the compose root fail composition.
+Paths must remain inside the original `ComposeLayout` root. Absolute fragments are rejected, and relative fragments that would resolve outside the compose root fail composition.
 
 Conduit does not provide automatic recursive topology traversal. Obtain known
 slot members with `At` and call their node-level operations explicitly, such as
@@ -414,13 +418,13 @@ Nested structs work naturally:
 ```go
 type Tooling struct {
 	Scripts struct {
-		Build layout.Exec `layout:"build"`
-		Test  layout.Exec `layout:"test"`
-	} `layout:"bin"`
+		Build layout.Exec `conduit:"executable" path:"build"`
+		Test  layout.Exec `conduit:"executable" path:"test"`
+	} `conduit:"junction" path:"bin"`
 }
 ```
 
-After `Compose("/workspace", &tooling)`, the executables resolve to:
+After `ComposeLayout("/workspace", &tooling)`, the executables resolve to:
 
 - `/workspace/bin/build`
 - `/workspace/bin/test`
@@ -431,9 +435,9 @@ Static structure:
 
 ```go
 type Repo struct {
-	Root   layout.Dir                 `layout:"."`
-	Config formats.TOMLFile[Settings] `layout:"settings.toml"`
-	Hooks  layout.Dir                 `layout:"hooks"`
+	Root   layout.Dir                 `conduit:"dir" path:"."`
+	Config formats.TOMLFile[Settings] `conduit:"format" path:"settings.toml"`
+	Hooks  layout.Dir                 `conduit:"dir" path:"hooks"`
 }
 ```
 
@@ -441,12 +445,12 @@ Static structure plus dynamic children:
 
 ```go
 type Project struct {
-	Config formats.YAMLFile[ProjectConfig] `layout:"project.yaml"`
+	Config formats.YAMLFile[ProjectConfig] `conduit:"format" path:"project.yaml"`
 }
 
 type Monorepo struct {
-	Root     layout.Dir             `layout:"."`
-	Projects layout.Slot[Project]   `layout:"projects"`
+	Root     layout.Dir             `conduit:"dir" path:"."`
+	Projects layout.Slot[Project]   `conduit:"dir-slot" path:"projects"`
 }
 ```
 
@@ -454,8 +458,8 @@ Managed tools next to data:
 
 ```go
 type Environment struct {
-	Root   layout.Dir                  `layout:"."`
-	Env    formats.YAMLFile[EnvConfig] `layout:"env.yaml"`
-	Deploy layout.Exec                 `layout:"bin/deploy"`
+	Root   layout.Dir                  `conduit:"dir" path:"."`
+	Env    formats.YAMLFile[EnvConfig] `conduit:"format" path:"env.yaml"`
+	Deploy layout.Exec                 `conduit:"executable" path:"bin/deploy"`
 }
 ```

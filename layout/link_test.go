@@ -8,17 +8,15 @@ import (
 
 func TestLinkComposeAndTypedTargets(t *testing.T) {
 	type project struct {
-		Root   Dir      `layout:"."`
-		Readme FileLink `layout:"README.link"`
-		Assets DirLink  `layout:"assets.link"`
+		Root   Dir      `conduit:"dir" path:"."`
+		Readme FileLink `conduit:"file-link" path:"README.link"`
+		Assets DirLink  `conduit:"dir-link" path:"assets.link"`
 	}
 
 	var layout project
 	base := t.TempDir()
 
-	if err := Compose(base, &layout); err != nil {
-		t.Fatalf("Compose() error = %v", err)
-	}
+	composeTest(t, base, &layout)
 
 	layout.Readme.SetTarget("docs/README.md")
 	layout.Assets.SetTarget("../shared/assets")

@@ -69,10 +69,10 @@ func testSlotPointers[T any](t *testing.T, slot interface {
 
 func TestNestedSlotsComposeThroughMemberPointer(t *testing.T) {
 	type member struct {
-		Children Slot[File] `layout:"children"`
+		Children Slot[File] `conduit:"dir-slot" path:"children"`
 	}
 	var outer Slot[member]
-	outer.ComposePath(t.TempDir())
+	composeTest(t, t.TempDir(), &outer)
 	parent, err := outer.At("parent")
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +95,7 @@ func TestNestedSlotsComposeThroughMemberPointer(t *testing.T) {
 func TestSlotPointerMembership(t *testing.T) {
 	t.Run("directory", func(t *testing.T) {
 		var slot Slot[struct{ Value int }]
+		composeTest(t, t.TempDir(), &slot)
 		item := &struct{ Value int }{Value: 1}
 		testSlotPointers(t, &slot, item, func() {
 			entries := slot.Entries()
@@ -105,6 +106,7 @@ func TestSlotPointerMembership(t *testing.T) {
 	})
 	t.Run("file", func(t *testing.T) {
 		var slot FileSlot[File]
+		composeTest(t, t.TempDir(), &slot)
 		item := &File{}
 		testSlotPointers(t, &slot, item, func() {
 			entries := slot.Entries()
@@ -115,6 +117,7 @@ func TestSlotPointerMembership(t *testing.T) {
 	})
 	t.Run("link", func(t *testing.T) {
 		var slot LinkSlot[Link]
+		composeTest(t, t.TempDir(), &slot)
 		item := &Link{}
 		testSlotPointers(t, &slot, item, func() {
 			entries := slot.Entries()

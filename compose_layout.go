@@ -2,10 +2,9 @@ package conduit
 
 import "github.com/qlustra/conduit/internal/composition"
 
-// ComposeLayout is provisional. It interprets the conduit/path grammar, binds
-// supported declarations in memory without filesystem operations, and may leave
-// partial bindings if a later declaration fails. For slots, it binds only the
-// source roots; member construction retains the legacy layout-tag grammar.
+// ComposeLayout binds a supported direct carrier or conduit/path declaration
+// layout in memory. Slots are configured for member construction; binding may
+// leave partial changes if a later declaration fails. No filesystem IO occurs.
 func ComposeLayout(root string, target any) error {
 	return composition.Compose(root, target)
 }
