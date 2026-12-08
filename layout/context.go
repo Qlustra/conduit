@@ -43,8 +43,8 @@ type Context struct {
 	// TempDir is used by atomic writes when TempFilePlacement is TempFileDir.
 	TempDir Dir
 
-	// Reporter is an optional sink for path-level results recorded explicitly by
-	// callers. Node operations do not invoke it automatically.
+	// Reporter is an optional sink for path-level results. Deep Render and Validate
+	// record their outcomes; node operations do not invoke it automatically.
 	Reporter Reporter
 }
 

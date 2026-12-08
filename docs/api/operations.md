@@ -340,6 +340,27 @@ Constants:
 
 ## Functions
 
+### `Render` and `Validate`
+
+```go
+func Render(target any, ctx layout.Context) (layout.Completion, error)
+func Validate(target any, ctx layout.Context) (layout.Completion, error)
+```
+
+Both visit declared handlers and cached slot members, without discovering or
+constructing members. The target is a non-nil pointer to a layout struct or
+direct carrier. Both stop on failure and return `CompletionIncomplete` with an
+error; successful traversal returns `CompletionComplete`, even without applicable
+handlers. Earlier effects are not rolled back.
+
+Render prefers `Renderable` to `Templatable` and calls the selected setter only
+after a successful render. It uses only `ctx.Reporter`; its own traversal does not
+write disk. Validate forwards `ctx.PathSafetyPolicy` and `ctx.Reporter` to each
+local validator; built-in path validators reject invalid or unspecified policy.
+Other Context policies are ignored. The framework records one success or failure
+for each invoked path-bearing subject when a reporter is supplied. Validators may
+also explicitly record their own details via the forwarded reporter.
+
 ### `ComposeLayout`
 
 ```go

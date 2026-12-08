@@ -76,10 +76,31 @@ if result == conduit.SyncSkippedPolicy {
 ```
 
 `Sync` writes only the receiver, subject to `ctx.SyncPolicy`. To sync multiple
-known nodes, call `Sync` on each. Conduit does not automatically determine
-topology, traverse nodes, reconcile slots, or generate traversal reports. A
-`Context.Reporter` is not invoked automatically by local calls; reporting requires
-an explicit caller-controlled operation.
+known nodes, call `Sync` on each. Local calls do not automatically invoke a
+`Context.Reporter`.
+
+## Render and Validate through a layout
+
+```go
+completion, err := conduit.Render(&svc, conduit.DefaultContext)
+if err != nil {
+    return err // completion is incomplete; earlier changes remain
+}
+_ = completion
+completion, err = conduit.Validate(&svc, conduit.DefaultContext)
+```
+
+These independent operations visit declared handlers and already-cached slot
+members, including nested slots. They do not discover or populate members.
+Render prefers a custom `Renderable` to `Templatable` and installs output only
+after successful rendering; the framework does not write disk. Validate forwards
+`PathSafetyPolicy` and `Reporter` to local validators. Only relevant Context fields
+are used. Both stop at the first failure and return incomplete with an error;
+successful traversal, even with no applicable subjects, returns complete.
+
+When a reporter is supplied, the framework records one outcome per invoked
+path-bearing subject. Custom validators receive the reporter and may record
+additional details themselves. Other local calls do not produce traversal reports.
 
 ## Ensure result hook
 

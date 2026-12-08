@@ -17,6 +17,34 @@ type file struct {
 	count int
 }
 
+func TestHandlerFallbackAndReplacement(t *testing.T) {
+	e, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hooks Hooks
+	var calls []string
+	hooks.OnHandler[layout.Defaulter]("primary", func(HandlerVisit[layout.Defaulter]) error { calls = append(calls, "primary"); return nil })
+	hooks.OnHandlerFallback[layout.Pather]("fallback", func(HandlerVisit[layout.Pather]) error { calls = append(calls, "fallback"); return nil }, nil)
+	if err := e.Run(&layout.File{}, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(calls, []string{"fallback"}) {
+		t.Fatalf("calls %v", calls)
+	}
+	hooks.OnHandler[layout.Pather]("replacement", func(HandlerVisit[layout.Pather]) error { calls = append(calls, "replacement"); return nil })
+	if err := e.Run(&layout.File{}, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(calls, []string{"fallback", "replacement"}) {
+		t.Fatalf("calls %v", calls)
+	}
+	hooks.OnHandlerFallback[int]("invalid", func(HandlerVisit[int]) error { return nil }, nil)
+	if err := e.Run(&layout.File{}, hooks); err == nil || !strings.Contains(err.Error(), "fallback configuration") {
+		t.Fatalf("invalid fallback: %v", err)
+	}
+}
+
 type bareCollection struct {
 	member *file
 	events *[]string

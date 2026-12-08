@@ -15,10 +15,11 @@ It lets you describe a filesystem as semantic Go types, then move state explicit
 - node-level `Ensure` materializes a node; call it explicitly for each known node.
 - `Format.Sync` and `Link.Sync` write sync-eligible node state back to disk.
 
-`Ensure`, `Load`, `Discover`, `Scan`, `Default`, `Render`, `Validate`, and
-`Sync` are shallow node operations. Slots retain cached members; use `At` to
-compose or retrieve a named member, then invoke operations explicitly on known
-nodes. Conduit performs no automatic filesystem traversal or report collection.
+Root `Render` and `Validate` traverse declared handlers and cached slot members,
+stopping at the first error. They do not discover members. Other current node
+operations, including `Ensure`, `Load`, `Discover`, `Scan`, and `Sync`, are local;
+use `At` to compose or retrieve named slot members explicitly. A caller-supplied
+reporter receives per-path Render and Validate outcomes.
 `ComposeLayout` interprets conduit role and path tags to bind declared topology and paths.
 
 `layout.EnsurerWithResult` describes a local `EnsureWithResult(ctx)` hook that

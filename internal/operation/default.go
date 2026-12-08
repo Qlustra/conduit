@@ -1,4 +1,4 @@
-// Package operation contains experimental deep operations, not a public API.
+// Package operation implements deep operations behind the public facade.
 package operation
 
 import (

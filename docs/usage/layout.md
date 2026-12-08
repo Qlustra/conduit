@@ -411,9 +411,9 @@ The path is resolved relative to the containing junction. `path:"."` means "bind
 
 Paths must remain inside the original `ComposeLayout` root. Absolute fragments are rejected, and relative fragments that would resolve outside the compose root fail composition.
 
-Conduit does not provide automatic recursive topology traversal. Obtain known
-slot members with `At` and call their node-level operations explicitly, such as
-`Ensure`, `Format.Sync`, or `Link.Sync`.
+Root `conduit.Render` and `conduit.Validate` traverse declared handlers and cached
+slot members. Other current node operations, such as `Ensure`, `Format.Sync`, and
+`Link.Sync`, remain local. Obtain members with `At` before invoking them explicitly.
 
 Nested structs work naturally:
 

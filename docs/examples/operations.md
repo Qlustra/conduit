@@ -137,5 +137,6 @@ Why the sequence matters:
 - the matcher can stop at the first line that proves `--force` is needed
 - the write path stays separate and explicit
 
-There is no automatic topology traversal or per-path traversal reporting.
-Validation options remain available to node-level validation implementations.
+Root `conduit.Render` and `conduit.Validate` traverse declared handlers and cached
+members and can report per-path outcomes. Other current operations shown here remain
+local. Validation options remain available to node-level implementations.

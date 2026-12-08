@@ -47,7 +47,9 @@ type live struct {
 }
 type handlerHook struct {
 	validate  func() error
+	match     func(reflect.Type) bool
 	encounter func(sail.Encounter, grammar.Handler, live) error
+	fallback  *handlerHook
 }
 type junctionHook struct {
 	validate  func() error
@@ -56,8 +58,36 @@ type junctionHook struct {
 
 // OnHandler registers a typed live handler callback. The label is diagnostic only.
 func (h *Hooks) OnHandler[C any](method string, callback func(HandlerVisit[C]) error) {
-	h.handler = &handlerHook{validate: validate[C], encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
-		return invoke(v, method, func(c C) error { return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c}) })
+	h.handler = handlerRoute(method, callback, nil)
+}
+
+// OnHandlerOutcome registers a handler and observes its checked invocation result.
+// The observer runs after panic capture, and only when the callback was entered.
+func (h *Hooks) OnHandlerOutcome[C any](method string, callback func(HandlerVisit[C]) error, outcome func(C, error)) {
+	h.handler = handlerRoute(method, callback, outcome)
+}
+
+// OnHandlerFallback supplies one alternative used only if the primary route does not match.
+func (h *Hooks) OnHandlerFallback[C any](method string, callback func(HandlerVisit[C]) error, outcome func(C, error)) {
+	if h.handler == nil {
+		h.handler = handlerRoute(method, callback, outcome)
+		return
+	}
+	h.handler.fallback = handlerRoute(method, callback, outcome)
+}
+
+func handlerRoute[C any](method string, callback func(HandlerVisit[C]) error, outcome func(C, error)) *handlerHook {
+	return &handlerHook{validate: validate[C], match: func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() }, encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
+		var subject C
+		entered := false
+		err := invoke(v, method, func(c C) error {
+			subject, entered = c, true
+			return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
+		})
+		if entered && outcome != nil {
+			outcome(subject, err)
+		}
+		return err
 	}}
 }
 
@@ -130,6 +160,11 @@ func (e *Engine) Run(target any, hooks Hooks) error {
 		if err := hooks.handler.validate(); err != nil {
 			return fmt.Errorf("handler configuration: %w", err)
 		}
+		if hooks.handler.fallback != nil {
+			if err := hooks.handler.fallback.validate(); err != nil {
+				return fmt.Errorf("handler fallback configuration: %w", err)
+			}
+		}
 	}
 	if hooks.junction != nil {
 		if err := hooks.junction.validate(); err != nil {
@@ -199,8 +234,14 @@ func (e *Engine) run(target any, hooks Hooks) error {
 }
 func (e *Engine) handle(at sail.Encounter, token grammar.Handler, v live, hooks Hooks) error {
 	if isHandler(v.typ) && hooks.handler != nil {
-		if err := hooks.handler.encounter(at, token, v); err != nil {
-			return err
+		route := hooks.handler
+		if !route.match(v.typ) {
+			route = route.fallback
+		}
+		if route != nil {
+			if err := route.encounter(at, token, v); err != nil {
+				return err
+			}
 		}
 	}
 	if !inspect.Satisfies[carrier.Collection](v.typ).OK() {
