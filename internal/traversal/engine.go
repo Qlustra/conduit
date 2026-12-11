@@ -49,46 +49,46 @@ type handlerHook struct {
 	validate  func() error
 	match     func(reflect.Type) bool
 	encounter func(sail.Encounter, grammar.Handler, live) error
-	fallback  *handlerHook
 }
+
+// HandlerHook owns ordered alternatives for terminal handlers.
+type HandlerHook struct{ routes []*handlerHook }
+
+// HandlerMatch holds the typed outcome for one alternative.
+type HandlerMatch[C any] struct{ outcome func(C, error) }
+
+// Outcome observes the checked invocation only when its callback was entered.
+func (m *HandlerMatch[C]) Outcome(outcome func(C, error)) { m.outcome = outcome }
+
 type junctionHook struct {
 	validate  func() error
 	encounter func(sail.Encounter, *grammar.Junction, live) error
 }
 
-// OnHandler registers a typed live handler callback. The label is diagnostic only.
-func (h *Hooks) OnHandler[C any](method string, callback func(HandlerVisit[C]) error) {
-	h.handler = handlerRoute(method, callback, nil)
-}
-
-// OnHandlerOutcome registers a handler and observes its checked invocation result.
-// The observer runs after panic capture, and only when the callback was entered.
-func (h *Hooks) OnHandlerOutcome[C any](method string, callback func(HandlerVisit[C]) error, outcome func(C, error)) {
-	h.handler = handlerRoute(method, callback, outcome)
-}
-
-// OnHandlerFallback supplies one alternative used only if the primary route does not match.
-func (h *Hooks) OnHandlerFallback[C any](method string, callback func(HandlerVisit[C]) error, outcome func(C, error)) {
+// OnHandler returns the handler hook, creating it on first access.
+func (h *Hooks) OnHandler() *HandlerHook {
 	if h.handler == nil {
-		h.handler = handlerRoute(method, callback, outcome)
-		return
+		h.handler = &HandlerHook{}
 	}
-	h.handler.fallback = handlerRoute(method, callback, outcome)
+	return h.handler
 }
 
-func handlerRoute[C any](method string, callback func(HandlerVisit[C]) error, outcome func(C, error)) *handlerHook {
-	return &handlerHook{validate: validate[C], match: func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() }, encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
+// Match appends a typed alternative. The label is diagnostic only.
+func (h *HandlerHook) Match[C any](method string, callback func(HandlerVisit[C]) error) *HandlerMatch[C] {
+	m := &HandlerMatch[C]{}
+	h.routes = append(h.routes, &handlerHook{validate: validate[C], match: func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() }, encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
 		var subject C
 		entered := false
 		err := invoke(v, method, func(c C) error {
 			subject, entered = c, true
 			return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
 		})
-		if entered && outcome != nil {
-			outcome(subject, err)
+		if entered && m.outcome != nil {
+			m.outcome(subject, err)
 		}
 		return err
-	}}
+	}})
+	return m
 }
 
 // OnJunction registers a typed junction callback.
@@ -128,9 +128,9 @@ func invoke[C any](v live, method string, callback func(C) error) error {
 	return err
 }
 
-// Hooks holds one route per hook; registration replaces that hook's route.
+// Hooks holds handler alternatives and one route each for junctions and collections.
 type Hooks struct {
-	handler    *handlerHook
+	handler    *HandlerHook
 	junction   *junctionHook
 	collection *handlerHook
 }
@@ -157,12 +157,9 @@ func resolve(target any, token locationProvider) (live, error) {
 
 func (e *Engine) Run(target any, hooks Hooks) error {
 	if hooks.handler != nil {
-		if err := hooks.handler.validate(); err != nil {
-			return fmt.Errorf("handler configuration: %w", err)
-		}
-		if hooks.handler.fallback != nil {
-			if err := hooks.handler.fallback.validate(); err != nil {
-				return fmt.Errorf("handler fallback configuration: %w", err)
+		for _, route := range hooks.handler.routes {
+			if err := route.validate(); err != nil {
+				return fmt.Errorf("handler configuration: %w", err)
 			}
 		}
 	}
@@ -234,13 +231,12 @@ func (e *Engine) run(target any, hooks Hooks) error {
 }
 func (e *Engine) handle(at sail.Encounter, token grammar.Handler, v live, hooks Hooks) error {
 	if isHandler(v.typ) && hooks.handler != nil {
-		route := hooks.handler
-		if !route.match(v.typ) {
-			route = route.fallback
-		}
-		if route != nil {
-			if err := route.encounter(at, token, v); err != nil {
-				return err
+		for _, route := range hooks.handler.routes {
+			if route.match(v.typ) {
+				if err := route.encounter(at, token, v); err != nil {
+					return err
+				}
+				break
 			}
 		}
 	}

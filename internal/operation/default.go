@@ -16,7 +16,7 @@ func Default(target any) error {
 		return fmt.Errorf("default: %w", err)
 	}
 	var hooks traversal.Hooks
-	hooks.OnHandler[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
+	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
 		return v.Value.Default()
 	})
 	if err := engine.Run(target, hooks); err != nil {

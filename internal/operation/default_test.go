@@ -67,7 +67,7 @@ func testEngine(t *testing.T) *traversal.Engine {
 }
 
 func defaultHooks(hooks *traversal.Hooks) {
-	hooks.OnHandler[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
+	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
 		return v.Value.Default()
 	})
 }
@@ -146,7 +146,7 @@ func TestTypedPopulation(t *testing.T) {
 	}
 	added := &child{}
 	var hooks traversal.Hooks
-	hooks.OnHandler[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
+	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
 		return v.Value.Default()
 	})
 	hooks.OnCollection[childPopulation]("population", func(v traversal.HandlerVisit[childPopulation]) error {
