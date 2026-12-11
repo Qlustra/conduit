@@ -559,23 +559,19 @@ Notable behavior:
 - implemented naturally by `Dir`, `File`, `Exec`, `Slot[T]`, `FileSlot[T]`, typed files, and text-template wrappers that expose `Path()`
 - used by `RelTo(...)` and `JoinRelTo(...)` without requiring method overloading
 
-### `Defaulter`
+### `DefaultProvider` and `Seeder`
 
 ```go
-type Defaulter interface {
-	Default() error
-}
+type DefaultProvider[T any] interface { Default() T }
+type Seeder interface { Seed(Context) error }
+type ContentClearer interface { ClearContents() }
 ```
 
 Description:
 
-- opt-in contract for nodes that can seed missing in-memory state with defaults
-
-Notable behavior:
-
-- `Default()` applies defaults in memory only
-- `Default()` is a node-level hook; Conduit does not provide a package-level recursive default pass
-- concrete implementations decide which values are considered unset and whether to apply defaults
+- A typed provider supplies the default for an absent format value, link target, or template context.
+- A custom Seeder takes precedence and owns its own fill-only behavior; it may be invoked repeatedly.
+- ContentClearer removes cached content, not slot membership. Template content clearing removes context and rendered text.
 
 ### `Renderable`
 
@@ -654,7 +650,7 @@ Methods:
 - `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
 - `Delete(name string, ctx Context) error`: removes the child tree from disk if present and evicts the cached item
-- `Clear()`: clears the cache
+- `Empty()`: clears membership without touching disk; `IsEmpty()` tests membership
 - `Entries() []SlotEntry[T]`: returns a sorted snapshot of cached entries
 - `All() iter.Seq2[string, *T]`: iterates cached entries in sorted key order
 - `Keys() []string`: returns sorted cached keys
@@ -712,7 +708,7 @@ Methods:
 - `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
 - `Delete(name string, ctx Context) error`: removes the child file from disk if present and evicts the cached item
-- `Clear()`: clears the cache
+- `Empty()`: clears membership without touching disk; `IsEmpty()` tests membership
 - `Entries() []FileSlotEntry[T]`: returns a sorted snapshot of cached entries
 - `All() iter.Seq2[string, *T]`: iterates cached entries in sorted key order
 - `Keys() []string`: returns sorted cached keys
@@ -773,7 +769,7 @@ Methods:
 - `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
 - `Delete(name string, ctx Context) error`: removes the child symlink from disk if present and evicts the cached item
-- `Clear()`: clears the cache
+- `Empty()`: clears membership without touching disk; `IsEmpty()` tests membership
 - `Entries() []LinkSlotEntry[T]`: returns a sorted snapshot of cached entries
 - `All() iter.Seq2[string, *T]`: iterates cached entries in sorted key order
 - `Keys() []string`: returns sorted cached keys

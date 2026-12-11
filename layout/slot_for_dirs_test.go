@@ -165,7 +165,7 @@ func TestSlotLenTracksCachedItems(t *testing.T) {
 		t.Fatalf("Len() after Remove() = %d, want 1", got)
 	}
 
-	slot.Clear()
+	slot.Empty()
 	if got := slot.Len(); got != 0 {
 		t.Fatalf("Len() after Clear() = %d, want 0", got)
 	}

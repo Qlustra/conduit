@@ -305,7 +305,7 @@ Useful methods:
 - `Entries()` returns a sorted snapshot of cached `{Name, Item}` pairs.
 - `All()` iterates cached items in sorted key order with `for name, item := range slot.All()`.
 - `Put(name, item)` inserts or replaces the cached member pointer and returns an error for a nil pointer; a rejected
-  insertion leaves existing membership unchanged. `Remove(name)`, `Clear()`, `Len()`, and `Keys()` manage the cache.
+  insertion leaves existing membership unchanged. `Remove(name)`, `Empty()`, `IsEmpty()`, `Len()`, and `Keys()` manage the cache.
   `Remove(name)` is cache-only.
 - `Require(name)` fails unless the child directory already exists on disk.
 - `Root()` returns the slot root as a `Dir`.

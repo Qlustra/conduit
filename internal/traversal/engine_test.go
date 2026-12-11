@@ -17,6 +17,8 @@ type file struct {
 	count int
 }
 
+type testDefaulter interface{ Default() error }
+
 func TestHandlerAlternatives(t *testing.T) {
 	e, err := New()
 	if err != nil {
@@ -26,7 +28,7 @@ func TestHandlerAlternatives(t *testing.T) {
 	var calls []string
 	hook := hooks.OnHandler()
 	hook.Match[marker]("first", func(HandlerVisit[marker]) error { calls = append(calls, "first"); return nil })
-	hook.Match[layout.Defaulter]("middle", func(HandlerVisit[layout.Defaulter]) error { calls = append(calls, "middle"); return nil })
+	hook.Match[testDefaulter]("middle", func(HandlerVisit[testDefaulter]) error { calls = append(calls, "middle"); return nil })
 	hooks.OnHandler().Match[layout.Pather]("last", func(HandlerVisit[layout.Pather]) error { calls = append(calls, "last"); return nil })
 	if hooks.OnHandler() != hook {
 		t.Fatal("hook replaced")
@@ -63,7 +65,7 @@ func TestHandlerSelectedOutcomeAndFailure(t *testing.T) {
 			subject := &file{}
 			h := hooks.OnHandler()
 			h.Match[marker]("unmatched", func(HandlerVisit[marker]) error { t.Fatal("unmatched callback"); return nil }).Outcome(func(marker, error) { t.Fatal("unmatched outcome") })
-			h.Match[layout.Defaulter]("selected", func(v HandlerVisit[layout.Defaulter]) error {
+			h.Match[testDefaulter]("selected", func(v HandlerVisit[testDefaulter]) error {
 				events = append(events, "callback")
 				if v.Value != subject {
 					t.Fatal("wrong subject")
@@ -75,7 +77,7 @@ func TestHandlerSelectedOutcomeAndFailure(t *testing.T) {
 					panic("selected panic")
 				}
 				return nil
-			}).Outcome(func(v layout.Defaulter, err error) {
+			}).Outcome(func(v testDefaulter, err error) {
 				if v != subject {
 					t.Fatal("wrong outcome subject")
 				}
@@ -213,7 +215,7 @@ func (f *file) Default() error { f.count++; return nil }
 
 type broken struct {
 	layout.File
-	layout.Defaulter
+	testDefaulter
 }
 type branch struct {
 	File file `conduit:"file" path:"leaf"`
@@ -243,7 +245,7 @@ func TestReusableEngineAndTypedEncounters(t *testing.T) {
 	}
 	var handlers, junctions, collections int
 	var hooks Hooks
-	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error {
+	hooks.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
 		if v.Token == nil {
 			t.Fatal("missing handler token")
 		}
@@ -296,7 +298,7 @@ func TestPanicAndErrorFailFast(t *testing.T) {
 		Later  file   `conduit:"file" path:"later"`
 	}
 	var hooks Hooks
-	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error { return v.Value.Default() })
+	hooks.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error { return v.Value.Default() })
 	err = e.Run(&root, hooks)
 	if err == nil || !strings.Contains(err.Error(), "invoke Default") || !strings.Contains(err.Error(), "broken") || root.First.count != 1 || root.Later.count != 0 {
 		t.Fatalf("panic: %v, counts %d %d", err, root.First.count, root.Later.count)
@@ -308,14 +310,14 @@ func TestPanicAndErrorFailFast(t *testing.T) {
 		t.Fatalf("reuse after panic: %v, count %d", err, good.File.count)
 	}
 	hooks = Hooks{}
-	hooks.OnHandler().Match[layout.Defaulter]("callback", func(HandlerVisit[layout.Defaulter]) error { panic("callback panic") })
+	hooks.OnHandler().Match[testDefaulter]("callback", func(HandlerVisit[testDefaulter]) error { panic("callback panic") })
 	err = e.Run(&root, hooks)
 	if err == nil || !strings.Contains(err.Error(), "callback panic") {
 		t.Fatalf("callback panic: %v", err)
 	}
 	want := errors.New("ordinary")
 	hooks = Hooks{}
-	hooks.OnHandler().Match[layout.Defaulter]("Default", func(HandlerVisit[layout.Defaulter]) error { return want })
+	hooks.OnHandler().Match[testDefaulter]("Default", func(HandlerVisit[testDefaulter]) error { return want })
 	err = e.Run(&root, hooks)
 	if !errors.Is(err, want) {
 		t.Fatalf("identity: %v", err)
@@ -354,7 +356,7 @@ func TestDirectCarrierAndCollectionEvidence(t *testing.T) {
 	}
 	var delivered, collections int
 	var hooks Hooks
-	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error {
+	hooks.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
 		if v.Token != nil || v.Encounter != (sail.Encounter{}) {
 			t.Fatal("fabricated member evidence")
 		}
@@ -381,7 +383,7 @@ func TestDirectCarrierAndCollectionEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var handlerOnly Hooks
-	handlerOnly.OnHandler().Match[layout.Defaulter]("Default", func(v HandlerVisit[layout.Defaulter]) error { return v.Value.Default() })
+	handlerOnly.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error { return v.Value.Default() })
 	if err := e.Run(&pointerSlot, handlerOnly); err != nil {
 		t.Fatal(err)
 	}

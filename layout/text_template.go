@@ -77,6 +77,22 @@ func (f *TextTemplate[C]) ClearContext() {
 	f.context = nil
 }
 
+// ClearContents removes both rendered content and the render context.
+func (f *TextTemplate[C]) ClearContents() { f.Format.Clear(); f.ClearContext() }
+
+// IsEmpty reports whether both template caches are absent.
+func (f TextTemplate[C]) IsEmpty() bool { return !f.HasContent() && !f.HasContext() }
+
+// ConduitSeedDefault defaults the render context, not the rendered text.
+func (f *TextTemplate[C]) ConduitSeedDefault(subject any) bool {
+	if !f.HasContext() {
+		if provider, ok := subject.(DefaultProvider[C]); ok {
+			return f.SetDefaultContext(provider.Default())
+		}
+	}
+	return false
+}
+
 // SetRendered stores rendered text as the cached file content.
 func (f *TextTemplate[C]) SetRendered(value string) {
 	f.Set(value)

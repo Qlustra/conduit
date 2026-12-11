@@ -15,3 +15,24 @@ func Render(target any, ctx layout.Context) (layout.Completion, error) {
 func Validate(target any, ctx layout.Context) (layout.Completion, error) {
 	return operation.Validate(target, ctx)
 }
+
+// Seed fills absent caches and invokes custom seed hooks before collection descent.
+func Seed(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Seed(target, ctx)
+}
+
+// Clear removes cached content while preserving collection membership and disk knowledge.
+func Clear(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Clear(target, ctx)
+}
+
+// Empty removes cached collection membership without deleting disk entries. Emptying
+// a parent makes its former nested collections unreachable to this traversal.
+func Empty(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Empty(target, ctx)
+}
+
+// Reset completes a Clear pass before starting Seed; failures retain partial state.
+func Reset(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Reset(target, ctx)
+}

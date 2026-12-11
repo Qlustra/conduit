@@ -361,6 +361,20 @@ Other Context policies are ignored. The framework records one success or failure
 for each invoked path-bearing subject when a reporter is supplied. Validators may
 also explicitly record their own details via the forwarded reporter.
 
+### `Seed`, `Clear`, `Empty`, and `Reset`
+
+```go
+func Seed(target any, ctx layout.Context) (layout.Completion, error)
+func Clear(target any, ctx layout.Context) (layout.Completion, error)
+func Empty(target any, ctx layout.Context) (layout.Completion, error)
+func Reset(target any, ctx layout.Context) (layout.Completion, error)
+```
+
+These are in-memory traversals over declarations and cached members. Seed allows collection hooks to add members before
+descent. Clear removes cached content without removing membership; Empty removes membership without deleting disk entries.
+Emptying a parent makes its former nested members unreachable in that pass. Reset runs all of Clear before Seed.
+Failures stop the operation without rolling back earlier effects. Template Clear removes both rendered text and context.
+
 ### `ComposeLayout`
 
 ```go

@@ -70,7 +70,8 @@ err := service.YAML.LoadOrInit(ServiceConfig{
 If the file is missing, the default is stored in memory and marked dirty. It is
 not written until you call `Save` or `Sync` on this format.
 
-When you want to apply defaults without touching disk, wrappers can use `SetDefault(...)` inside `Default() error` and call that node-level hook explicitly. Conduit does not provide a package-level recursive default pass.
+For in-memory defaults, wrappers may implement `Default() T` and call `conduit.Seed`. A custom `Seed(layout.Context) error`
+hook takes precedence. Existing values, including zero values, are not replaced by the built-in typed fallback.
 
 ## Mutating content
 
@@ -306,6 +307,6 @@ This keeps rendering explicit:
 
 Defaults fit into the same phase model:
 
-- implement `Default() error` on wrappers that should seed missing typed content or missing render context
-- use `SetDefault(...)` on typed files and `SetDefaultContext(...)` on text templates to avoid overwriting existing memory
-- call the relevant node-level `Default()` hook before rendering when defaults should feed rendering
+- implement `Default() C` on a template wrapper to supply its render context; this does not set rendered text
+- call `conduit.Seed` before rendering when defaults should feed rendering
+- use a custom `Seed(layout.Context) error` for specialized or multi-cache initialization

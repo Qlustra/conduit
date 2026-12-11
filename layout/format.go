@@ -68,6 +68,22 @@ func (f *Format[T, C]) Clear() {
 	f.memory = MemoryUnknown
 }
 
+// ClearContents removes cached content while preserving disk knowledge.
+func (f *Format[T, C]) ClearContents() { f.Clear() }
+
+// IsEmpty reports whether cached content is absent.
+func (f Format[T, C]) IsEmpty() bool { return !f.HasContent() }
+
+// ConduitSeedDefault installs a typed default from the encountered outer subject.
+func (f *Format[T, C]) ConduitSeedDefault(subject any) bool {
+	if !f.HasContent() {
+		if provider, ok := subject.(DefaultProvider[T]); ok {
+			return f.SetDefault(provider.Default())
+		}
+	}
+	return false
+}
+
 // Delete removes the file from disk when it exists, clears cached content, and
 // marks disk state missing.
 func (f *Format[T, C]) Delete(ctx Context) error {

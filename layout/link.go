@@ -121,6 +121,22 @@ func (l *Link) ClearTarget() {
 	l.memory = MemoryUnknown
 }
 
+// ClearContents removes the cached target without changing disk knowledge.
+func (l *Link) ClearContents() { l.ClearTarget() }
+
+// IsEmpty reports whether a target is absent.
+func (l Link) IsEmpty() bool { return !l.HasTarget() }
+
+// ConduitSeedDefault installs a target from the encountered outer subject.
+func (l *Link) ConduitSeedDefault(subject any) bool {
+	if !l.HasTarget() {
+		if provider, ok := subject.(DefaultProvider[string]); ok {
+			return l.SetDefaultTarget(provider.Default())
+		}
+	}
+	return false
+}
+
 // ResolvedTargetPath resolves the cached target against the link's parent
 // directory when it is relative.
 func (l Link) ResolvedTargetPath() (string, bool) {

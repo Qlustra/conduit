@@ -99,10 +99,21 @@ func (h *Hooks) OnJunction[C any](method string, callback func(JunctionVisit[C])
 }
 
 // OnCollection registers a typed callback before cached-member descent.
-func (h *Hooks) OnCollection[C any](method string, callback func(HandlerVisit[C]) error) {
+func (h *Hooks) OnCollection[C any](method string, callback func(HandlerVisit[C]) error) *HandlerMatch[C] {
+	m := &HandlerMatch[C]{}
 	h.collection = &handlerHook{validate: validate[C], encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
-		return invoke(v, method, func(c C) error { return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c}) })
+		var subject C
+		entered := false
+		err := invoke(v, method, func(c C) error {
+			subject, entered = c, true
+			return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
+		})
+		if entered && m.outcome != nil {
+			m.outcome(subject, err)
+		}
+		return err
 	}}
+	return m
 }
 
 func validate[C any]() error {

@@ -2,7 +2,7 @@
 
 Conduit separates layout declaration from filesystem operations. `ComposeLayout` binds
 paths without touching the filesystem. Operations such as `Ensure`, `Load`,
-`Discover`, `Scan`, `Default`, `Render`, `Validate`, and `Sync` act on one node.
+`Discover`, `Scan`, and `Sync` act on one node.
 Choose the nodes and operations explicitly.
 
 ## Ensure known nodes
@@ -58,8 +58,8 @@ and call the link node's `Sync(ctx)` to materialize the link entry.
 
 Stateful nodes provide local `Load()`, `Discover()`, and `Scan()` operations
 where supported. `Load()` reads one node's content; `Discover()` and `Scan()`
-update one node's disk knowledge without replacing cached content. `Default()`,
-`Render()`, and `Validate(opts)` also remain node-level operations. Call each on
+update one node's disk knowledge without replacing cached content. Local
+`Render()` and `Validate(opts)` also remain node-level operations. Call each on
 the known node; none walks slot membership or sibling nodes.
 
 Stateful nodes such as format-backed files, text templates, and links provide a
@@ -101,6 +101,20 @@ successful traversal, even with no applicable subjects, returns complete.
 When a reporter is supplied, the framework records one outcome per invoked
 path-bearing subject. Custom validators receive the reporter and may record
 additional details themselves. Other local calls do not produce traversal reports.
+
+## In-memory cache operations
+
+`conduit.Seed`, `Clear`, `Empty`, and `Reset` accept the same target and Context as Render and return completion and error.
+Seed invokes custom `Seed(Context) error` before considering the typed `Default() T` provider. Providers run only when the
+corresponding cache is absent; templates default their render context, not rendered text. Collections are seeded before
+cached-member descent and may add members. Seed hooks may run repeatedly and own duplicate avoidance.
+
+Clear removes content and link targets but preserves slot membership and disk knowledge. For text templates it removes both
+render context and rendered content. Clear also invokes `ContentClearer` on collections, once per subject before descending
+their cached members, including collections without a handler role. Empty removes collection membership, not disk entries;
+emptying a parent means its former nested collections are not reached by that pass. Reset completes a Clear pass before
+starting Seed. All are nontransactional:
+failure stops traversal and leaves prior changes in place. Reset reports each invoked action under `OpReset`.
 
 ## Ensure result hook
 

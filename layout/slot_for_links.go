@@ -144,13 +144,16 @@ func (s *LinkSlot[T]) Delete(name string, ctx Context) error {
 	return nil
 }
 
-// Clear drops all cached items without touching disk.
-func (s *LinkSlot[T]) Clear() {
+// Empty drops all cached items without touching disk.
+func (s *LinkSlot[T]) Empty() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.items = make(map[string]*T)
 }
+
+// IsEmpty reports whether the collection has no cached members.
+func (s *LinkSlot[T]) IsEmpty() bool { return s.Len() == 0 }
 
 // Entries returns a sorted snapshot of cached entries.
 //

@@ -2,17 +2,8 @@ package layout
 
 import "testing"
 
-type testDefaultFile struct {
-	Format[string, textCodec]
-}
-
-func (f *testDefaultFile) Default() error {
-	f.SetDefault("default")
-	return nil
-}
-
 func TestFormatSetDefaultOnlyWhenContentMissing(t *testing.T) {
-	var f testDefaultFile
+	var f Format[string, textCodec]
 
 	if applied := f.SetDefault("first"); !applied {
 		t.Fatal("SetDefault() = false, want true")

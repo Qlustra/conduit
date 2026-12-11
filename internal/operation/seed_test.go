@@ -14,7 +14,7 @@ import (
 	"github.com/qlustra/conduit/layout"
 )
 
-var failure = errors.New("default failed")
+var failure = errors.New("seed failed")
 var calls []string
 
 type defaultFile struct {
@@ -26,8 +26,8 @@ type defaultFile struct {
 }
 type defaultInner struct{ layout.File }
 
-func (*defaultInner) Default() error { calls = append(calls, "hidden"); return nil }
-func (f *defaultFile) Default() error {
+func (*defaultInner) Seed(layout.Context) error { calls = append(calls, "hidden"); return nil }
+func (f *defaultFile) Seed(layout.Context) error {
 	calls = append(calls, f.Name)
 	if f.Value == "" {
 		f.Value = "default"
@@ -66,9 +66,11 @@ func testEngine(t *testing.T) *traversal.Engine {
 	return engine
 }
 
-func defaultHooks(hooks *traversal.Hooks) {
-	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
-		return v.Value.Default()
+func runSeed(target any) error { _, err := Seed(target, layout.Context{}); return err }
+
+func testSeedHooks(hooks *traversal.Hooks) {
+	hooks.OnHandler().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
+		return v.Value.Seed(layout.Context{})
 	})
 }
 
@@ -82,7 +84,7 @@ type broadFormat struct {
 	Count int
 }
 
-func (f *broadFormat) Default() error { f.Count++; return nil }
+func (f *broadFormat) Seed(layout.Context) error { f.Count++; return nil }
 
 func TestNestedSourcesAndBroadFormat(t *testing.T) {
 	var c struct {
@@ -98,7 +100,7 @@ func TestNestedSourcesAndBroadFormat(t *testing.T) {
 	if err := c.Outer.Put("inner", n); err != nil {
 		t.Fatal(err)
 	}
-	if err := Default(&c); err != nil {
+	if err := runSeed(&c); err != nil {
 		t.Fatal(err)
 	}
 	if c.Format.Count != 1 || p.File.Value != "default" {
@@ -119,7 +121,7 @@ func TestPopulationReachesNestedSource(t *testing.T) {
 	var sources []any
 	calls = nil
 	var hooks traversal.Hooks
-	defaultHooks(&hooks)
+	testSeedHooks(&hooks)
 	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		sources = append(sources, v.Value)
 		if v.Value == &nested.Children {
@@ -146,8 +148,8 @@ func TestTypedPopulation(t *testing.T) {
 	}
 	added := &child{}
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[layout.Defaulter]("Default", func(v traversal.HandlerVisit[layout.Defaulter]) error {
-		return v.Value.Default()
+	hooks.OnHandler().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
+		return v.Value.Seed(layout.Context{})
 	})
 	hooks.OnCollection[childPopulation]("population", func(v traversal.HandlerVisit[childPopulation]) error {
 		return v.Value.Put("new", added)
@@ -193,7 +195,7 @@ type chart struct {
 	Files layout.FileSlot[defaultFile] `conduit:"file-slot" path:"files"`
 }
 
-func TestDefaultCachedAndFailure(t *testing.T) {
+func TestSeedCachedAndFailure(t *testing.T) {
 	calls = nil
 	var c chart
 	c.First.Name = "first"
@@ -210,7 +212,7 @@ func TestDefaultCachedAndFailure(t *testing.T) {
 	if err := c.Files.Put("z", &defaultFile{Name: "later"}); err != nil {
 		t.Fatal(err)
 	}
-	err := Default(&c)
+	err := runSeed(&c)
 	if !errors.Is(err, failure) || !strings.Contains(err.Error(), "member \"v\"") {
 		t.Fatalf("error: %v", err)
 	}
@@ -241,7 +243,7 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 	calls = nil
 	populations := 0
 	var hooks traversal.Hooks
-	defaultHooks(&hooks)
+	testSeedHooks(&hooks)
 	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		populations++
 		if v.Value != &c.First {
@@ -276,7 +278,7 @@ func TestLocalFailureSuppressesLaterPopulation(t *testing.T) {
 	calls = nil
 	populations := 0
 	var hooks traversal.Hooks
-	defaultHooks(&hooks)
+	testSeedHooks(&hooks)
 	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		populations++
 		if v.Value != &c.Files {
@@ -299,7 +301,7 @@ func TestSailRejectsPointerDeclarations(t *testing.T) {
 			Field *layout.Slot[child] `conduit:"dir-slot" path:"field"`
 		}{Field: &layout.Slot[child]{}},
 	} {
-		if err := Default(target); err == nil || !strings.Contains(err.Error(), "must be a value, not a pointer") {
+		if err := runSeed(target); err == nil || !strings.Contains(err.Error(), "must be a value, not a pointer") {
 			t.Fatalf("pointer admission: %v", err)
 		}
 	}
@@ -348,7 +350,7 @@ func TestPopulationContrast(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(c.Dirs.Path(), "not-dir"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Default(&c); err != nil {
+	if err := runSeed(&c); err != nil {
 		t.Fatal(err)
 	}
 	if c.Dirs.Len() != 1 {
@@ -386,7 +388,7 @@ func TestPopulationContrast(t *testing.T) {
 	if !ok || n.File.Value != "" {
 		t.Fatal("population pass unexpectedly defaulted new member")
 	}
-	if err := Default(&c); err != nil {
+	if err := runSeed(&c); err != nil {
 		t.Fatal(err)
 	}
 	n, ok = c.Dirs.Get("new")
@@ -403,7 +405,7 @@ func TestPopulationContrast(t *testing.T) {
 
 func TestInvalidAndPopulationError(t *testing.T) {
 	for _, v := range []any{nil, 1, (*chart)(nil)} {
-		if Default(v) == nil {
+		if runSeed(v) == nil {
 			t.Fatalf("accepted %v", v)
 		}
 	}
@@ -413,7 +415,7 @@ func TestInvalidAndPopulationError(t *testing.T) {
 	}
 	calls = nil
 	var hooks traversal.Hooks
-	defaultHooks(&hooks)
+	testSeedHooks(&hooks)
 	hooks.OnCollection[carrier.Collection]("population", func(traversal.HandlerVisit[carrier.Collection]) error { return failure })
 	err := testEngine(t).Run(&c, hooks)
 	if !errors.Is(err, failure) || !reflect.DeepEqual(calls, []string{"", ""}) {
@@ -422,7 +424,7 @@ func TestInvalidAndPopulationError(t *testing.T) {
 	var invalid struct {
 		Wrong string `conduit:"file" path:"x"`
 	}
-	if Default(&invalid) == nil {
+	if runSeed(&invalid) == nil {
 		t.Fatal("invalid carrier accepted")
 	}
 }
