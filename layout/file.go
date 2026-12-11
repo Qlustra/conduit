@@ -11,7 +11,7 @@ import (
 	"github.com/qlustra/conduit/internal/carrier"
 )
 
-// File is a stateless handle to a regular file path.
+// File is a regular file handle with optional last-observed evidence.
 //
 // A File may be created directly or attached to a composed layout. When it is
 // attached through ComposeLayout, it can also report declared-path and

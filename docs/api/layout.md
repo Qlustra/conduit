@@ -2,6 +2,21 @@
 
 This page documents the exported `github.com/qlustra/conduit/layout` package.
 
+## Local observation
+
+File, Dir, Link and the three slot types provide `Observe(Context)` and `Observation()` for fresh acquisition and the
+last published value snapshot respectively. Slot observation belongs to the actual directory root; `Root()` returns a copy.
+Snapshots are last-known evidence, not filesystem locks: other handles, processes, and legacy value-receiver IO can change
+disk without updating them. Rebinding discards evidence, and copies, including narrowed link views, remain independent.
+
+`Observation` exposes presence, coverage, size, modification time, permission bits and checksum as value facts.
+Consult coverage before using a fact. `CompareObservations` evaluates selected criteria as `Aligned`, `Diverged`, or
+`Unverifiable`; directory checksum is not applicable, and directory size is metadata, not membership evidence. Link checksums
+and sizes describe raw target bytes, while timestamps and permissions come from the link entry, not its referent.
+Observation checks the requested kind and configured parent path policy; concurrent filesystem changes remain possible.
+Format and Link expose `Baseline` and `AcceptBaseline` independently of current observations and memory state.
+These are local bookkeeping capabilities, not deep Status or guarded Save operations.
+
 ## Types
 
 ### `Dir`
@@ -12,7 +27,7 @@ type Dir struct{}
 
 Description:
 
-- stateless handle to a directory path
+- directory handle with optional last-observed evidence
 
 Methods:
 
@@ -76,7 +91,7 @@ type File struct{}
 
 Description:
 
-- stateless handle to a regular file path
+- regular file handle with optional last-observed evidence
 
 Methods:
 

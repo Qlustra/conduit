@@ -10,7 +10,7 @@ import (
 	"github.com/qlustra/conduit/internal/carrier"
 )
 
-// Dir is a stateless handle to a directory path.
+// Dir is a directory handle with optional last-observed evidence.
 //
 // A Dir may be created directly or attached to a composed layout. When it is
 // attached through ComposeLayout, it can also report declared-path and

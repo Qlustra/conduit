@@ -10,7 +10,7 @@ func TestFormatComposePathResetsState(t *testing.T) {
 	var f testMapFile
 
 	f.Set(map[string]string{"a": "b"})
-	f.disk = DiskPresent
+	f.observe(Observation{kind: expectFile, disk: DiskPresent})
 
 	f.ComposePath("tmp/example.json")
 

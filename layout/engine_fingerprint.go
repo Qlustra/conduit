@@ -2,6 +2,7 @@ package layout
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"os"
 	"time"
 )
@@ -34,6 +35,73 @@ type FileFingerprint struct {
 
 	hasContentCurrent  bool
 	hasContentPrevious bool
+}
+
+// fileMeasurement is a single acquisition, independent of fingerprint history.
+// A content measurement also includes metadata from the opened file.
+type fileMeasurement struct {
+	disk        DiskState
+	size        int64
+	modTime     time.Time
+	permissions os.FileMode
+	checksum    string
+	content     bool
+}
+
+func measureFile(path string, content bool) (fileMeasurement, error) {
+	return measureFileSubject(path, content, nil)
+}
+
+// expected, when provided, prevents hashing a replacement opened after Lstat.
+func measureFileSubject(path string, content bool, expected os.FileInfo) (fileMeasurement, error) {
+	if !content {
+		if expected != nil {
+			return fileMeasurement{
+				disk: DiskPresent, size: expected.Size(), modTime: expected.ModTime(),
+				permissions: expected.Mode().Perm(),
+			}, nil
+		}
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			return fileMeasurement{disk: DiskMissing}, nil
+		}
+		if err != nil {
+			return fileMeasurement{}, err
+		}
+		return fileMeasurement{
+			disk: DiskPresent, size: info.Size(), modTime: info.ModTime(),
+			permissions: info.Mode().Perm(),
+		}, nil
+	}
+
+	handle, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return fileMeasurement{disk: DiskMissing, content: true}, nil
+	}
+	if err != nil {
+		return fileMeasurement{}, err
+	}
+	info, statErr := handle.Stat()
+	if statErr != nil {
+		_ = handle.Close()
+		return fileMeasurement{}, statErr
+	}
+	if expected != nil && (!info.Mode().IsRegular() || !os.SameFile(expected, info)) {
+		_ = handle.Close()
+		return fileMeasurement{}, fmt.Errorf("file changed during observation: %s", path)
+	}
+	checksum, hashErr := HashHexReader(handle, sha256.New())
+	closeErr := handle.Close()
+	if hashErr != nil {
+		return fileMeasurement{}, hashErr
+	}
+	if closeErr != nil {
+		return fileMeasurement{}, closeErr
+	}
+	return fileMeasurement{
+		disk: DiskPresent, size: info.Size(), modTime: info.ModTime(),
+		permissions: info.Mode().Perm(), checksum: checksum, content: true,
+	}, nil
 }
 
 // File returns the bound file handle.
@@ -182,16 +250,11 @@ func (fp *FileFingerprint) Scan() (DiskState, error) {
 // Missing files are recorded as DiskMissing without returning an error. Other
 // os.Stat errors leave the current and previous observations unchanged.
 func (fp *FileFingerprint) ScanMetadata() (DiskState, error) {
-	info, err := os.Stat(fp.file.Path())
+	measurement, err := measureFile(fp.file.Path(), false)
 	if err != nil {
-		if os.IsNotExist(err) {
-			fp.advanceMetadata(DiskMissing, 0, time.Time{})
-			return fp.disk, nil
-		}
 		return fp.DiskState(), err
 	}
-
-	fp.advanceMetadata(DiskPresent, info.Size(), info.ModTime())
+	fp.advanceMetadata(measurement.disk, measurement.size, measurement.modTime)
 	return fp.disk, nil
 }
 
@@ -202,34 +265,13 @@ func (fp *FileFingerprint) ScanMetadata() (DiskState, error) {
 // error. Open, stat, hash, and close errors leave both metadata and content
 // histories unchanged.
 func (fp *FileFingerprint) ScanContent() (DiskState, error) {
-	handle, err := os.Open(fp.file.Path())
+	measurement, err := measureFile(fp.file.Path(), true)
 	if err != nil {
-		if os.IsNotExist(err) {
-			fp.advanceMetadata(DiskMissing, 0, time.Time{})
-			fp.advanceContent(DiskMissing, "")
-			return DiskMissing, nil
-		}
 		return fp.DiskState(), err
 	}
-
-	info, statErr := handle.Stat()
-	if statErr != nil {
-		_ = handle.Close()
-		return fp.DiskState(), statErr
-	}
-
-	checksum, hashErr := HashHexReader(handle, sha256.New())
-	closeErr := handle.Close()
-	if hashErr != nil {
-		return fp.DiskState(), hashErr
-	}
-	if closeErr != nil {
-		return fp.DiskState(), closeErr
-	}
-
-	fp.advanceMetadata(DiskPresent, info.Size(), info.ModTime())
-	fp.advanceContent(DiskPresent, checksum)
-	return DiskPresent, nil
+	fp.advanceMetadata(measurement.disk, measurement.size, measurement.modTime)
+	fp.advanceContent(measurement.disk, measurement.checksum)
+	return measurement.disk, nil
 }
 
 func (fp *FileFingerprint) advanceMetadata(state DiskState, size int64, modTime time.Time) {

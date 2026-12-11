@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/qlustra/conduit/internal/carrier"
@@ -20,8 +21,7 @@ type Format[T any, C Codec[T]] struct {
 	File
 	carrier.FormatRole
 	content *T
-	disk    DiskState
-	memory  MemoryState
+	cacheState
 }
 
 // Ops
@@ -91,7 +91,7 @@ func (f *Format[T, C]) Delete(ctx Context) error {
 		return err
 	}
 	f.Clear()
-	f.disk = DiskMissing
+	f.observePresence(expectFile, DiskMissing)
 	return nil
 }
 
@@ -110,9 +110,9 @@ func (f Format[T, C]) codec() C {
 
 // Write marshals value and writes it directly to disk.
 //
-// Unlike Save and Sync, Write does not update the cached content or tracked
-// disk and memory state.
-func (f Format[T, C]) Write(value T, ctx Context) error {
+// Write does not update cached content or the protective baseline. It discards
+// current evidence before attempting IO, which may partially change disk.
+func (f *Format[T, C]) Write(value T, ctx Context) error {
 	if err := validateWritePolicies(ctx); err != nil {
 		return err
 	}
@@ -120,6 +120,7 @@ func (f Format[T, C]) Write(value T, ctx Context) error {
 	if err != nil {
 		return err
 	}
+	f.observe(Observation{})
 	return f.File.WriteBytes(data, ctx)
 }
 
@@ -178,8 +179,8 @@ func (f *Format[T, C]) saveLoaded(ctx Context) error {
 	if err := f.Write(*f.content, ctx); err != nil {
 		return err
 	}
-	f.disk = DiskPresent
-	f.memory = MemorySynced
+	f.observePresence(expectFile, DiskPresent)
+	f.markSynced()
 	return nil
 }
 
@@ -208,8 +209,7 @@ func (f Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
 func (f *Format[T, C]) ComposePath(path string) {
 	f.File = NewFile(path)
 	f.content = nil
-	f.disk = DiskUnknown
-	f.memory = MemoryUnknown
+	f.cacheState = cacheState{}
 }
 
 // Load
@@ -220,18 +220,45 @@ func (f *Format[T, C]) ComposePath(path string) {
 // content is cleared, disk state becomes DiskMissing, and memory state becomes
 // MemoryUnknown.
 func (f *Format[T, C]) Load() (bool, error) {
-	value, exists, err := f.ReadIfExists()
+	info, err := os.Lstat(f.Path())
+	if os.IsNotExist(err) {
+		f.Clear()
+		f.observePresence(expectFile, DiskMissing)
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	if !exists {
-		f.content = nil
-		f.disk = DiskMissing
-		f.memory = MemoryUnknown
-		return false, nil
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("path %s is not a regular file", f.Path())
+	}
+	handle, err := os.Open(f.Path())
+	if err != nil {
+		return false, err
+	}
+	opened, err := handle.Stat()
+	if err != nil {
+		_ = handle.Close()
+		return false, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		_ = handle.Close()
+		return false, fmt.Errorf("file changed during load: %s", f.Path())
+	}
+	data, readErr := io.ReadAll(handle)
+	closeErr := handle.Close()
+	if readErr != nil {
+		return false, readErr
+	}
+	if closeErr != nil {
+		return false, closeErr
+	}
+	value, err := f.codec().Unmarshal(data)
+	if err != nil {
+		return false, err
 	}
 	f.content = &value
-	f.disk = DiskPresent
+	f.observePresence(expectFile, DiskPresent)
 	f.memory = MemoryLoaded
 	return true, nil
 }
@@ -272,7 +299,7 @@ func (f *Format[T, C]) Sync(ctx Context) (ResultCode, error) {
 	if err := ctx.SyncPolicy.validate(); err != nil {
 		return SyncFailed, err
 	}
-	if !ctx.syncPolicy().allows(f.memory, f.disk) {
+	if !ctx.syncPolicy().allows(f.memory, f.current.disk) {
 		return SyncSkippedPolicy, nil
 	}
 	if err := f.saveLoaded(ctx); err != nil {
@@ -285,7 +312,7 @@ func (f *Format[T, C]) Sync(ctx Context) (ResultCode, error) {
 
 // DiskState returns the last known disk-state metadata.
 func (f Format[T, C]) DiskState() DiskState {
-	return f.disk
+	return f.current.disk
 }
 
 // MemoryState returns the last known memory-state metadata.
@@ -296,12 +323,12 @@ func (f Format[T, C]) MemoryState() MemoryState {
 // HasKnownDiskState reports whether disk state is something other than
 // DiskUnknown.
 func (f Format[T, C]) HasKnownDiskState() bool {
-	return f.disk != DiskUnknown
+	return f.current.disk != DiskUnknown
 }
 
 // WasObservedOnDisk reports whether the last known disk state is DiskPresent.
 func (f Format[T, C]) WasObservedOnDisk() bool {
-	return f.disk == DiskPresent
+	return f.current.disk == DiskPresent
 }
 
 // HasBeenLoaded reports whether memory state has progressed beyond
@@ -320,14 +347,17 @@ func (f Format[T, C]) IsDirty() bool {
 
 // Scan refreshes disk-state metadata without replacing cached content.
 func (f *Format[T, C]) Scan() (DiskState, error) {
-	_, err := os.Stat(f.Path())
+	info, err := os.Lstat(f.Path())
 	if err == nil {
-		f.disk = DiskPresent
-		return f.disk, nil
+		if !info.Mode().IsRegular() {
+			return f.current.disk, fmt.Errorf("path %s is not a regular file", f.Path())
+		}
+		f.observePresence(expectFile, DiskPresent)
+		return f.current.disk, nil
 	}
 	if os.IsNotExist(err) {
-		f.disk = DiskMissing
-		return f.disk, nil
+		f.observePresence(expectFile, DiskMissing)
+		return f.current.disk, nil
 	}
-	return f.disk, err
+	return f.current.disk, err
 }

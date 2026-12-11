@@ -23,8 +23,7 @@ type Link struct {
 	//hasDeclared  bool
 
 	target *string
-	disk   DiskState
-	memory MemoryState
+	cacheState
 }
 
 // NewLink returns a standalone symlink handle for path.
@@ -37,8 +36,6 @@ func newLinkWithCompose(path string, composeBase string, composed bool) Link {
 		node: node{
 			path: filepath.Clean(path),
 		},
-		disk:   DiskUnknown,
-		memory: MemoryUnknown,
 	}
 	if composed {
 		link.composeBase = filepath.Clean(composeBase)
@@ -229,7 +226,7 @@ func (l *Link) Delete(ctx Context) error {
 	if err != nil {
 		if os.IsNotExist(err) {
 			l.ClearTarget()
-			l.disk = DiskMissing
+			l.observePresence(expectLink, DiskMissing)
 			return nil
 		}
 		return err
@@ -241,13 +238,13 @@ func (l *Link) Delete(ctx Context) error {
 		return err
 	}
 	l.ClearTarget()
-	l.disk = DiskMissing
+	l.observePresence(expectLink, DiskMissing)
 	return nil
 }
 
 // DiskState returns the last known disk-state metadata.
 func (l Link) DiskState() DiskState {
-	return l.disk
+	return l.current.disk
 }
 
 // MemoryState returns the last known memory-state metadata.
@@ -258,12 +255,12 @@ func (l Link) MemoryState() MemoryState {
 // HasKnownDiskState reports whether disk state is something other than
 // DiskUnknown.
 func (l Link) HasKnownDiskState() bool {
-	return l.disk != DiskUnknown
+	return l.current.disk != DiskUnknown
 }
 
 // WasObservedOnDisk reports whether the last known disk state is DiskPresent.
 func (l Link) WasObservedOnDisk() bool {
-	return l.disk == DiskPresent
+	return l.current.disk == DiskPresent
 }
 
 // HasBeenLoaded reports whether memory state has progressed beyond
@@ -283,8 +280,7 @@ func (l Link) IsDirty() bool {
 func (l *Link) ComposePath(path string) {
 	l.node.ComposePath(path)
 	l.target = nil
-	l.disk = DiskUnknown
-	l.memory = MemoryUnknown
+	l.cacheState = cacheState{}
 }
 
 // Load
@@ -297,18 +293,17 @@ func (l *Link) Load() (bool, error) {
 	target, state, err := l.readTarget()
 	if err != nil {
 		l.target = nil
-		l.disk = state
 		l.memory = MemoryUnknown
 		return false, err
 	}
 	if state == DiskMissing {
 		l.target = nil
-		l.disk = DiskMissing
+		l.observePresence(expectLink, DiskMissing)
 		l.memory = MemoryUnknown
 		return false, nil
 	}
 	l.target = &target
-	l.disk = DiskPresent
+	l.observePresence(expectLink, DiskPresent)
 	l.memory = MemoryLoaded
 	return true, nil
 }
@@ -344,7 +339,7 @@ func (l *Link) Sync(ctx Context) (ResultCode, error) {
 	if err := ctx.SyncPolicy.validate(); err != nil {
 		return SyncFailed, err
 	}
-	if !ctx.syncPolicy().allows(l.memory, l.disk) {
+	if !ctx.syncPolicy().allows(l.memory, l.current.disk) {
 		return SyncSkippedPolicy, nil
 	}
 	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
@@ -353,11 +348,12 @@ func (l *Link) Sync(ctx Context) (ResultCode, error) {
 	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
 		return SyncFailed, err
 	}
+	l.observe(Observation{})
 	if err := l.replace(*l.target); err != nil {
 		return SyncFailed, err
 	}
-	l.disk = DiskPresent
-	l.memory = MemorySynced
+	l.observePresence(expectLink, DiskPresent)
+	l.markSynced()
 	return SyncWritten, nil
 }
 
@@ -369,10 +365,9 @@ func (l *Link) Sync(ctx Context) (ResultCode, error) {
 func (l *Link) Scan() (DiskState, error) {
 	_, state, err := l.readTarget()
 	if err != nil {
-		l.disk = state
 		return state, err
 	}
-	l.disk = state
+	l.observePresence(expectLink, state)
 	return state, nil
 }
 

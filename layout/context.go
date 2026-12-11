@@ -5,7 +5,8 @@ import "os"
 // Context carries per-operation filesystem modes, node-operation policies, write
 // behavior, and optional reporting hooks.
 type Context struct {
-	// These policies describe future deep operations; those operations are not yet provided.
+	// ObservationPolicy also controls local Observe; the remaining policies
+	// describe future deep operations which are not yet provided.
 	ObservationPolicy     ObservationPolicy
 	ConflictPolicy        ConflictPolicy
 	RefreshStalePolicy    RefreshStalePolicy

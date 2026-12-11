@@ -74,7 +74,7 @@ Cached members inserted with `Put` remain accessible without composition.
 
 ### `Dir`
 
-`Dir` is a stateless handle to a directory path.
+`Dir` is a directory handle with optional last-observed evidence.
 
 Useful methods:
 
@@ -105,7 +105,7 @@ Useful methods:
 
 ### `File`
 
-`File` is a stateless handle to a regular file path.
+`File` is a regular file handle with optional last-observed evidence.
 
 Useful methods:
 

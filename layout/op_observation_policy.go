@@ -2,7 +2,7 @@ package layout
 
 import "fmt"
 
-// ObservationPolicy selects the evidence used by future observation operations.
+// ObservationPolicy selects evidence for local observation and comparison.
 // Zero and masks containing unknown bits are invalid.
 type ObservationPolicy uint8
 

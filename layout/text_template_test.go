@@ -11,7 +11,7 @@ func TestTextTemplateComposePathResetsStateAndContext(t *testing.T) {
 
 	f.Set("stale")
 	f.SetContext("ctx")
-	f.disk = DiskPresent
+	f.observe(Observation{kind: expectFile, disk: DiskPresent})
 
 	f.ComposePath("tmp/example.txt")
 

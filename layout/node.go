@@ -23,6 +23,7 @@ type Pather interface {
 }
 
 type node struct {
+	observationState
 	path         string
 	composeBase  string
 	composedBase bool
@@ -203,6 +204,7 @@ func (f node) chmod(mode os.FileMode, ctx Context, kind expectedNodeKind) error 
 
 // ComposePath binds the handle to path and resets composition metadata.
 func (n *node) ComposePath(path string) {
+	n.observationState = observationState{}
 	n.path = filepath.Clean(path)
 	n.composeBase = ""
 	n.composedBase = false

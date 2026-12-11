@@ -38,6 +38,52 @@ type cacheLink struct {
 	calls int
 }
 
+func TestResetPreservesObservationAndBaseline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "value.json")
+	if err := os.WriteFile(path, []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var f cacheDefault
+	f.ComposePath(path)
+	observed, err := f.Observe(layout.DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AcceptBaseline(observed); err != nil {
+		t.Fatal(err)
+	}
+	f.Set(2)
+	if _, err := conduit.Reset(&f, layout.DefaultContext); err != nil {
+		t.Fatal(err)
+	}
+	if f.Observation() != observed || f.Baseline() != observed {
+		t.Fatal("reset changed observation evidence")
+	}
+}
+
+func TestResetPreservesLinkEvidence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink("missing", path); err != nil {
+		t.Fatal(err)
+	}
+	var l cacheLink
+	l.ComposePath(path)
+	observed, err := l.Observe(layout.DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AcceptBaseline(observed); err != nil {
+		t.Fatal(err)
+	}
+	l.SetTarget("other")
+	if _, err := conduit.Reset(&l, layout.DefaultContext); err != nil {
+		t.Fatal(err)
+	}
+	if l.Observation() != observed || l.Baseline() != observed {
+		t.Fatal("reset changed link evidence")
+	}
+}
+
 func (f *cacheLink) Default() string { f.calls++; return "target" }
 
 type cacheCustom struct {

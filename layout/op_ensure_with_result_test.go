@@ -75,7 +75,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"kept": "value"})
-		f.disk = DiskPresent
+		f.observe(Observation{kind: expectFile, disk: DiskPresent})
 		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureFiles})
 		if err != nil || result != EnsureSkippedPolicy {
 			t.Fatalf("EnsureWithResult() = %v, %v; want skipped, nil", result, err)
