@@ -53,11 +53,13 @@ func TestLinkLoadMissingUpdatesState(t *testing.T) {
 	link.ComposePath(filepath.Join(t.TempDir(), "missing.link"))
 	link.SetTarget("stale.txt")
 
-	loaded, err := link.Load()
+	ctx := DefaultContext
+	ctx.LoadStalePolicy = LoadStaleClear
+	loaded, err := link.Load(ctx)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if loaded {
+	if loaded != EffectApplied {
 		t.Fatalf("Load() loaded = true, want false")
 	}
 	if link.HasTarget() {
@@ -82,11 +84,11 @@ func TestLinkLoadDanglingSymlink(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	loaded, err := link.Load()
+	loaded, err := link.Load(DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !loaded {
+	if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
 	if !link.Exists() {

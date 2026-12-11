@@ -21,11 +21,13 @@ Typical flow:
 ```go
 svc := ws.Services.MustAt("api")
 
-_ = svc.Config.LoadOrInit(ServiceConfig{
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+_, _ = svc.Config.LoadOrInit(ServiceConfig{
 	Name:      "api",
 	Port:      8080,
 	Upstreams: []string{"worker:7000"},
-})
+}, loadCtx)
 
 cfg := svc.Config.MustGet()
 cfg.Upstreams = append(cfg.Upstreams, "search:7200")
@@ -90,8 +92,8 @@ type Environment struct {
 Typical flow:
 
 ```go
-loaded, _ := env.Settings.Load()
-if !loaded {
+_, _ = env.Settings.Load(conduit.DefaultContext)
+if !env.Settings.HasContent() {
 	env.Settings.Set(DevSettings{
 		Profile: "local",
 		Debug:   true,
@@ -118,10 +120,12 @@ type RuntimeFiles struct {
 Typical flow:
 
 ```go
-_ = runtime.Env.LoadOrInit(map[string]string{
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+_, _ = runtime.Env.LoadOrInit(map[string]string{
 	"PORT":     "8080",
 	"LOG_LEVEL": "debug",
-})
+}, loadCtx)
 
 env := runtime.Env.MustGet()
 env["PORT"] = "9000"
@@ -232,10 +236,12 @@ Why `TextTemplate` here:
 Use typed defaults plus sync policy when a missing file should be initialized once and then left alone:
 
 ```go
-_ = svc.Config.LoadOrInit(ServiceConfig{
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+_, _ = svc.Config.LoadOrInit(ServiceConfig{
 	Name: "worker",
 	Port: 7000,
-})
+}, loadCtx)
 
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfMissing

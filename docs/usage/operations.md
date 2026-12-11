@@ -56,11 +56,14 @@ and call the link node's `Sync(ctx)` to materialize the link entry.
 
 ## Other shallow operations
 
-Stateful nodes provide local `Load()`, `Discover()`, and `Scan()` operations
-where supported. `Load()` reads one node's content; `Discover()` and `Scan()`
+Stateful nodes provide local `Load(ctx)`, `Discover()`, and `Scan()` operations
+where supported. `Load(ctx)` reads one node's content under policy; `Discover()` and `Scan()`
 update one node's disk knowledge without replacing cached content. Local
 `Render()` and `Validate(opts)` also remain node-level operations. Call each on
 the known node; none walks slot membership or sibling nodes.
+
+For existing topology use `conduit.Status(target, ctx)` to refresh observations, or `conduit.Load(target, ctx)` to
+preflight and load cached members without adopting new membership. Both return completion and error independently.
 
 Stateful nodes such as format-backed files, text templates, and links provide a
 local `Sync(ctx)` operation:

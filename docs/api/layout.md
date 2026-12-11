@@ -470,7 +470,7 @@ Methods:
 - `Delete(ctx Context) error`: removes the symlink when it exists
 - `Validate(opts ValidateOptions) error`: validates that the path is either missing or a symlink and that validation policy accepts the path shape
 - `AsFileLink(policy PathSafetyPolicy) (FileLink, error)` and `AsDirLink(policy PathSafetyPolicy) (DirLink, error)`: validate and narrow without loading
-- `Load() (bool, error)`: reads the symlink target from disk
+- `Load(ctx Context) (ResultCode, error)`: reads the raw symlink target under the selected policies
 - `Unload()`: drops the cached target string without touching disk
 - `Discover() (DiskState, error)`: observes the symlink's presence on disk without loading a new target
 - `Scan() (DiskState, error)`: observes the symlink's presence on disk without changing cached memory content
@@ -1165,11 +1165,11 @@ Exposed API:
 - `Write(value T, ctx Context) error`: marshals and writes a supplied value directly without changing cached state
 - `Read() (T, error)`: reads and unmarshals from disk without changing cached state
 - `ReadIfExists() (T, bool, error)`: reads and unmarshals when the file exists
-- `LoadOrInit(defaultValue T) error`: loads existing content or stores a default value in memory when missing
+- `LoadOrInit(defaultValue T, ctx Context) (ResultCode, error)`: loads or, on stale-clear, clears and stores a default
 - `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the backing file when `ctx.EnsurePolicy` includes syncable
   nodes, returning its outcome without reporting
 - `Save(ctx Context) error`: writes the cached value and marks memory state synced
-- `Load() (bool, error)`: loads content into memory and reports whether the file existed
+- `Load(ctx Context) (ResultCode, error)`: loads content under stale and conflict policies
 - `HasContent() bool`: reports whether a value is currently cached
 - `Unload()`: clears cached content and resets memory state to unknown
 - `Discover() (DiskState, error)`: refreshes disk-state metadata without replacing cached content
@@ -1199,7 +1199,7 @@ type Reporter interface {
 
 ```go
 type Loadable interface {
-	Load() (bool, error)
+	Load(Context) (ResultCode, error)
 	HasContent() bool
 	Unload()
 }

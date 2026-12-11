@@ -30,14 +30,14 @@ type Service struct {
 
 ## Loading and reading content
 
-`Load()` reads from disk into memory and reports whether the file existed:
+`Load(ctx)` observes and reads according to the stale and conflict policies, returning an effect result:
 
 ```go
-loaded, err := service.YAML.Load()
+result, err := service.YAML.Load(conduit.DefaultContext)
 if err != nil {
 	return err
 }
-if loaded {
+if result == layout.EffectApplied {
 	cfg := service.YAML.MustGet()
 	_ = cfg
 }
@@ -51,8 +51,8 @@ cfg, ok := service.YAML.Get()
 
 Useful read-side methods:
 
-- `Load() (bool, error)`
-- `LoadOrInit(defaultValue T) error`
+- `Load(ctx layout.Context) (layout.ResultCode, error)`
+- `LoadOrInit(defaultValue T, ctx layout.Context) (layout.ResultCode, error)`
 - `Get() (T, bool)`
 - `MustGet() T`
 - `HasContent() bool`
@@ -61,14 +61,17 @@ Useful read-side methods:
 `LoadOrInit` is useful for "load if present, otherwise start with this default":
 
 ```go
-err := service.YAML.LoadOrInit(ServiceConfig{
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+result, err := service.YAML.LoadOrInit(ServiceConfig{
 	Name: "billing",
 	Port: 8080,
-})
+}, loadCtx)
 ```
 
-If the file is missing, the default is stored in memory and marked dirty. It is
-not written until you call `Save` or `Sync` on this format.
+When missing, stale-clear clears the cache and installs the default; stale-ignore preserves the cache and reports
+`EffectPreservedPolicy`, including when the cache is empty. Stale-fail returns an error. Stale-clear also replaces any
+dirty cached content. No value is written until `Save` or `Sync`.
 
 For in-memory defaults, wrappers may implement `Default() T` and call `conduit.Seed`. A custom `Seed(layout.Context) error`
 hook takes precedence. Existing values, including zero values, are not replaced by the built-in typed fallback.

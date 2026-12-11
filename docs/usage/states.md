@@ -68,7 +68,7 @@ How memory state changes:
 
 - `ComposeLayout` or `ComposePath` resets it to `MemoryUnknown`
 - `Load` sets it to `MemoryLoaded` when the file exists
-- `Load` sets it to `MemoryUnknown` when the file is missing
+- `Load` clears it on a missing file only when stale-clear is selected
 - `LoadOrInit` sets it to `MemoryDirty` only when the file is missing and the default is installed in memory
 - `Set` sets it to `MemoryDirty`
 - `Save` and successful `Sync` set it to `MemorySynced`
@@ -84,16 +84,16 @@ stateDiagram
   MemoryUnknown --> MemoryLoaded: Load() present
   MemoryUnknown --> MemoryDirty: Set() / LoadOrInit() missing
   MemoryLoaded --> MemoryLoaded: Load() present
-  MemoryLoaded --> MemoryUnknown: Load() missing / Clear() / Unload() / Delete(ctx)
+  MemoryLoaded --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
   MemoryLoaded --> MemoryDirty: Set()
   MemoryLoaded --> MemorySynced: Save() / Sync()
   MemoryDirty --> MemoryDirty: Set() / LoadOrInit() missing
-  MemoryDirty --> MemoryLoaded: Load() present
-  MemoryDirty --> MemoryUnknown: Load() missing / Clear() / Unload() / Delete(ctx)
+  MemoryDirty --> MemoryLoaded: Load present and permitted
+  MemoryDirty --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
   MemoryDirty --> MemorySynced: Save() / Sync()
   MemorySynced --> MemoryDirty: Set()
   MemorySynced --> MemoryLoaded: Load() present
-  MemorySynced --> MemoryUnknown: Load() missing / Clear() / Unload() / Delete(ctx)
+  MemorySynced --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
   MemorySynced --> MemorySynced: Save() / Sync()
 ```
 
@@ -108,10 +108,10 @@ The table below focuses on `Format[T]` behavior.
 | `Discover()` missing      | set to missing      | unchanged             | unchanged                       |
 | `Scan()` present          | set to present      | unchanged             | unchanged                       |
 | `Scan()` missing          | set to missing      | unchanged             | unchanged                       |
-| `Load()` present          | set to present      | set to loaded         | replace content from disk       |
-| `Load()` missing          | set to missing      | set to unknown        | clear content                   |
-| `LoadOrInit()` present    | set to present      | set to loaded         | replace content from disk       |
-| `LoadOrInit()` missing    | set to missing      | set to dirty          | install default value in memory |
+| `Load(ctx)` present        | set to present      | policy-dependent      | load or preserve cached content |
+| `Load(ctx)` missing        | set to missing      | policy-dependent      | preserve, clear, or fail        |
+| `LoadOrInit()` present     | set to present      | policy-dependent      | load or preserve cached content |
+| `LoadOrInit()` missing     | set to missing      | policy-dependent      | clear and initialize, preserve, or fail |
 | `Set(value)`              | unchanged           | set to dirty          | replace content in memory       |
 | `Save()`                  | set to present      | set to synced         | write content to disk           |
 | `Sync()` with content     | set to present      | set to synced         | write content to disk           |
@@ -143,36 +143,32 @@ After this:
 
 For a typed file, `Discover` has the same state effect as `Scan`.
 
-They are shallow node operations. Conduit does not provide automatic discover,
-load, scan, or sync traversal. Obtain cached slot children explicitly and invoke
-the operation on each node.
+They are shallow node operations. Deep `conduit.Status` and `conduit.Load` traverse existing cached topology, while
+Discover, Scan, and Sync remain local operations.
 
-### `Load` is authoritative for memory
+### `Load` protects memory according to policy
 
-`Load` replaces in-memory content with what is on disk when the file exists.
-
-If the file is missing, `Load` clears memory entirely:
+`Load` detects divergent dirty content by comparing encoded cache intent to disk bytes. The selected conflict policy
+fails, preserves memory, or permits disk content to replace it. Missing sources are ignored, cleared, or rejected by policy:
 
 ```go
-loaded, _ := svc.Config.Load()
+result, err := svc.Config.Load(conduit.DefaultContext)
 ```
 
-After a missing load:
-
-- `loaded == false`
-- disk state is missing
-- memory state is unknown
-- cached content is gone
+DefaultContext ignores a missing source and preserves its cache. Explicit stale-clear clears even dirty content.
 
 ### `LoadOrInit` keeps disk and memory separate
 
-`LoadOrInit(defaultValue)` is not a write.
+`LoadOrInit(defaultValue, ctx)` is not a write and honors the same Load policies.
 
-When the file is missing, it:
+When the file is missing and stale-clear is selected, it:
 
 1. observes disk as missing
 2. installs the default into memory
 3. marks memory dirty
+
+Stale-ignore instead preserves the existing cache (including an empty cache) and returns `EffectPreservedPolicy`;
+stale-fail returns an error. Stale-clear replaces even a dirty cached value.
 
 That means the resulting combination is intentionally:
 

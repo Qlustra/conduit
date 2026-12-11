@@ -5,6 +5,16 @@ import (
 	"github.com/qlustra/conduit/layout"
 )
 
+// Status acquires fresh observations over the existing topology without changing content or membership.
+func Status(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Status(target, ctx)
+}
+
+// Load reads content through existing topology without adopting disk members.
+func Load(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Load(target, ctx)
+}
+
 // Render renders declared handlers and cached members without discovering members
 // or writing disk. Failure leaves earlier successful changes in place.
 func Render(target any, ctx layout.Context) (layout.Completion, error) {

@@ -45,7 +45,7 @@ func TestFormatLegacyRejectsWrongKindWithoutPublishing(t *testing.T) {
 			if _, err := f.Scan(); err == nil {
 				t.Fatal("Scan accepted wrong kind")
 			}
-			if _, err := f.Load(); err == nil {
+			if _, err := f.Load(DefaultContext); err == nil {
 				t.Fatal("Load accepted wrong kind")
 			}
 			if f.Observation() != old || f.Baseline() != old {
@@ -80,7 +80,7 @@ func TestLegacyPresenceSnapshotsCanBeAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkFile(DiskMissing)
-	if _, err := f.Load(); err != nil {
+	if _, err := f.Load(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	checkFile(DiskMissing)
@@ -93,10 +93,16 @@ func TestLegacyPresenceSnapshotsCanBeAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkFile(DiskPresent)
-	if _, err := f.Load(); err != nil {
+	if _, err := f.Load(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
-	checkFile(DiskPresent)
+	if f.Observation().DiskState() != DiskPresent || f.Baseline() != previousFile {
+		t.Fatal("load evidence or baseline")
+	}
+	if err := f.AcceptBaseline(f.Observation()); err != nil {
+		t.Fatal(err)
+	}
+	previousFile = f.Baseline()
 	f.Set(map[string]string{"a": "c"})
 	if _, err := f.Sync(DefaultContext); err != nil {
 		t.Fatal(err)
@@ -129,7 +135,7 @@ func TestLegacyPresenceSnapshotsCanBeAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkLink(DiskMissing)
-	if _, err := l.Load(); err != nil {
+	if _, err := l.Load(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	checkLink(DiskMissing)
@@ -142,10 +148,16 @@ func TestLegacyPresenceSnapshotsCanBeAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkLink(DiskPresent)
-	if _, err := l.Load(); err != nil {
+	if _, err := l.Load(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
-	checkLink(DiskPresent)
+	if l.Observation().DiskState() != DiskPresent || l.Baseline() != previousLink {
+		t.Fatal("load evidence or baseline")
+	}
+	if err := l.AcceptBaseline(l.Observation()); err != nil {
+		t.Fatal(err)
+	}
+	previousLink = l.Baseline()
 	if err := l.Delete(DefaultContext); err != nil {
 		t.Fatal(err)
 	}

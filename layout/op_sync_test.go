@@ -69,9 +69,9 @@ func TestFormatSyncIfDirtySkipsLoadedState(t *testing.T) {
 	if err := os.WriteFile(f.Path(), []byte(`{"a":"disk"}`), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if loaded, err := f.Load(); err != nil {
+	if loaded, err := f.Load(DefaultContext); err != nil {
 		t.Fatalf("Load() error = %v", err)
-	} else if !loaded {
+	} else if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
 
@@ -105,9 +105,9 @@ func TestFormatSyncIfUnsyncedWritesLoadedAndSkipsSynced(t *testing.T) {
 	if err := os.WriteFile(f.Path(), []byte(`{"a":"disk"}`), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if loaded, err := f.Load(); err != nil {
+	if loaded, err := f.Load(DefaultContext); err != nil {
 		t.Fatalf("Load() error = %v", err)
-	} else if !loaded {
+	} else if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
 
@@ -177,7 +177,9 @@ func TestFormatSyncIfMissingSupportsInitializationFlow(t *testing.T) {
 	var f testMapFile
 	f.ComposePath(filepath.Join(t.TempDir(), "state.json"))
 
-	if err := f.LoadOrInit(map[string]string{"name": "default"}); err != nil {
+	loadCtx := DefaultContext
+	loadCtx.LoadStalePolicy = LoadStaleClear
+	if _, err := f.LoadOrInit(map[string]string{"name": "default"}, loadCtx); err != nil {
 		t.Fatalf("LoadOrInit() error = %v", err)
 	}
 	if got := f.DiskState(); got != DiskMissing {
@@ -228,9 +230,9 @@ func TestFormatSyncDiskFilterDefaultsMemoryMaskToRewrite(t *testing.T) {
 	if err := os.WriteFile(f.Path(), []byte(`{"a":"disk"}`), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if loaded, err := f.Load(); err != nil {
+	if loaded, err := f.Load(DefaultContext); err != nil {
 		t.Fatalf("Load() error = %v", err)
-	} else if !loaded {
+	} else if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
 
@@ -256,9 +258,9 @@ func TestFormatSyncIfMissingSkipsWhenDiskPresent(t *testing.T) {
 	if err := os.WriteFile(f.Path(), []byte(`{"a":"disk"}`), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if loaded, err := f.Load(); err != nil {
+	if loaded, err := f.Load(DefaultContext); err != nil {
 		t.Fatalf("Load() error = %v", err)
-	} else if !loaded {
+	} else if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
 

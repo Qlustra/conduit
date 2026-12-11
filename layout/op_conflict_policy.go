@@ -2,7 +2,7 @@ package layout
 
 import "fmt"
 
-// ConflictPolicy selects how future operations resolve divergent content.
+// ConflictPolicy selects how operations resolve divergent content.
 type ConflictPolicy uint8
 
 const (

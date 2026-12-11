@@ -42,6 +42,9 @@ func validatePathSafetyPolicy(policy PathSafetyPolicy) error {
 	return nil
 }
 
+// Validate rejects unspecified and unknown path-safety policies.
+func (policy PathSafetyPolicy) Validate() error { return validatePathSafetyPolicy(policy) }
+
 func guardPathParents(path string, policy PathSafetyPolicy) error {
 	if err := validatePathSafetyPolicy(policy); err != nil {
 		return err

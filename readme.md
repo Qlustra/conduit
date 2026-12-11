@@ -62,10 +62,12 @@ func main() {
 	_ = app.Root.Ensure(conduit.DefaultContext)
 	_ = app.Config.Ensure(conduit.DefaultContext)
 
-	_ = app.Config.LoadOrInit(AppConfig{
+	loadCtx := conduit.DefaultContext
+	loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+	_, _ = app.Config.LoadOrInit(AppConfig{
 		Name: "billing",
 		Port: 8080,
-	})
+	}, loadCtx)
 
 	cfg := app.Config.MustGet()
 	cfg.Port = 9000
@@ -92,7 +94,9 @@ _ = ws.Apps.Ensure(conduit.DefaultContext)
 app, _ := ws.Apps.At("billing")
 _ = app.Root.Ensure(conduit.DefaultContext)
 _ = app.Config.Ensure(conduit.DefaultContext)
-_ = app.Config.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+_, _ = app.Config.LoadOrInit(AppConfig{Name: "billing", Port: 8080}, loadCtx)
 
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfMissing
@@ -120,7 +124,9 @@ _ = conduit.ComposeLayout("/workspace", &ws)
 _ = ws.Configs.Ensure(conduit.DefaultContext)
 cfg, _ := ws.Configs.At("billing.yaml")
 _ = cfg.Ensure(conduit.DefaultContext)
-_ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080})
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+_, _ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080}, loadCtx)
 _, _ = cfg.Sync(conduit.DefaultContext)
 ```
 

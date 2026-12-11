@@ -123,11 +123,11 @@ func TestLinkLoadReadsDanglingAndDirectoryTargets(t *testing.T) {
 	}
 	var readme Link
 	readme.ComposePath(linkPath)
-	loaded, err := readme.Load()
+	loaded, err := readme.Load(DefaultContext)
 	if err != nil {
 		t.Fatalf("Load(dangling link) error = %v", err)
 	}
-	if !loaded || readme.MustTarget() != "docs/README.md" {
+	if loaded != EffectApplied || readme.MustTarget() != "docs/README.md" {
 		t.Fatalf("Load(dangling link) = (%v, %q), want (true, docs/README.md)", loaded, readme.MustTarget())
 	}
 	if got := readme.MemoryState(); got != MemoryLoaded {
@@ -143,11 +143,11 @@ func TestLinkLoadReadsDanglingAndDirectoryTargets(t *testing.T) {
 	}
 	var assets Link
 	assets.ComposePath(assetsPath)
-	loaded, err = assets.Load()
+	loaded, err = assets.Load(DefaultContext)
 	if err != nil {
 		t.Fatalf("Load(directory target) error = %v", err)
 	}
-	if !loaded || assets.MustTarget() != "shared/assets" {
+	if loaded != EffectApplied || assets.MustTarget() != "shared/assets" {
 		t.Fatalf("Load(directory target) = (%v, %q), want (true, shared/assets)", loaded, assets.MustTarget())
 	}
 	if got := assets.MemoryState(); got != MemoryLoaded {

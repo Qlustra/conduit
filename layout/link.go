@@ -285,29 +285,6 @@ func (l *Link) ComposePath(path string) {
 
 // Load
 
-// Load reads the raw symlink target from disk into memory.
-//
-// Load succeeds for dangling symlinks because the raw target string is still
-// readable through os.Readlink.
-func (l *Link) Load() (bool, error) {
-	target, state, err := l.readTarget()
-	if err != nil {
-		l.target = nil
-		l.memory = MemoryUnknown
-		return false, err
-	}
-	if state == DiskMissing {
-		l.target = nil
-		l.observePresence(expectLink, DiskMissing)
-		l.memory = MemoryUnknown
-		return false, nil
-	}
-	l.target = &target
-	l.observePresence(expectLink, DiskPresent)
-	l.memory = MemoryLoaded
-	return true, nil
-}
-
 // Unload clears the cached target and resets memory state.
 //
 // It preserves the current disk-state metadata.

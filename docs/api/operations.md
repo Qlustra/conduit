@@ -43,8 +43,8 @@ Notable behavior:
 - `WritePolicy` defaults to direct rewrites
 - atomic writes stage temporary files in the system temp directory by default
 
-The observation, conflict, Refresh, Load, and Save policy fields describe contracts for future deep operations;
-their presence does not provide those operations. Local Sync retains its legacy eligibility policy and is not guarded Save.
+Status and Load use observation, path-safety and relevant Load policies. Refresh and guarded deep Save are not yet provided.
+Local Sync retains its legacy eligibility policy and is not guarded Save.
 Relevant policy fields must be explicitly selected; irrelevant fields are ignored.
 
 `CompletionComplete` and `CompletionIncomplete` describe effect completeness separately from an execution error.
@@ -52,6 +52,18 @@ Report entries describe individual effects, including `EffectApplied`, `EffectAl
 `EffectFailed`; `EffectPreservedConflict` and `EffectPreservedPolicy` identify preservation reasons.
 A preserved effect may be successful but incomplete; a non-nil entry error indicates failure.
 The framework orchestration layer owns recording built-in outcomes once; local hooks do not report automatically.
+
+`Status(target, ctx)` refreshes observations over existing topology without changing content, membership, or baselines.
+`Load(target, ctx)` preflights existing topology and eligible unaccounted slot entries before installing content.
+It never adopts members or accepts baselines. Ignored unaccounted entries are outside the requested effect and do not make
+completion incomplete; ignored stale load targets and conflict-preserved content do. Preflight is not a filesystem snapshot;
+application failures can leave partial progress. Dirty typed content is compared by encoded bytes, so semantically equal
+values with different encodings can conflict. `errors.Is` recognizes `layout.ErrLoadStale`, `layout.ErrLoadUnaccounted`,
+and `layout.ErrLoadConflict`.
+
+Preflight errors in reports and the returned error match `layout.ErrLoadPreflight` and their underlying cause via
+`errors.Is`. Application-pass errors do not carry that marker. Raw files, directories, and slot roots are re-observed
+in the application pass; a missing root under stale-clear reports `LoadMissing`, not an installed content effect.
 
 ## Types
 

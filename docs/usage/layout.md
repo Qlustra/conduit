@@ -236,7 +236,7 @@ Useful methods on `Link`:
 - `Target()`, `MustTarget()`, `SetTarget(...)`, `SetDefaultTarget(...)`, `HasTarget()`, and `ClearTarget()` manage the in-memory target string.
 - `ResolvedTargetPath()` resolves relative targets from the link's parent directory.
 - `TargetExists()` and `IsDangling()` inspect the current in-memory target.
-- `Load()`, `Discover()`, `Scan()`, `Sync(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
+- `Load(ctx)`, `Discover()`, `Scan()`, `Sync(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
 
 Useful methods on the typed wrappers:
 
@@ -247,8 +247,8 @@ Useful methods on the typed wrappers:
 Notable behavior:
 
 - `Link` does not implement ensure semantics; set its target and call `Sync` to create the link entry.
-- `Load()` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
-- `Scan()` and `Load()` fail when the path exists but is not a symlink.
+- `Load(ctx)` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
+- `Scan()` and `Load(ctx)` fail when the path exists but is not a symlink.
 - `Sync(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
 - `FileLink` and `DirLink` describe how you intend to use the target handle; they do not change the fact that the node at `Path()` is a symlink.
 - Conversions validate the link and any cached target; target access validates the cached target and errors if none is
@@ -348,7 +348,7 @@ Useful methods include `At` lookup and cache management, but no `Add`:
 - `At(name)` composes and caches an item lazily at `slotRoot/<name>`.
 - `Delete(name)` removes the child file from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless the child path already exists on disk as a regular file.
-- `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
+- `Load(ctx)`, `Discover()`, and `Scan()` on an item operate on that item only; those local item calls do not enumerate filesystem
   children recursively.
 
 As with `Slot[T]`, `Entries()`, `All()`, `Len()`, and `Keys()` are cache-based only. `Put(name, item)` stores the supplied
@@ -384,7 +384,7 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
   link; set its target and call `Sync` on the link node.
 - `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
-- `Load()`, `Discover()`, and `Scan()` on an item operate on that item only; slot types do not enumerate filesystem
+- `Load(ctx)`, `Discover()`, and `Scan()` on an item operate on that item only; those local item calls do not enumerate filesystem
   children recursively.
 
 `LinkSlot[T]` is restricted to the built-in link family:

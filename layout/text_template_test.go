@@ -82,11 +82,11 @@ func TestTextTemplateLoadAndSyncMirrorFormatBehavior(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	loaded, err := f.Load()
+	loaded, err := f.Load(DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !loaded {
+	if loaded != EffectApplied {
 		t.Fatalf("Load() loaded = false, want true")
 	}
 	if got := f.MustGet(); got != "disk" {

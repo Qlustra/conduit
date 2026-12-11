@@ -220,7 +220,7 @@ func TestResetTwoPassMembershipAndEmptyDisk(t *testing.T) {
 	}
 	child := &cacheDefault{}
 	child.ComposePath(disk)
-	if _, err := child.Load(); err != nil {
+	if _, err := child.Load(layout.DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	parent := &seededSlot{child: child}
@@ -277,7 +277,7 @@ func TestNestedClearAndLinkDiskKnowledge(t *testing.T) {
 	}
 	l := &cacheLink{}
 	l.ComposePath(path)
-	if _, err := l.Load(); err != nil {
+	if _, err := l.Load(layout.DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conduit.Clear(l, layout.Context{}); err != nil || l.HasTarget() || l.DiskState() != layout.DiskPresent {

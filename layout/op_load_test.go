@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,11 +12,13 @@ func TestFormatLoadMissingUpdatesState(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 	f.Set(map[string]string{"stale": "value"})
 
-	loaded, err := f.Load()
+	ctx := DefaultContext
+	ctx.LoadStalePolicy = LoadStaleClear
+	loaded, err := f.Load(ctx)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if loaded {
+	if loaded != EffectApplied {
 		t.Fatalf("Load() loaded = true, want false")
 	}
 	if f.HasContent() {
@@ -29,6 +32,41 @@ func TestFormatLoadMissingUpdatesState(t *testing.T) {
 	}
 }
 
+func TestLoadOrInitMissingHonorsStalePolicy(t *testing.T) {
+	for _, policy := range []LoadStalePolicy{LoadStaleIgnore, LoadStaleClear, LoadStaleFail} {
+		for _, cached := range []bool{false, true} {
+			var f testMapFile
+			f.ComposePath(filepath.Join(t.TempDir(), "missing"))
+			if cached {
+				f.Set(map[string]string{"name": "existing"})
+			}
+			ctx := DefaultContext
+			ctx.LoadStalePolicy = policy
+			result, err := f.LoadOrInit(map[string]string{"name": "default"}, ctx)
+			switch policy {
+			case LoadStaleFail:
+				if result != EffectFailed || !errors.Is(err, ErrLoadStale) {
+					t.Fatalf("fail: %v %v", result, err)
+				}
+				if f.HasContent() != cached {
+					t.Fatal("fail changed cache")
+				}
+			case LoadStaleIgnore:
+				if result != EffectPreservedPolicy || err != nil || f.HasContent() != cached {
+					t.Fatalf("ignore: %v %v", result, err)
+				}
+				if cached && f.MustGet()["name"] != "existing" {
+					t.Fatal("ignore replaced cache")
+				}
+			case LoadStaleClear:
+				if result != EffectApplied || err != nil || f.MustGet()["name"] != "default" {
+					t.Fatalf("clear: %v %v", result, err)
+				}
+			}
+		}
+	}
+}
+
 func TestFormatLoadPresentUpdatesState(t *testing.T) {
 	var f testMapFile
 	f.ComposePath(filepath.Join(t.TempDir(), "present.json"))
@@ -37,11 +75,11 @@ func TestFormatLoadPresentUpdatesState(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	loaded, err := f.Load()
+	loaded, err := f.Load(DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !loaded {
+	if loaded != EffectApplied {
 		t.Fatalf("Load() loaded = false, want true")
 	}
 	if got := f.DiskState(); got != DiskPresent {
@@ -65,7 +103,9 @@ func TestFormatLoadOrInitUsesDefaultOnlyWhenMissing(t *testing.T) {
 		var f testMapFile
 		f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 
-		if err := f.LoadOrInit(map[string]string{"name": "default"}); err != nil {
+		ctx := DefaultContext
+		ctx.LoadStalePolicy = LoadStaleClear
+		if _, err := f.LoadOrInit(map[string]string{"name": "default"}, ctx); err != nil {
 			t.Fatalf("LoadOrInit() error = %v", err)
 		}
 
@@ -88,7 +128,7 @@ func TestFormatLoadOrInitUsesDefaultOnlyWhenMissing(t *testing.T) {
 			t.Fatalf("os.WriteFile() error = %v", err)
 		}
 
-		if err := f.LoadOrInit(map[string]string{"name": "default"}); err != nil {
+		if _, err := f.LoadOrInit(map[string]string{"name": "default"}, DefaultContext); err != nil {
 			t.Fatalf("LoadOrInit() error = %v", err)
 		}
 

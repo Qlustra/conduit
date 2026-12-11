@@ -27,11 +27,11 @@ func TestJSONFileSaveAndLoad(t *testing.T) {
 
 	var loaded JSONFile[map[string]string]
 	loaded.ComposePath(f.Path())
-	ok, err := loaded.Load()
+	ok, err := loaded.Load(layout.DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !ok {
+	if ok != layout.EffectApplied {
 		t.Fatalf("Load() ok = false, want true")
 	}
 	if got := loaded.MustGet()["name"]; got != "value" {

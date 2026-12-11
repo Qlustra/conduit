@@ -2,7 +2,6 @@ package layout
 
 import (
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/qlustra/conduit/internal/carrier"
@@ -151,17 +150,20 @@ func (f Format[T, C]) ReadIfExists() (T, bool, error) {
 // LoadOrInit loads existing content or installs defaultValue in memory when
 // the file is missing.
 //
-// When the file is missing, the default is cached and memory state becomes
-// MemoryDirty. Nothing is written until Save or Sync is called.
-func (f *Format[T, C]) LoadOrInit(defaultValue T) error {
-	loaded, err := f.Load()
+// When stale-clear is selected and the source is missing, the cleared cache
+// receives the default and becomes dirty. Preserved results and errors from Load
+// are returned without initializing the cache.
+// Nothing is written until Save or Sync is called.
+func (f *Format[T, C]) LoadOrInit(defaultValue T, ctx Context) (ResultCode, error) {
+	result, err := f.Load(ctx)
 	if err != nil {
-		return err
+		return result, err
 	}
-	if !loaded {
+	if result == EffectApplied && f.Observation().DiskState() == DiskMissing && !f.HasContent() {
 		f.Set(defaultValue)
+		return EffectApplied, nil
 	}
-	return nil
+	return result, nil
 }
 
 // Save writes the currently cached value to disk.
@@ -213,55 +215,6 @@ func (f *Format[T, C]) ComposePath(path string) {
 }
 
 // Load
-
-// Load reads the file from disk into the cached typed value.
-//
-// It returns whether the file existed. When the file is missing, cached
-// content is cleared, disk state becomes DiskMissing, and memory state becomes
-// MemoryUnknown.
-func (f *Format[T, C]) Load() (bool, error) {
-	info, err := os.Lstat(f.Path())
-	if os.IsNotExist(err) {
-		f.Clear()
-		f.observePresence(expectFile, DiskMissing)
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if !info.Mode().IsRegular() {
-		return false, fmt.Errorf("path %s is not a regular file", f.Path())
-	}
-	handle, err := os.Open(f.Path())
-	if err != nil {
-		return false, err
-	}
-	opened, err := handle.Stat()
-	if err != nil {
-		_ = handle.Close()
-		return false, err
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		_ = handle.Close()
-		return false, fmt.Errorf("file changed during load: %s", f.Path())
-	}
-	data, readErr := io.ReadAll(handle)
-	closeErr := handle.Close()
-	if readErr != nil {
-		return false, readErr
-	}
-	if closeErr != nil {
-		return false, closeErr
-	}
-	value, err := f.codec().Unmarshal(data)
-	if err != nil {
-		return false, err
-	}
-	f.content = &value
-	f.observePresence(expectFile, DiskPresent)
-	f.memory = MemoryLoaded
-	return true, nil
-}
 
 // HasContent reports whether a typed value is currently cached in memory.
 func (f Format[T, C]) HasContent() bool {

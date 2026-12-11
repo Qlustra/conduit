@@ -60,11 +60,11 @@ if err != nil {
 	return err
 }
 
-loaded, err := svc.Config.Load()
+_, err = svc.Config.Load(conduit.DefaultContext)
 if err != nil {
 	return err
 }
-if loaded {
+if svc.Config.HasContent() {
 	cfg := svc.Config.MustGet()
 	cfg.Port = 9090
 	svc.Config.Set(cfg)
@@ -77,7 +77,7 @@ Use `svc.Config.Discover()` or `svc.Config.Scan()` to update disk knowledge for
 that typed file without loading or replacing its cached content. These shallow
 operations do not enumerate other slot items. The subsequent local `Sync` call
 persists only that typed file; call `Sync` separately for any other relevant
-format-backed or link node. Conduit provides no discovery/load/scan traversal or
+format-backed or link node. Deep `conduit.Load` traverses existing topology; it does not discover members or provide a
 higher-level recipe engine.
 
 ## Initialize defaults lazily
@@ -87,10 +87,12 @@ Goal: keep a default in memory only when a file is missing.
 ```go
 svc := ws.Services.MustAt("worker")
 
-_ = svc.Config.LoadOrInit(ServiceConfig{
+loadCtx := conduit.DefaultContext
+loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+_, _ = svc.Config.LoadOrInit(ServiceConfig{
 	Name: "worker",
 	Port: 7000,
-})
+}, loadCtx)
 
 ctx := conduit.DefaultContext
 ctx.SyncPolicy = conduit.SyncIfMissing

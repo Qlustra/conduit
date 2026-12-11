@@ -2,7 +2,7 @@ package layout
 
 import "fmt"
 
-// LoadStalePolicy selects how a future Load treats stale sources.
+// LoadStalePolicy selects how Load treats stale sources.
 type LoadStalePolicy uint8
 
 const (
@@ -19,7 +19,7 @@ func (p LoadStalePolicy) Validate() error {
 	return nil
 }
 
-// LoadUnaccountedPolicy selects how a future Load treats unaccounted members.
+// LoadUnaccountedPolicy selects how deep Load treats unaccounted members.
 type LoadUnaccountedPolicy uint8
 
 const (
