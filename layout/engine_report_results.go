@@ -56,42 +56,6 @@ const (
 )
 
 const (
-	// DiscoverPresent reports that the target was observed present on disk.
-	DiscoverPresent ResultCode = iota + 32
-
-	// DiscoverMissing reports that the target was observed missing on disk.
-	DiscoverMissing
-
-	// DiscoverTraversed reports that traversal continued through a container
-	// node.
-	DiscoverTraversed
-
-	// DiscoverNotApplicable reports that discover does not apply to the visited
-	// node.
-	DiscoverNotApplicable
-
-	// DiscoverFailed reports that discover failed.
-	DiscoverFailed
-)
-
-const (
-	// ScanPresent reports that the target was observed present on disk.
-	ScanPresent ResultCode = iota + 48
-
-	// ScanMissing reports that the target was observed missing on disk.
-	ScanMissing
-
-	// ScanTraversed reports that traversal continued through a container node.
-	ScanTraversed
-
-	// ScanNotApplicable reports that scan does not apply to the visited node.
-	ScanNotApplicable
-
-	// ScanFailed reports that scan failed.
-	ScanFailed
-)
-
-const (
 	// SyncWritten reports that content was written to disk.
 	SyncWritten ResultCode = iota + 64
 

@@ -310,15 +310,6 @@ func (l *Link) Unload() {
 	l.memory = MemoryUnknown
 }
 
-// Discover
-
-// Discover refreshes disk-state metadata without replacing the cached target.
-//
-// For Link, Discover has the same local effect as Scan.
-func (l *Link) Discover() (DiskState, error) {
-	return l.Scan()
-}
-
 // Sync
 
 // Sync creates or rewrites the symlink from the cached target when policy
@@ -349,20 +340,6 @@ func (l *Link) Sync(ctx Context) (ResultCode, error) {
 	l.applyPresenceObservation(expectLink, DiskPresent)
 	l.markSynced()
 	return SyncWritten, nil
-}
-
-// Scan
-
-// Scan refreshes disk-state metadata without replacing the cached target.
-//
-// Scan fails if Path exists but is not a symlink.
-func (l *Link) Scan() (DiskState, error) {
-	_, state, err := l.readTarget()
-	if err != nil {
-		return state, err
-	}
-	l.applyPresenceObservation(expectLink, state)
-	return state, nil
 }
 
 func (l Link) isSymlink() (bool, error) {

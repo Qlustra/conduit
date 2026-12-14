@@ -119,7 +119,7 @@ func TestLinkLoadDanglingSymlink(t *testing.T) {
 	}
 }
 
-func TestLinkScanRejectsNonSymlinkEntry(t *testing.T) {
+func TestLinkObserveRejectsNonSymlinkEntry(t *testing.T) {
 	var link Link
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 
@@ -127,12 +127,9 @@ func TestLinkScanRejectsNonSymlinkEntry(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	state, err := link.Scan()
+	_, err := link.Observe(DefaultContext)
 	if err == nil {
-		t.Fatal("Scan() error = nil, want non-nil")
-	}
-	if state != DiskUnknown {
-		t.Fatalf("Scan() state = %v, want %v", state, DiskUnknown)
+		t.Fatal("Observe() error = nil, want non-nil")
 	}
 	if got := link.DiskState(); got != DiskUnknown {
 		t.Fatalf("DiskState() = %v, want %v", got, DiskUnknown)

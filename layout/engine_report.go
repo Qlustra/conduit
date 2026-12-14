@@ -31,7 +31,7 @@ func (e Entry) IsError() bool {
 // outcome.
 func (e Entry) IsSkipped() bool {
 	switch e.Result {
-	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EnsureSkippedPolicy, LoadNotApplicable, DiscoverNotApplicable, ScanNotApplicable, SyncNotApplicable, SyncSkippedNoContent, SyncSkippedPolicy, ValidateNotApplicable:
+	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EnsureSkippedPolicy, LoadNotApplicable, SyncNotApplicable, SyncSkippedNoContent, SyncSkippedPolicy, ValidateNotApplicable:
 		return true
 	default:
 		return false
@@ -81,32 +81,6 @@ func (e Entry) ResultName() string {
 		case LoadNotApplicable:
 			return "not_applicable"
 		case LoadFailed:
-			return "failed"
-		}
-	case OpDiscover:
-		switch e.Result {
-		case DiscoverPresent:
-			return "present"
-		case DiscoverMissing:
-			return "missing"
-		case DiscoverTraversed:
-			return "traversed"
-		case DiscoverNotApplicable:
-			return "not_applicable"
-		case DiscoverFailed:
-			return "failed"
-		}
-	case OpScan:
-		switch e.Result {
-		case ScanPresent:
-			return "present"
-		case ScanMissing:
-			return "missing"
-		case ScanTraversed:
-			return "traversed"
-		case ScanNotApplicable:
-			return "not_applicable"
-		case ScanFailed:
 			return "failed"
 		}
 	case OpSync:

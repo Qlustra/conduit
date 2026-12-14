@@ -303,8 +303,6 @@ Constants:
 
 - `OpEnsure`
 - `OpLoad`
-- `OpDiscover`
-- `OpScan`
 - `OpSync`
 - `OpValidate`
 
@@ -327,8 +325,6 @@ Constants:
 
 - ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
 - load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- discover results: `DiscoverPresent`, `DiscoverMissing`, `DiscoverTraversed`, `DiscoverNotApplicable`, `DiscoverFailed`
-- scan results: `ScanPresent`, `ScanMissing`, `ScanTraversed`, `ScanNotApplicable`, `ScanFailed`
 - sync results: `SyncWritten`, `SyncTraversed`, `SyncNotApplicable`, `SyncSkippedNoContent`, `SyncSkippedPolicy`, `SyncFailed`
 - validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
 

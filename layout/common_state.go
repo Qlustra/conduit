@@ -34,9 +34,3 @@ const (
 	// MemoryDirty means in-memory content was set or changed after load or sync.
 	MemoryDirty
 )
-
-// Scannable is implemented by values that can refresh disk-state metadata
-// without changing their cached in-memory content.
-type Scannable interface {
-	Scan() (DiskState, error)
-}

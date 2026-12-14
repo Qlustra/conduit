@@ -6,17 +6,17 @@ import (
 	"testing"
 )
 
-func TestFormatScanUpdatesDiskStateAndPreservesMemory(t *testing.T) {
+func TestFormatObserveUpdatesDiskStateAndPreservesMemory(t *testing.T) {
 	var f testMapFile
 	f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 	f.Set(map[string]string{"stale": "value"})
 
-	state, err := f.Scan()
+	observation, err := f.Observe(DefaultContext)
 	if err != nil {
-		t.Fatalf("Scan() error = %v", err)
+		t.Fatalf("Observe() error = %v", err)
 	}
-	if state != DiskMissing {
-		t.Fatalf("Scan() state = %v, want %v", state, DiskMissing)
+	if observation.DiskState() != DiskMissing {
+		t.Fatalf("Observe() state = %v, want %v", observation.DiskState(), DiskMissing)
 	}
 	if got := f.DiskState(); got != DiskMissing {
 		t.Fatalf("DiskState() = %v, want %v", got, DiskMissing)
@@ -34,7 +34,7 @@ func TestFormatScanUpdatesDiskStateAndPreservesMemory(t *testing.T) {
 	}
 }
 
-func TestFormatScanPresentPreservesDirtyMemory(t *testing.T) {
+func TestFormatObservePresentPreservesDirtyMemory(t *testing.T) {
 	var f testMapFile
 	f.ComposePath(filepath.Join(t.TempDir(), "config.json"))
 	f.Set(map[string]string{"memory": "value"})
@@ -42,12 +42,12 @@ func TestFormatScanPresentPreservesDirtyMemory(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	state, err := f.Scan()
+	observation, err := f.Observe(DefaultContext)
 	if err != nil {
-		t.Fatalf("Scan() error = %v", err)
+		t.Fatalf("Observe() error = %v", err)
 	}
-	if state != DiskPresent || f.DiskState() != DiskPresent {
-		t.Fatalf("Scan() state = %v, DiskState() = %v, want %v", state, f.DiskState(), DiskPresent)
+	if observation.DiskState() != DiskPresent || f.DiskState() != DiskPresent {
+		t.Fatalf("Observe() state = %v, DiskState() = %v, want %v", observation.DiskState(), f.DiskState(), DiskPresent)
 	}
 	if got := f.MemoryState(); got != MemoryDirty {
 		t.Fatalf("MemoryState() = %v, want %v", got, MemoryDirty)

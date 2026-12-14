@@ -1,8 +1,7 @@
 # Operations usage
 
 Conduit separates layout declaration from filesystem operations. `ComposeLayout` binds
-paths without touching the filesystem. Operations such as `Ensure`, `Load`,
-`Discover`, `Scan`, and `Sync` act on one node.
+paths without touching the filesystem. Local `Ensure`, `Load`, `Observe`, and `Sync` act on one node.
 Choose the nodes and operations explicitly.
 
 ## Ensure known nodes
@@ -56,9 +55,8 @@ and call the link node's `Sync(ctx)` to materialize the link entry.
 
 ## Other shallow operations
 
-Stateful nodes provide local `Load(ctx)`, `Discover()`, and `Scan()` operations
-where supported. `Load(ctx)` reads one node's content under policy; `Discover()` and `Scan()`
-update one node's disk knowledge without replacing cached content. Local
+Stateful nodes provide local `Load(ctx)` and `Observe(ctx)` operations where supported.
+`Load(ctx)` reads one node's content under policy; `Observe(ctx)` updates disk evidence without replacing cached content. Local
 `Render()` and `Validate(opts)` also remain node-level operations. Call each on
 the known node; none walks slot membership or sibling nodes.
 

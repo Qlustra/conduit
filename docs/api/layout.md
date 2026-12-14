@@ -473,8 +473,6 @@ Methods:
 - `AsFileLink(policy PathSafetyPolicy) (FileLink, error)` and `AsDirLink(policy PathSafetyPolicy) (DirLink, error)`: validate and narrow without loading
 - `Load(ctx Context) (ResultCode, error)`: reads the raw symlink target under the selected policies
 - `Unload()`: drops the cached target string without touching disk
-- `Discover() (DiskState, error)`: observes the symlink's presence on disk without loading a new target
-- `Scan() (DiskState, error)`: observes the symlink's presence on disk without changing cached memory content
 - `Sync(ctx Context) (ResultCode, error)`: creates or rewrites the symlink from the cached target string when policy allows
 - `DiskState() DiskState`: returns the cached disk state
 - `MemoryState() MemoryState`: returns the cached memory state
@@ -487,7 +485,7 @@ Notable behavior:
 
 - `Exists` uses `os.Lstat`, so dangling symlinks still count as existing
 - `Load` succeeds for dangling symlinks because `os.Readlink` returns the raw target string
-- `Scan`, `Discover`, and `Load` fail when the path exists but is not a symlink
+- `Observe` and `Load` fail when the path exists but is not a symlink
 - `Sync` manages only the symlink entry at `Path()` and its parent directory
 - `Link` has no ensure operation; materialize it by calling `Sync` after setting a target
 
@@ -1107,8 +1105,6 @@ Constants:
 
 - `OpEnsure`
 - `OpLoad`
-- `OpDiscover`
-- `OpScan`
 - `OpSync`
 - `OpValidate`
 
@@ -1126,8 +1122,6 @@ Constants:
 
 - ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
 - load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- discover results: `DiscoverPresent`, `DiscoverMissing`, `DiscoverTraversed`, `DiscoverNotApplicable`, `DiscoverFailed`
-- scan results: `ScanPresent`, `ScanMissing`, `ScanTraversed`, `ScanNotApplicable`, `ScanFailed`
 - sync results: `SyncWritten`, `SyncTraversed`, `SyncNotApplicable`, `SyncSkippedNoContent`, `SyncSkippedPolicy`, `SyncFailed`
 - validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
 
@@ -1174,7 +1168,6 @@ Exposed API:
 - `Load(ctx Context) (ResultCode, error)`: loads content under stale and conflict policies
 - `HasContent() bool`: reports whether a value is currently cached
 - `Unload()`: clears cached content and resets memory state to unknown
-- `Discover() (DiskState, error)`: refreshes disk-state metadata without replacing cached content
 - `Sync(ctx Context) (ResultCode, error)`: writes cached content when present and allowed by `ctx.SyncPolicy`
 - `DiskState() DiskState`: returns current disk-state metadata
 - `MemoryState() MemoryState`: returns current memory-state metadata
@@ -1182,7 +1175,6 @@ Exposed API:
 - `WasObservedOnDisk() bool`: reports whether the last known disk state is present
 - `HasBeenLoaded() bool`: reports whether memory state has reached loaded, synced, or dirty
 - `IsDirty() bool`: reports whether memory state is dirty
-- `Scan() (DiskState, error)`: refreshes disk-state metadata without replacing cached content
 
 ### `Interfaces`
 
@@ -1208,20 +1200,8 @@ type Loadable interface {
 ```
 
 ```go
-type Discoverable interface {
-	Discover() (DiskState, error)
-}
-```
-
-```go
 type Syncer interface {
 	Sync(ctx Context) (ResultCode, error)
-}
-```
-
-```go
-type Scannable interface {
-	Scan() (DiskState, error)
 }
 ```
 

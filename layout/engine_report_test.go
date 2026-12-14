@@ -1,41 +1,10 @@
 package layout
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
-
-func TestDiscoverAndScanUpdateDiskState(t *testing.T) {
-	t.Run("discover", func(t *testing.T) {
-		var f testMapFile
-		f.ComposePath(filepath.Join(t.TempDir(), "config.json"))
-
-		if err := os.WriteFile(f.Path(), []byte(`{"name":"value"}`), 0o644); err != nil {
-			t.Fatalf("os.WriteFile() error = %v", err)
-		}
-
-		if _, err := f.Discover(); err != nil {
-			t.Fatalf("Discover() error = %v", err)
-		}
-		if got := f.DiskState(); got != DiskPresent {
-			t.Fatalf("DiskState() = %v, want %v", got, DiskPresent)
-		}
-	})
-
-	t.Run("scan", func(t *testing.T) {
-		var f testMapFile
-		f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
-
-		if _, err := f.Scan(); err != nil {
-			t.Fatalf("Scan() error = %v", err)
-		}
-		if got := f.DiskState(); got != DiskMissing {
-			t.Fatalf("DiskState() = %v, want %v", got, DiskMissing)
-		}
-	})
-}
 
 func TestReportRenderTreeEmpty(t *testing.T) {
 	var report Report
@@ -118,24 +87,24 @@ func TestReportRenderTreeAbsolutePaths(t *testing.T) {
 	secondPath := filepath.Join(string(filepath.Separator), "var", "log", "app.log")
 
 	report.Record(Entry{
-		Op:     OpScan,
+		Op:     OpStatus,
 		Path:   firstPath,
-		Result: ScanPresent,
+		Result: EffectApplied,
 	})
 	report.Record(Entry{
-		Op:     OpScan,
+		Op:     OpStatus,
 		Path:   secondPath,
-		Result: ScanMissing,
+		Result: EffectApplied,
 	})
 
 	want := strings.Join([]string{
 		"`- /",
 		"   |- srv",
 		"   |  `- workspace",
-		"   |     `- config.json [scan:present]",
+		"   |     `- config.json [status:applied]",
 		"   `- var",
 		"      `- log",
-		"         `- app.log [scan:missing]",
+		"         `- app.log [status:applied]",
 	}, "\n")
 
 	if got := report.RenderTree(); got != want {

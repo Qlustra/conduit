@@ -19,7 +19,7 @@ That means a typed file can legitimately be in states like:
 - disk present, memory dirty: you know the file exists, but your in-memory value has diverged from disk
 - disk missing, memory dirty: you have prepared a value in memory, but have not written it yet
 
-Those combinations are expected. They are what make `Load`, `Discover`, `Scan`, `Set`, and `Sync` distinct operations instead of one hidden merge process.
+Those combinations are expected. `Load`, `Observe`, `Set`, and `Sync` are distinct operations, not a hidden merge process.
 
 ## Disk state
 
@@ -34,8 +34,7 @@ Values:
 How disk state changes:
 
 - `ComposeLayout` or `ComposePath` resets it to `DiskUnknown`
-- `Scan` sets it to `DiskMissing` or `DiskPresent`
-- `Discover` sets it to `DiskMissing` or `DiskPresent`
+- `Observe` sets it to `DiskMissing` or `DiskPresent`
 - `Load` sets it to `DiskMissing` or `DiskPresent`
 - `Save` and successful `Sync` set it to `DiskPresent`
 - `Delete` sets it to `DiskMissing`
@@ -45,12 +44,12 @@ How disk state changes:
 ```mermaid
 stateDiagram
   [*] --> DiskUnknown
-  DiskUnknown --> DiskMissing: Scan() / Discover() / Load() missing / Delete(ctx)
-  DiskUnknown --> DiskPresent: Scan() / Discover() / Load() present / Save()
-  DiskMissing --> DiskMissing: Scan() / Discover() / Load() missing / Delete(ctx)
-  DiskMissing --> DiskPresent: Scan() / Discover() / Load() present / Save()
-  DiskPresent --> DiskMissing: Scan() / Discover() / Load() missing / Delete(ctx)
-  DiskPresent --> DiskPresent: Scan() / Discover() / Load() present / Save()
+  DiskUnknown --> DiskMissing: Observe(ctx) / Load() missing / Delete(ctx)
+  DiskUnknown --> DiskPresent: Observe(ctx) / Load() present / Save()
+  DiskMissing --> DiskMissing: Observe(ctx) / Load() missing / Delete(ctx)
+  DiskMissing --> DiskPresent: Observe(ctx) / Load() present / Save()
+  DiskPresent --> DiskMissing: Observe(ctx) / Load() missing / Delete(ctx)
+  DiskPresent --> DiskPresent: Observe(ctx) / Load() present / Save()
 ```
 
 ## Memory state
@@ -73,8 +72,7 @@ How memory state changes:
 - `Set` sets it to `MemoryDirty`
 - `Save` and successful `Sync` set it to `MemorySynced`
 - `Clear`, `Unload`, and `Delete` set it to `MemoryUnknown`
-- `Discover` does not change it
-- `Scan` does not change it
+- `Observe` does not change it
 - `Sync` without content is a no-op, so state stays unchanged
 - `Sync` with excluded memory or disk policy is also a no-op, so state stays unchanged
 
@@ -104,10 +102,8 @@ The table below focuses on `Format[T]` behavior.
 | Operation                 | Disk state effect   | Memory state effect   | Content effect                  |
 |---------------------------|---------------------|-----------------------|---------------------------------|
 | `ComposeLayout` / `ComposePath` | reset to unknown    | reset to unknown      | clears content                  |
-| `Discover()` present      | set to present      | unchanged             | unchanged                       |
-| `Discover()` missing      | set to missing      | unchanged             | unchanged                       |
-| `Scan()` present          | set to present      | unchanged             | unchanged                       |
-| `Scan()` missing          | set to missing      | unchanged             | unchanged                       |
+| `Observe(ctx)` present    | set to present      | unchanged             | unchanged                       |
+| `Observe(ctx)` missing    | set to missing      | unchanged             | unchanged                       |
 | `Load(ctx)` present        | set to present      | policy-dependent      | load or preserve cached content |
 | `Load(ctx)` missing        | set to missing      | policy-dependent      | preserve, clear, or fail        |
 | `LoadOrInit()` present     | set to present      | policy-dependent      | load or preserve cached content |
@@ -122,15 +118,15 @@ The table below focuses on `Format[T]` behavior.
 
 ## Important behaviors
 
-### `Scan` preserves memory
+### `Observe` preserves memory
 
-`Scan` is observational. It updates only disk knowledge.
+`Observe` updates disk evidence according to context, without changing memory or the protective baseline.
 
-If you already have a dirty in-memory value, `Scan` does not overwrite it:
+If you already have a dirty in-memory value, `Observe` does not overwrite it:
 
 ```go
 svc.Config.Set(ServiceConfig{Name: "preview", Port: 3000})
-_, _ = svc.Config.Scan()
+_, _ = svc.Config.Observe(conduit.DefaultContext)
 ```
 
 After this:
@@ -139,12 +135,7 @@ After this:
 - memory state is still dirty
 - the in-memory value is still `preview:3000`
 
-### `Discover` preserves memory too
-
-For a typed file, `Discover` has the same state effect as `Scan`.
-
-They are shallow node operations. Deep `conduit.Status` and `conduit.Load` traverse existing cached topology, while
-Discover, Scan, and Sync remain local operations.
+`Observe` and `Sync` are local node operations. Deep `conduit.Status` and `conduit.Load` traverse existing cached topology.
 
 ### `Load` protects memory according to policy
 

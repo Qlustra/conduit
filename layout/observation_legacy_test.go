@@ -42,8 +42,8 @@ func TestFormatLegacyRejectsWrongKindWithoutPublishing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.Scan(); err == nil {
-				t.Fatal("Scan accepted wrong kind")
+			if _, err := f.Observe(DefaultContext); err == nil {
+				t.Fatal("Observe accepted wrong kind")
 			}
 			if _, err := f.Load(DefaultContext); err == nil {
 				t.Fatal("Load accepted wrong kind")
@@ -76,20 +76,12 @@ func TestLegacyPresenceSnapshotsCanBeAccepted(t *testing.T) {
 		}
 		previousFile = f.Baseline()
 	}
-	if _, err := f.Scan(); err != nil {
-		t.Fatal(err)
-	}
-	checkFile(DiskMissing)
 	if _, err := f.Load(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	checkFile(DiskMissing)
 	f.Set(map[string]string{"a": "b"})
 	if err := f.Save(DefaultContext); err != nil {
-		t.Fatal(err)
-	}
-	checkFile(DiskPresent)
-	if _, err := f.Scan(); err != nil {
 		t.Fatal(err)
 	}
 	checkFile(DiskPresent)
@@ -131,20 +123,12 @@ func TestLegacyPresenceSnapshotsCanBeAccepted(t *testing.T) {
 		}
 		previousLink = l.Baseline()
 	}
-	if _, err := l.Scan(); err != nil {
-		t.Fatal(err)
-	}
-	checkLink(DiskMissing)
 	if _, err := l.Load(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	checkLink(DiskMissing)
 	l.SetTarget("missing")
 	if _, err := l.Sync(DefaultContext); err != nil {
-		t.Fatal(err)
-	}
-	checkLink(DiskPresent)
-	if _, err := l.Scan(); err != nil {
 		t.Fatal(err)
 	}
 	checkLink(DiskPresent)

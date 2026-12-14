@@ -50,9 +50,7 @@ Why the policy matters:
 
 ## Work with one cached item
 
-Slot membership is managed explicitly; Conduit does not recursively discover,
-load, or scan slot entries. Obtain or compose an item, then call its local
-`Load`, `Discover`, or `Scan` methods as needed:
+Slot membership is managed explicitly. Obtain or compose an item, then call its local `Load` or `Observe` as needed:
 
 ```go
 svc, err := ws.Services.At("api")
@@ -73,9 +71,9 @@ if svc.Config.HasContent() {
 return err
 ```
 
-Use `svc.Config.Discover()` or `svc.Config.Scan()` to update disk knowledge for
-that typed file without loading or replacing its cached content. These shallow
-operations do not enumerate other slot items. The subsequent local `Sync` call
+Use `svc.Config.Observe(conduit.DefaultContext)` to update disk evidence for
+that typed file without loading or replacing its cached content. This shallow
+operation does not enumerate other slot items. The subsequent local `Sync` call
 persists only that typed file; call `Sync` separately for any other relevant
 format-backed or link node. Deep `conduit.Load` traverses existing topology; it does not discover members or provide a
 higher-level recipe engine.

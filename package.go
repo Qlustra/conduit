@@ -193,8 +193,6 @@ const (
 const (
 	OpEnsure   Operation = layout.OpEnsure
 	OpLoad     Operation = layout.OpLoad
-	OpDiscover Operation = layout.OpDiscover
-	OpScan     Operation = layout.OpScan
 	OpSync     Operation = layout.OpSync
 	OpValidate Operation = layout.OpValidate
 	OpStatus   Operation = layout.OpStatus
@@ -217,18 +215,6 @@ const (
 	LoadTraversed     ResultCode = layout.LoadTraversed
 	LoadNotApplicable ResultCode = layout.LoadNotApplicable
 	LoadFailed        ResultCode = layout.LoadFailed
-
-	DiscoverPresent       ResultCode = layout.DiscoverPresent
-	DiscoverMissing       ResultCode = layout.DiscoverMissing
-	DiscoverTraversed     ResultCode = layout.DiscoverTraversed
-	DiscoverNotApplicable ResultCode = layout.DiscoverNotApplicable
-	DiscoverFailed        ResultCode = layout.DiscoverFailed
-
-	ScanPresent       ResultCode = layout.ScanPresent
-	ScanMissing       ResultCode = layout.ScanMissing
-	ScanTraversed     ResultCode = layout.ScanTraversed
-	ScanNotApplicable ResultCode = layout.ScanNotApplicable
-	ScanFailed        ResultCode = layout.ScanFailed
 
 	SyncWritten          ResultCode = layout.SyncWritten
 	SyncTraversed        ResultCode = layout.SyncTraversed

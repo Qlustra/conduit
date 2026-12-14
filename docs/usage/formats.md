@@ -152,28 +152,22 @@ The important behavioral rules are:
 - `Set` marks the value dirty.
 - `Load` marks the value loaded when the file exists.
 - `Save` and `Sync` mark the value synced after a successful write.
-- `Discover` updates disk knowledge without overwriting in-memory content.
-- `Scan` updates disk knowledge without overwriting in-memory content.
-- loading a missing file clears in-memory content and marks disk as missing.
+- `Observe` updates disk evidence without overwriting cached content or the baseline.
+- loading a missing file preserves, clears, or rejects cached content according to stale policy.
 
 This separation is what lets Conduit avoid implicit reconciliation.
 
 For the full state model and transitions, see [States usage](states.md).
 
-## Scanning
+## Observing
 
-`Scan()` checks whether the file exists on disk and updates only the disk side of the state model:
+`Observe(ctx)` acquires disk evidence according to the context without changing cached content:
 
 ```go
-_, err := service.YAML.Scan()
+_, err := service.YAML.Observe(conduit.DefaultContext)
 ```
 
-That makes it safe to ask "is this file present?" without loading or replacing the current cached value.
-
-`Discover()` has the same typed-file behavior as `Scan()`. Both act on this typed
-file only. Conduit does not provide recursive discovery or scan walkers; callers
-must explicitly obtain or compose slot items and invoke the shallow operations
-they need.
+This acts on one typed file. For cached topology, `conduit.Status` observes nodes without adopting members.
 
 ## Codec behavior
 

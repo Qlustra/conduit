@@ -2,7 +2,6 @@ package layout
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/qlustra/conduit/internal/carrier"
 )
@@ -229,15 +228,6 @@ func (f *Format[T, C]) Unload() {
 	f.memory = MemoryUnknown
 }
 
-// Discover
-
-// Discover refreshes disk-state metadata without replacing cached content.
-//
-// For Format, Discover has the same local effect as Scan.
-func (f *Format[T, C]) Discover() (DiskState, error) {
-	return f.Scan()
-}
-
 // Sync
 
 // Sync writes the cached value when content is present and ctx.SyncPolicy
@@ -306,23 +296,4 @@ func (f Format[T, C]) HasBeenLoaded() bool {
 // the last load or sync.
 func (f Format[T, C]) IsDirty() bool {
 	return f.memory == MemoryDirty
-}
-
-// Scan
-
-// Scan refreshes disk-state metadata without replacing cached content.
-func (f *Format[T, C]) Scan() (DiskState, error) {
-	info, err := os.Lstat(f.Path())
-	if err == nil {
-		if !info.Mode().IsRegular() {
-			return f.current.disk, fmt.Errorf("path %s is not a regular file", f.Path())
-		}
-		f.applyPresenceObservation(expectFile, DiskPresent)
-		return f.current.disk, nil
-	}
-	if os.IsNotExist(err) {
-		f.applyPresenceObservation(expectFile, DiskMissing)
-		return f.current.disk, nil
-	}
-	return f.current.disk, err
 }

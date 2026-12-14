@@ -155,7 +155,7 @@ func TestLinkLoadReadsDanglingAndDirectoryTargets(t *testing.T) {
 	}
 }
 
-func TestLinkDiscoverPreservesTargetWithoutLoading(t *testing.T) {
+func TestLinkObservePreservesTargetWithoutLoading(t *testing.T) {
 	dir := t.TempDir()
 	cachedPath := filepath.Join(dir, "README")
 	if err := os.Symlink("docs/README.md", cachedPath); err != nil {
@@ -164,12 +164,12 @@ func TestLinkDiscoverPreservesTargetWithoutLoading(t *testing.T) {
 	var cached Link
 	cached.ComposePath(cachedPath)
 	cached.SetTarget("cached/README.md")
-	state, err := cached.Discover()
+	state, err := cached.Observe(DefaultContext)
 	if err != nil {
-		t.Fatalf("Discover(cached) error = %v", err)
+		t.Fatalf("Observe(cached) error = %v", err)
 	}
-	if state != DiskPresent || cached.MustTarget() != "cached/README.md" {
-		t.Fatalf("Discover(cached) = (%v, %q), want (present, cached target)", state, cached.MustTarget())
+	if state.DiskState() != DiskPresent || cached.MustTarget() != "cached/README.md" {
+		t.Fatalf("Observe(cached) = (%v, %q), want (present, cached target)", state.DiskState(), cached.MustTarget())
 	}
 	if got := cached.MemoryState(); got != MemoryDirty {
 		t.Fatalf("MemoryState() = %v, want %v", got, MemoryDirty)
@@ -184,12 +184,12 @@ func TestLinkDiscoverPreservesTargetWithoutLoading(t *testing.T) {
 	}
 	var uncached Link
 	uncached.ComposePath(uncachedPath)
-	state, err = uncached.Discover()
+	state, err = uncached.Observe(DefaultContext)
 	if err != nil {
-		t.Fatalf("Discover(uncached) error = %v", err)
+		t.Fatalf("Observe(uncached) error = %v", err)
 	}
-	if state != DiskPresent || uncached.HasTarget() {
-		t.Fatalf("Discover(uncached) = (%v, has target %v), want (present, false)", state, uncached.HasTarget())
+	if state.DiskState() != DiskPresent || uncached.HasTarget() {
+		t.Fatalf("Observe(uncached) = (%v, has target %v), want (present, false)", state.DiskState(), uncached.HasTarget())
 	}
 	if got := uncached.MemoryState(); got != MemoryUnknown {
 		t.Fatalf("MemoryState() = %v, want %v", got, MemoryUnknown)

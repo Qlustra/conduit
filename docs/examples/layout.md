@@ -196,7 +196,7 @@ environment/
 Why this works well:
 
 - `FileSlot[T]` keeps the dynamic key space explicit without inventing an extra directory layer per item
-- each file still participates in the normal typed-file lifecycle (`Load`, `Discover`, `Sync`, `Scan`)
+- each file still participates in the normal typed-file lifecycle (`Load`, `Observe`, `Sync`)
 - it matches cases where the filename itself is the contract, such as `*.yaml` overrides or per-tenant manifests
 
 ## Shared assets through links
