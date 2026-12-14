@@ -37,6 +37,9 @@ func TestLoadCodecFailuresRetainCacheAndIdentity(t *testing.T) {
 	if decode.MustGet() != "memory" {
 		t.Fatal("decode failure changed content")
 	}
+	if decode.Observation().DiskState() != DiskPresent || decode.Baseline().DiskState() != DiskUnknown {
+		t.Fatal("decode failure lost observation or changed baseline")
+	}
 	var encode Format[string, encodeFailure]
 	encode.ComposePath(path)
 	encode.Set("memory")
@@ -46,9 +49,12 @@ func TestLoadCodecFailuresRetainCacheAndIdentity(t *testing.T) {
 	if encode.MustGet() != "memory" {
 		t.Fatal("encode failure changed content")
 	}
+	if encode.Observation().DiskState() != DiskPresent || encode.Baseline().DiskState() != DiskUnknown {
+		t.Fatal("encode failure lost observation or changed baseline")
+	}
 }
 
-func TestLinkLoadPoliciesAndReadEvidence(t *testing.T) {
+func TestLinkLoadPoliciesAndObservation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink("missing-target", path); err != nil {
 		t.Fatal(err)
@@ -69,7 +75,7 @@ func TestLinkLoadPoliciesAndReadEvidence(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte("missing-target"))
 	if l.Observation().Checksum() != hex.EncodeToString(sum[:]) {
-		t.Fatal("checksum is not target read")
+		t.Fatal("observation checksum does not describe the stable link")
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -94,7 +100,7 @@ func TestLoadFileEvidenceAndWrongKind(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte("disk"))
 	if f.Observation().Checksum() != hex.EncodeToString(sum[:]) {
-		t.Fatal("checksum is not bytes read")
+		t.Fatal("observation checksum does not describe the stable file")
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -104,5 +110,42 @@ func TestLoadFileEvidenceAndWrongKind(t *testing.T) {
 	}
 	if _, err := f.Load(DefaultContext); err == nil || f.MustGet() != "disk" {
 		t.Fatalf("wrong kind: %v", err)
+	}
+}
+
+func TestObservationAndFileContentAreIndependentAcquisitions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var f Format[string, encodeFailure]
+	f.ComposePath(path)
+	f.Set("memory")
+	observed, err := f.Observe(DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AcceptBaseline(observed); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("after"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readFileContent(path)
+	if err != nil || string(data) != "after" {
+		t.Fatalf("read: %q, %v", data, err)
+	}
+	sum := sha256.Sum256([]byte("before"))
+	if f.Observation() != observed || observed.Checksum() != hex.EncodeToString(sum[:]) {
+		t.Fatal("content read changed the earlier observation")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFileContent(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read after removal: %v", err)
+	}
+	if f.Observation() != observed || f.Baseline() != observed || f.MustGet() != "memory" || f.MemoryState() != MemoryDirty {
+		t.Fatal("failed content read changed retained state")
 	}
 }

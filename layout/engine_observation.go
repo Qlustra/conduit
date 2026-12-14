@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// Observation is a value snapshot of facts acquired together. Coverage marks
+// Observation is a value record of facts from an acquisition. Facts may require
+// separate filesystem calls and need not describe one atomic state. Coverage marks
 // facts measured, not facts assumed from zero values. It is not a filesystem lock.
 type Observation struct {
 	path        string
@@ -71,47 +72,7 @@ func CompareObservations(a, b Observation, policy ObservationPolicy) (Alignment,
 	return Aligned, nil
 }
 
-type observationState struct{ current Observation }
-type cacheState struct {
-	baseline Observation
-	memory   MemoryState
-}
-
-// Observation returns the latest successfully published evidence, without IO.
-func (n node) Observation() Observation { return n.current }
-
-func (n *node) observe(o Observation) { n.current = o }
-func (n *node) observePresence(kind expectedNodeKind, state DiskState) {
-	n.observe(Observation{path: n.Path(), kind: kind, disk: state})
-}
-func (c *cacheState) acceptBaseline(o Observation) { c.baseline = o }
-func (c *cacheState) markSynced()                  { c.memory = MemorySynced }
-
-// Baseline returns the independent retained protective evidence without IO.
-func (f Format[T, C]) Baseline() Observation { return f.cacheState.baseline }
-
-// Baseline returns the independent retained protective evidence without IO.
-func (l Link) Baseline() Observation { return l.cacheState.baseline }
-
-// AcceptBaseline accepts evidence for this subject, without IO or syncing memory.
-func (f *Format[T, C]) AcceptBaseline(o Observation) error {
-	if o.disk == DiskUnknown || o.kind != expectFile || o.path != f.Path() {
-		return fmt.Errorf("baseline does not describe file %s", f.Path())
-	}
-	f.acceptBaseline(o)
-	return nil
-}
-
-// AcceptBaseline accepts evidence for this subject, without IO or syncing memory.
-func (l *Link) AcceptBaseline(o Observation) error {
-	if o.disk == DiskUnknown || o.kind != expectLink || o.path != l.Path() {
-		return fmt.Errorf("baseline does not describe link %s", l.Path())
-	}
-	l.acceptBaseline(o)
-	return nil
-}
-
-func acquire(path string, kind expectedNodeKind, ctx Context) (Observation, error) {
+func acquireObservation(path string, kind expectedNodeKind, ctx Context) (Observation, error) {
 	if err := ctx.ObservationPolicy.Validate(); err != nil {
 		return Observation{}, err
 	}
@@ -169,38 +130,3 @@ func acquire(path string, kind expectedNodeKind, ctx Context) (Observation, erro
 	}
 	return o, nil
 }
-
-func (n *node) acquire(kind expectedNodeKind, ctx Context) (Observation, error) {
-	o, err := acquire(n.Path(), kind, ctx)
-	if err == nil {
-		n.observe(o)
-	}
-	return o, err
-}
-
-// Observe acquires and publishes fresh file evidence.
-func (f *File) Observe(ctx Context) (Observation, error) { return f.node.acquire(expectFile, ctx) }
-
-// Observe acquires and publishes fresh directory evidence.
-func (d *Dir) Observe(ctx Context) (Observation, error) { return d.node.acquire(expectDir, ctx) }
-
-// Observe acquires and publishes fresh link-entry evidence without following the target.
-func (l *Link) Observe(ctx Context) (Observation, error) { return l.node.acquire(expectLink, ctx) }
-
-// Observe publishes fresh evidence on the slot's actual directory root.
-func (s *Slot[T]) Observe(ctx Context) (Observation, error) { return s.root.Observe(ctx) }
-
-// Observation returns the slot root's last published evidence.
-func (s *Slot[T]) Observation() Observation { return s.root.Observation() }
-
-// Observe publishes fresh evidence on the slot's actual directory root.
-func (s *FileSlot[T]) Observe(ctx Context) (Observation, error) { return s.root.Observe(ctx) }
-
-// Observation returns the slot root's last published evidence.
-func (s *FileSlot[T]) Observation() Observation { return s.root.Observation() }
-
-// Observe publishes fresh evidence on the slot's actual directory root.
-func (s *LinkSlot[T]) Observe(ctx Context) (Observation, error) { return s.root.Observe(ctx) }
-
-// Observation returns the slot root's last published evidence.
-func (s *LinkSlot[T]) Observation() Observation { return s.root.Observation() }

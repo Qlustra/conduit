@@ -226,7 +226,7 @@ func (l *Link) Delete(ctx Context) error {
 	if err != nil {
 		if os.IsNotExist(err) {
 			l.ClearTarget()
-			l.observePresence(expectLink, DiskMissing)
+			l.applyPresenceObservation(expectLink, DiskMissing)
 			return nil
 		}
 		return err
@@ -238,7 +238,24 @@ func (l *Link) Delete(ctx Context) error {
 		return err
 	}
 	l.ClearTarget()
-	l.observePresence(expectLink, DiskMissing)
+	l.applyPresenceObservation(expectLink, DiskMissing)
+	return nil
+}
+
+// Observe acquires and publishes fresh link-entry evidence without following the target.
+func (l *Link) Observe(ctx Context) (Observation, error) {
+	return l.node.updateObservation(expectLink, ctx)
+}
+
+// Baseline returns the independent retained protective evidence without IO.
+func (l Link) Baseline() Observation { return l.cacheState.baseline }
+
+// AcceptBaseline accepts evidence for this subject, without IO or syncing memory.
+func (l *Link) AcceptBaseline(o Observation) error {
+	if o.disk == DiskUnknown || o.kind != expectLink || o.path != l.Path() {
+		return fmt.Errorf("baseline does not describe link %s", l.Path())
+	}
+	l.acceptBaseline(o)
 	return nil
 }
 
@@ -325,11 +342,11 @@ func (l *Link) Sync(ctx Context) (ResultCode, error) {
 	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
 		return SyncFailed, err
 	}
-	l.observe(Observation{})
+	l.applyObservation(Observation{})
 	if err := l.replace(*l.target); err != nil {
 		return SyncFailed, err
 	}
-	l.observePresence(expectLink, DiskPresent)
+	l.applyPresenceObservation(expectLink, DiskPresent)
 	l.markSynced()
 	return SyncWritten, nil
 }
@@ -344,7 +361,7 @@ func (l *Link) Scan() (DiskState, error) {
 	if err != nil {
 		return state, err
 	}
-	l.observePresence(expectLink, state)
+	l.applyPresenceObservation(expectLink, state)
 	return state, nil
 }
 

@@ -260,10 +260,10 @@ func (fp *FileFingerprint) ScanMetadata() (DiskState, error) {
 
 // ScanContent refreshes content checksum observation state using SHA-256.
 //
-// Successful content scans also refresh metadata observation state for the same
-// file state. Missing files are recorded as DiskMissing without returning an
-// error. Open, stat, hash, and close errors leave both metadata and content
-// histories unchanged.
+// Successful content scans also refresh metadata from the opened file. Metadata
+// and content are acquired in separate calls, not as an atomic snapshot.
+// Missing files are recorded as DiskMissing without returning an error.
+// Open, stat, hash, and close errors leave both histories unchanged.
 func (fp *FileFingerprint) ScanContent() (DiskState, error) {
 	measurement, err := measureFile(fp.file.Path(), true)
 	if err != nil {

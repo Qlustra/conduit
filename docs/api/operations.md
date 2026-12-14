@@ -61,6 +61,11 @@ application failures can leave partial progress. Dirty typed content is compared
 values with different encodings can conflict. `errors.Is` recognizes `layout.ErrLoadStale`, `layout.ErrLoadUnaccounted`,
 and `layout.ErrLoadConflict`.
 
+Local Load observes before reading content, but these are independent acquisitions: published evidence need not describe
+the payload subsequently read, even when both succeed. `MemoryLoaded` records successful read origin, not alignment.
+A successful observation remains published if the later read, conflict check, or decode fails; baselines are unchanged.
+Disappearance after a present observation is a read error, not a stale-policy outcome.
+
 Preflight errors in reports and the returned error match `layout.ErrLoadPreflight` and their underlying cause via
 `errors.Is`. Application-pass errors do not carry that marker. Raw files, directories, and slot roots are re-observed
 in the application pass; a missing root under stale-clear reports `LoadMissing`, not an installed content effect.

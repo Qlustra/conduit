@@ -45,6 +45,11 @@ func (f File) Validate(opts ValidateOptions) error {
 	return f.node.validate(opts, expectFile)
 }
 
+// Observe acquires and publishes fresh file evidence.
+func (f *File) Observe(ctx Context) (Observation, error) {
+	return f.node.updateObservation(expectFile, ctx)
+}
+
 // Fingerprint returns a stateful fingerprint bound to the file.
 func (f File) Fingerprint() FileFingerprint {
 	return FileFingerprint{file: f}

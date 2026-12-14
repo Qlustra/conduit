@@ -44,6 +44,11 @@ func (d Dir) Validate(opts ValidateOptions) error {
 	return d.node.validate(opts, expectDir)
 }
 
+// Observe acquires and publishes fresh directory evidence.
+func (d *Dir) Observe(ctx Context) (Observation, error) {
+	return d.node.updateObservation(expectDir, ctx)
+}
+
 // ChangeTo changes the process working directory to Path.
 func (d Dir) ChangeTo() error {
 	return os.Chdir(d.Path())

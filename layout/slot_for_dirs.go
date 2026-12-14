@@ -37,6 +37,12 @@ func NewSlot[T any](root Dir) Slot[T] {
 	return Slot[T]{root: root}
 }
 
+// Observe publishes fresh evidence on the slot's actual directory root.
+func (s *Slot[T]) Observe(ctx Context) (Observation, error) { return s.root.Observe(ctx) }
+
+// Observation returns the slot root's last published evidence.
+func (s *Slot[T]) Observation() Observation { return s.root.Observation() }
+
 // Path returns the slot root directory path.
 func (s *Slot[T]) Path() string {
 	return s.root.Path()

@@ -90,7 +90,7 @@ func (f *Format[T, C]) Delete(ctx Context) error {
 		return err
 	}
 	f.Clear()
-	f.observePresence(expectFile, DiskMissing)
+	f.applyPresenceObservation(expectFile, DiskMissing)
 	return nil
 }
 
@@ -119,7 +119,7 @@ func (f *Format[T, C]) Write(value T, ctx Context) error {
 	if err != nil {
 		return err
 	}
-	f.observe(Observation{})
+	f.applyObservation(Observation{})
 	return f.File.WriteBytes(data, ctx)
 }
 
@@ -181,7 +181,7 @@ func (f *Format[T, C]) saveLoaded(ctx Context) error {
 	if err := f.Write(*f.content, ctx); err != nil {
 		return err
 	}
-	f.observePresence(expectFile, DiskPresent)
+	f.applyPresenceObservation(expectFile, DiskPresent)
 	f.markSynced()
 	return nil
 }
@@ -263,6 +263,18 @@ func (f *Format[T, C]) Sync(ctx Context) (ResultCode, error) {
 
 // States
 
+// Baseline returns the independent retained protective evidence without IO.
+func (f Format[T, C]) Baseline() Observation { return f.cacheState.baseline }
+
+// AcceptBaseline accepts evidence for this subject, without IO or syncing memory.
+func (f *Format[T, C]) AcceptBaseline(o Observation) error {
+	if o.disk == DiskUnknown || o.kind != expectFile || o.path != f.Path() {
+		return fmt.Errorf("baseline does not describe file %s", f.Path())
+	}
+	f.acceptBaseline(o)
+	return nil
+}
+
 // DiskState returns the last known disk-state metadata.
 func (f Format[T, C]) DiskState() DiskState {
 	return f.current.disk
@@ -305,11 +317,11 @@ func (f *Format[T, C]) Scan() (DiskState, error) {
 		if !info.Mode().IsRegular() {
 			return f.current.disk, fmt.Errorf("path %s is not a regular file", f.Path())
 		}
-		f.observePresence(expectFile, DiskPresent)
+		f.applyPresenceObservation(expectFile, DiskPresent)
 		return f.current.disk, nil
 	}
 	if os.IsNotExist(err) {
-		f.observePresence(expectFile, DiskMissing)
+		f.applyPresenceObservation(expectFile, DiskMissing)
 		return f.current.disk, nil
 	}
 	return f.current.disk, err

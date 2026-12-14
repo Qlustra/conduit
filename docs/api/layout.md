@@ -6,6 +6,7 @@ This page documents the exported `github.com/qlustra/conduit/layout` package.
 
 File, Dir, Link and the three slot types provide `Observe(Context)` and `Observation()` for fresh acquisition and the
 last published value snapshot respectively. Slot observation belongs to the actual directory root; `Root()` returns a copy.
+Facts in a snapshot can require separate filesystem calls and need not describe one atomic state.
 Snapshots are last-known evidence, not filesystem locks: other handles, processes, and legacy value-receiver IO can change
 disk without updating them. Rebinding discards evidence, and copies, including narrowed link views, remain independent.
 
@@ -324,7 +325,7 @@ Methods:
 
 - `File() File`: returns the bound file handle
 - `ScanMetadata() (DiskState, error)`: refreshes size and modification-time observation state from `os.Stat`
-- `ScanContent() (DiskState, error)`: refreshes SHA-256 checksum observation state and also refreshes metadata for the same file state
+- `ScanContent() (DiskState, error)`: refreshes SHA-256 checksum observation state and also refreshes metadata; acquisition is not atomic
 - `Scan() (DiskState, error)`: refreshes both metadata and content observations
 - `DiskState() DiskState`: returns the last successfully observed disk state
 - `PreviousDiskState() DiskState`: returns the prior successfully observed disk state
@@ -1038,7 +1039,8 @@ type MemoryState uint8
 Constants:
 
 - `MemoryUnknown`: no meaningful in-memory content is currently loaded
-- `MemoryLoaded`: in-memory content reflects what was loaded from disk
+- `MemoryLoaded`: in-memory content originated in a successful disk read; it does not establish alignment with a separate
+  observation or current disk state
 - `MemorySynced`: in-memory content was written to disk by Conduit
 - `MemoryDirty`: in-memory content was set or changed after load or sync
 

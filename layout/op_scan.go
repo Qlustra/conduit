@@ -24,7 +24,8 @@ const (
 	// MemoryUnknown means no meaningful in-memory content is currently loaded.
 	MemoryUnknown MemoryState = iota
 
-	// MemoryLoaded means in-memory content reflects what was loaded from disk.
+	// MemoryLoaded means in-memory content originated in a successful disk read;
+	// it does not prove alignment with a separate observation or current disk state.
 	MemoryLoaded
 
 	// MemorySynced means in-memory content was written to disk by Conduit.
