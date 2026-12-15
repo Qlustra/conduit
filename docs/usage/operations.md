@@ -75,7 +75,7 @@ if err := svc.Config.Ensure(conduit.DefaultContext); err != nil {
 `FileSlot[T]`, and `LinkSlot[T]` expose `At`. `Slot[T]` and `FileSlot[T]` have
 no `Add`. `LinkSlot[T].Add` ensures the slot root and obtains
 or composes and caches its link, without creating the link itself. Set its target
-and call the link node's `Save(ctx)` to materialize the link entry.
+and call the link node's local `Ensure(ctx)` or `Save(ctx)` to materialize the link entry.
 
 ## Other shallow operations
 
@@ -86,6 +86,12 @@ the known node; none walks slot membership or sibling nodes.
 
 For existing topology use `conduit.Status(target, ctx)` to refresh observations, or `conduit.Load(target, ctx)` to
 preflight and load cached members without adopting new membership. Both return completion and error independently.
+
+Use `conduit.Refresh(target, ctx)` to populate eligible slot entries as well. The explicit `DefaultContext` marks stale
+members and leaves content untouched. Set `RefreshStalePolicy` to prune to remove stale membership without deleting disk,
+or set `RefreshContentPolicy` to load usable content under `ConflictPolicy`. A marked stale member is retained but its
+subtree is not observed during that Refresh. Load's stale and unaccounted policies do not control Refresh. Refresh can
+leave earlier changes in place on error; observations and content reads are independent acquisitions.
 
 Stateful nodes such as format-backed files, text templates, and links provide a
 local `Save(ctx)` operation:
@@ -207,9 +213,9 @@ Available atomic-write temp placements: `TempFileSystem`, `TempFileDir`, and `Te
 `0o644`, and `0o755` for directories, files, and executables respectively. `WritePolicy` defaults to `WriteDirect`,
 and `TempFilePlacement` defaults to `TempFileSystem` when atomic replacement is enabled.
 
-`ValidateOptions` retains a reporting hook, but built-in local validators do not
-automatically record results through it. There is no automatic topology
-discovery or traversal/reporting machinery.
+`ValidateOptions` retains a reporting hook, but built-in local validators do not automatically record results through it.
+Root deep operations explicitly traverse and report; `Refresh` also populates eligible dynamic members.
+There is no implicit background observation or automatic higher-level recipe.
 
 ## Typical workflow
 

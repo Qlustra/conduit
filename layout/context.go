@@ -5,8 +5,8 @@ import "os"
 // Context carries per-operation filesystem modes, node-operation policies, write
 // behavior, and optional reporting hooks.
 type Context struct {
-	// ObservationPolicy controls Observe, Status, Load, Save and baseline acceptance.
-	// Load uses its stale, unaccounted and conflict policies; Refresh remains a future operation.
+	// ObservationPolicy controls Observe, Status, Refresh, Load, Save and baseline acceptance.
+	// Load and Refresh use their own presence and membership policies.
 	ObservationPolicy     ObservationPolicy
 	ConflictPolicy        ConflictPolicy
 	RefreshStalePolicy    RefreshStalePolicy
@@ -47,7 +47,7 @@ type Context struct {
 }
 
 // DefaultContext is an explicitly selected profile for current local operations
-// and the policies of deep Status and Load and future operations.
+// and the policies of the deep operations.
 //
 // It creates directories with mode 0o755, regular files with 0o644,
 // executables with 0o755, uses EnsureAll behavior,

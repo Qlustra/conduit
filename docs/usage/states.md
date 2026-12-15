@@ -171,7 +171,7 @@ When the file is missing and stale-clear is selected, it:
 2. installs the default into memory
 3. marks memory dirty
 
-Stale-ignore instead preserves the existing cache (including an empty cache) and returns `EffectPreservedPolicy`;
+Stale-ignore instead preserves the existing cache (including an empty cache) and returns `LoadPreservedMissing`;
 stale-fail returns an error. Stale-clear replaces even a dirty cached value.
 
 That means the resulting combination is intentionally:

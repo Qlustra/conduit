@@ -2,7 +2,7 @@ package layout
 
 import "fmt"
 
-// RefreshStalePolicy selects how a future Refresh treats stale members.
+// RefreshStalePolicy selects how Refresh treats stale members.
 type RefreshStalePolicy uint8
 
 const (
@@ -18,7 +18,7 @@ func (p RefreshStalePolicy) Validate() error {
 	return nil
 }
 
-// RefreshContentPolicy selects whether a future Refresh loads content.
+// RefreshContentPolicy selects whether Refresh loads content.
 type RefreshContentPolicy uint8
 
 const (

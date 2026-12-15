@@ -29,6 +29,7 @@ type Slot[T any] struct {
 	composer binding.MemberComposer
 	mu       sync.RWMutex
 	items    map[string]*T
+	members  map[string]MemberEvidence
 }
 
 // NewSlot returns a slot rooted at root. Configure it through conduit.ComposeLayout
@@ -116,6 +117,7 @@ func (s *Slot[T]) Put(name string, item *T) error {
 		s.items = make(map[string]*T)
 	}
 	s.items[name] = item
+	delete(s.members, name)
 	return nil
 }
 
@@ -125,6 +127,7 @@ func (s *Slot[T]) Remove(name string) {
 	defer s.mu.Unlock()
 
 	delete(s.items, name)
+	delete(s.members, name)
 }
 
 // Delete removes the child directory tree from disk and evicts the cached
@@ -141,6 +144,7 @@ func (s *Slot[T]) Delete(name string, ctx Context) error {
 	defer s.mu.Unlock()
 
 	delete(s.items, name)
+	delete(s.members, name)
 	return nil
 }
 
@@ -150,6 +154,7 @@ func (s *Slot[T]) Empty() {
 	defer s.mu.Unlock()
 
 	s.items = make(map[string]*T)
+	s.members = nil
 }
 
 // IsEmpty reports whether the collection has no cached members.
@@ -208,15 +213,20 @@ func (s *Slot[T]) Keys() []string {
 //
 // At does not ensure the item exists on disk.
 func (s *Slot[T]) At(name string) (*T, error) {
+	item, _, err := s.at(name)
+	return item, err
+}
+
+func (s *Slot[T]) at(name string) (*T, bool, error) {
 	if err := validateSlotItemName("slot item", name); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	s.mu.RLock()
 	// Fast path under RLock. On a miss, compose outside the mutex and
 	// re-check under Lock so concurrent callers converge on one cached item.
 	if item, ok := s.items[name]; ok {
 		s.mu.RUnlock()
-		return item, nil
+		return item, false, nil
 	}
 	s.mu.RUnlock()
 
@@ -224,7 +234,7 @@ func (s *Slot[T]) At(name string) (*T, error) {
 	child := s.root.Dir(name)
 	item, err := composeSlotMember[T](s.composer, child.Path(), s.root)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	s.mu.Lock()
@@ -236,11 +246,11 @@ func (s *Slot[T]) At(name string) (*T, error) {
 
 	// Another goroutine may have populated s.items[name] while we were composing.
 	if existing, ok := s.items[name]; ok {
-		return existing, nil
+		return existing, false, nil
 	}
 
 	s.items[name] = item
-	return item, nil
+	return item, true, nil
 }
 
 // MustAt returns At(name) or panics on composition error.
@@ -273,6 +283,7 @@ func (s *Slot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
 	s.composer = nil
 	s.items = make(map[string]*T)
+	s.members = nil
 }
 
 // ConduitBindMetadata forwards composition metadata to the slot's named root.

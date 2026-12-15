@@ -35,6 +35,7 @@ type LinkSlot[T LinkSlotItem] struct {
 	composer binding.MemberComposer
 	mu       sync.RWMutex
 	items    map[string]*T
+	members  map[string]MemberEvidence
 }
 
 // NewLinkSlot returns a link slot rooted at root. Configure it through
@@ -122,6 +123,7 @@ func (s *LinkSlot[T]) Put(name string, item *T) error {
 		s.items = make(map[string]*T)
 	}
 	s.items[name] = item
+	delete(s.members, name)
 	return nil
 }
 
@@ -131,6 +133,7 @@ func (s *LinkSlot[T]) Remove(name string) {
 	defer s.mu.Unlock()
 
 	delete(s.items, name)
+	delete(s.members, name)
 }
 
 // Delete removes the child symlink from disk and evicts the cached item.
@@ -147,6 +150,7 @@ func (s *LinkSlot[T]) Delete(name string, ctx Context) error {
 	defer s.mu.Unlock()
 
 	delete(s.items, name)
+	delete(s.members, name)
 	return nil
 }
 
@@ -156,6 +160,7 @@ func (s *LinkSlot[T]) Empty() {
 	defer s.mu.Unlock()
 
 	s.items = make(map[string]*T)
+	s.members = nil
 }
 
 // IsEmpty reports whether the collection has no cached members.
@@ -214,19 +219,24 @@ func (s *LinkSlot[T]) Keys() []string {
 //
 // At does not ensure the symlink exists on disk.
 func (s *LinkSlot[T]) At(name string) (*T, error) {
+	item, _, err := s.at(name)
+	return item, err
+}
+
+func (s *LinkSlot[T]) at(name string) (*T, bool, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	s.mu.RLock()
 	if item, ok := s.items[name]; ok {
 		s.mu.RUnlock()
-		return item, nil
+		return item, false, nil
 	}
 	s.mu.RUnlock()
 
 	item, err := composeSlotMember[T](s.composer, s.root.File(name).Path(), s.root)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	s.mu.Lock()
@@ -237,11 +247,11 @@ func (s *LinkSlot[T]) At(name string) (*T, error) {
 	}
 
 	if existing, ok := s.items[name]; ok {
-		return existing, nil
+		return existing, false, nil
 	}
 
 	s.items[name] = item
-	return item, nil
+	return item, true, nil
 }
 
 // MustAt returns At(name) or panics on composition error.
@@ -255,7 +265,7 @@ func (s *LinkSlot[T]) MustAt(name string) *T {
 
 // Add ensures the slot root exists on disk, composes the item, and caches it.
 //
-// The link entry itself is still materialized by Save.
+// It does not materialize the link entry; local Ensure or Save can do so.
 func (s *LinkSlot[T]) Add(name string, ctx Context) (*T, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
 		return nil, err
@@ -297,6 +307,7 @@ func (s *LinkSlot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
 	s.composer = nil
 	s.items = make(map[string]*T)
+	s.members = nil
 }
 
 // ConduitBindMetadata forwards composition metadata to the slot's named root.

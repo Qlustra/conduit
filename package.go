@@ -191,11 +191,18 @@ const (
 	EnsureSkippedPolicy ResultCode = layout.EnsureSkippedPolicy
 	EnsureFailed        ResultCode = layout.EnsureFailed
 
-	LoadLoaded        ResultCode = layout.LoadLoaded
-	LoadMissing       ResultCode = layout.LoadMissing
-	LoadTraversed     ResultCode = layout.LoadTraversed
-	LoadNotApplicable ResultCode = layout.LoadNotApplicable
-	LoadFailed        ResultCode = layout.LoadFailed
+	LoadLoaded           ResultCode = layout.LoadLoaded
+	LoadMissing          ResultCode = layout.LoadMissing
+	LoadTraversed        ResultCode = layout.LoadTraversed
+	LoadNotApplicable    ResultCode = layout.LoadNotApplicable
+	LoadFailed           ResultCode = layout.LoadFailed
+	LoadPreservedMissing ResultCode = layout.LoadPreservedMissing
+
+	RefreshRetained      ResultCode = layout.RefreshRetained
+	RefreshMarked        ResultCode = layout.RefreshMarked
+	RefreshPruned        ResultCode = layout.RefreshPruned
+	RefreshAdopted       ResultCode = layout.RefreshAdopted
+	RefreshMemberFailure ResultCode = layout.RefreshMemberFailure
 
 	ValidateOK            ResultCode = layout.ValidateOK
 	ValidateTraversed     ResultCode = layout.ValidateTraversed

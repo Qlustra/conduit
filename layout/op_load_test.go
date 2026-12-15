@@ -52,7 +52,7 @@ func TestLoadOrInitMissingHonorsStalePolicy(t *testing.T) {
 					t.Fatal("fail changed cache")
 				}
 			case LoadStaleIgnore:
-				if result != EffectPreservedPolicy || err != nil || f.HasContent() != cached {
+				if result != LoadPreservedMissing || err != nil || f.HasContent() != cached {
 					t.Fatalf("ignore: %v %v", result, err)
 				}
 				if cached && f.MustGet()["name"] != "existing" {

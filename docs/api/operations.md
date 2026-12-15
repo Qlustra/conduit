@@ -41,7 +41,7 @@ Notable behavior:
 - `WritePolicy` defaults to direct rewrites
 - atomic writes stage temporary files in the system temp directory by default
 
-Status, Load, Save and AcceptBaseline use observation and path safety policies. Refresh is not yet provided.
+Status, Refresh, Load, Save and AcceptBaseline use observation and path safety policies.
 Relevant policy fields must be explicitly selected; irrelevant fields are ignored.
 
 `CompletionComplete` and `CompletionIncomplete` describe effect completeness separately from an execution error.
@@ -58,6 +58,15 @@ baseline or mark memory synced. A new content-bearing entry does so only after s
 implicitly Default or Render, and a failure can leave earlier effects or a partial direct-write destination.
 
 `Status(target, ctx)` refreshes observations over existing topology without changing content, membership, or baselines.
+`Refresh(target, ctx)` observes and populates eligible slot entries before descending, including newly discovered nested
+slots. Mark retains stale membership and payload; prune removes dynamic membership, even when dirty, without deleting disk.
+Marked missing or wrong-kind member subtrees are not descended by Refresh: their descendants' observations remain unchanged.
+Fixed declarations outside those subtrees are observed even when missing. A complete enumeration is required to mark or
+prune; an unreadable root or partial enumeration is an error, not evidence of absence. A known missing root makes its cached
+members stale. Membership reports identify retained, marked, pruned, adopted and failed keys and include their entry evidence.
+With content enabled, usable sources are loaded under the shared conflict policy; retained missing payload is not cleared.
+Load stale and unaccounted policies are irrelevant to Refresh. Memory-preserved conflicts are incomplete without an error.
+Refresh does not accept Save baselines. Its acquisitions are independent, and failures retain earlier progress.
 `Load(target, ctx)` preflights existing topology and eligible unaccounted slot entries before installing content.
 It never adopts members or accepts baselines. Ignored unaccounted entries are outside the requested effect and do not make
 completion incomplete; ignored stale load targets and conflict-preserved content do. Preflight is not a filesystem snapshot;
@@ -69,6 +78,9 @@ Local Load observes before reading content, but these are independent acquisitio
 the payload subsequently read, even when both succeed. `MemoryLoaded` records successful read origin, not alignment.
 A successful observation remains published if the later read, conflict check, or decode fails; baselines are unchanged.
 Disappearance after a present observation is a read error, not a stale-policy outcome.
+Local Load returns `LoadPreservedMissing` when stale-ignore retains a missing source's content. Deep Load reports that as
+policy preservation and incomplete; Refresh treats this specific missing-presence outcome as fulfilled. Other preserved
+policy outcomes remain incomplete even if an observation happens to be missing.
 
 Preflight errors in reports and the returned error match `layout.ErrLoadPreflight` and their underlying cause via
 `errors.Is`. Application-pass errors do not carry that marker. Raw files, directories, and slot roots are re-observed
@@ -275,6 +287,8 @@ type Entry struct {
 	Path   string
 	Result conduit.ResultCode
 	Err    error
+	HasMemberEvidence bool
+	MemberEvidence    layout.MemberEvidence
 }
 ```
 
@@ -293,6 +307,8 @@ Notable behavior:
 
 - `Result` is interpreted relative to `Op`
 - `Err` is populated on failures
+- Refresh membership entries set `HasMemberEvidence` and carry the acquired entry facts by value in `MemberEvidence`.
+  The value distinguishes a missing entry from an entry of a different actual kind; it is not a live filesystem query.
 
 ### `Operation`
 
@@ -302,10 +318,8 @@ type Operation uint8
 
 Constants:
 
-- `OpEnsure`
-- `OpLoad`
-- `OpSave` and `OpAcceptBaseline`
-- `OpValidate`
+- `OpEnsure`, `OpStatus`, `OpRefresh`, `OpLoad`, `OpSave`, `OpAcceptBaseline`
+- `OpSeed`, `OpClear`, `OpEmpty`, `OpReset`, `OpRender`, `OpValidate`
 
 Methods:
 
@@ -324,10 +338,14 @@ Description:
 
 Constants:
 
-- ensure results: `EnsureEnsured` (created), `EffectAlreadySatisfied` (existing entry), `EnsureSkippedPolicy`, `EnsureFailed`
-- load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- Save results use general effect results, including `EffectPreservedUnverifiable`
-- validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
+- General effects: `EffectApplied`, `EffectAlreadySatisfied`, `EffectPreserved`, `EffectFailed`,
+  `EffectPreservedConflict`, `EffectPreservedPolicy`, `EffectPreservedUnverifiable`.
+- Ensure: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`; existing entries use `EffectAlreadySatisfied`.
+- Load: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`, `LoadPreservedMissing`.
+  The last is a local Load result; deep Load records stale-ignore as `EffectPreservedPolicy`.
+- Refresh membership: `RefreshRetained`, `RefreshMarked`, `RefreshPruned`, `RefreshAdopted`, `RefreshMemberFailure`.
+- Validate: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`.
+- Save and other effect-oriented operations use the general effect results.
 
 ## Functions
 

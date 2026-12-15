@@ -30,6 +30,7 @@ type FileSlot[T any] struct {
 	composer binding.MemberComposer
 	mu       sync.RWMutex
 	items    map[string]*T
+	members  map[string]MemberEvidence
 }
 
 // NewFileSlot returns a file slot rooted at root. Configure it through
@@ -117,6 +118,7 @@ func (s *FileSlot[T]) Put(name string, item *T) error {
 		s.items = make(map[string]*T)
 	}
 	s.items[name] = item
+	delete(s.members, name)
 	return nil
 }
 
@@ -126,6 +128,7 @@ func (s *FileSlot[T]) Remove(name string) {
 	defer s.mu.Unlock()
 
 	delete(s.items, name)
+	delete(s.members, name)
 }
 
 // Delete removes the child file from disk and evicts the cached item.
@@ -141,6 +144,7 @@ func (s *FileSlot[T]) Delete(name string, ctx Context) error {
 	defer s.mu.Unlock()
 
 	delete(s.items, name)
+	delete(s.members, name)
 	return nil
 }
 
@@ -150,6 +154,7 @@ func (s *FileSlot[T]) Empty() {
 	defer s.mu.Unlock()
 
 	s.items = make(map[string]*T)
+	s.members = nil
 }
 
 // IsEmpty reports whether the collection has no cached members.
@@ -208,19 +213,24 @@ func (s *FileSlot[T]) Keys() []string {
 //
 // At does not ensure the file exists on disk.
 func (s *FileSlot[T]) At(name string) (*T, error) {
+	item, _, err := s.at(name)
+	return item, err
+}
+
+func (s *FileSlot[T]) at(name string) (*T, bool, error) {
 	if err := validateSlotItemName("file slot item", name); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	s.mu.RLock()
 	if item, ok := s.items[name]; ok {
 		s.mu.RUnlock()
-		return item, nil
+		return item, false, nil
 	}
 	s.mu.RUnlock()
 
 	item, err := composeSlotMember[T](s.composer, s.root.File(name).Path(), s.root)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	s.mu.Lock()
@@ -231,11 +241,11 @@ func (s *FileSlot[T]) At(name string) (*T, error) {
 	}
 
 	if existing, ok := s.items[name]; ok {
-		return existing, nil
+		return existing, false, nil
 	}
 
 	s.items[name] = item
-	return item, nil
+	return item, true, nil
 }
 
 // MustAt returns At(name) or panics on composition error.
@@ -274,6 +284,7 @@ func (s *FileSlot[T]) ComposePath(path string) {
 	s.root = NewDir(path)
 	s.composer = nil
 	s.items = make(map[string]*T)
+	s.members = nil
 }
 
 // ConduitBindMetadata forwards composition metadata to the slot's named root.

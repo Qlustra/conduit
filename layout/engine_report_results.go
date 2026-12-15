@@ -54,6 +54,17 @@ const (
 
 	// LoadFailed reports that load failed.
 	LoadFailed
+
+	// LoadPreservedMissing reports that a local Load retained a missing source's content.
+	LoadPreservedMissing
+)
+
+const (
+	RefreshRetained ResultCode = iota + 32
+	RefreshMarked
+	RefreshPruned
+	RefreshAdopted
+	RefreshMemberFailure
 )
 
 const (

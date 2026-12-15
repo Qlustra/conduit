@@ -201,7 +201,7 @@ Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves sou
 Useful methods:
 
 - `Ensure(ctx)` and `EnsureExecutable(ctx)` create the file with executable permissions.
-- raw `File` helpers such as `Stat`, `Lstat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*` are promoted from the embedded `File`.
+- raw `File` helpers such as `Stat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*` are promoted from the embedded `File`.
 - `Base()`, `Ext()`, and `Stem()` are inherited from `File`.
 - `RelTo(...)`, `JoinRelTo(...)`, `RelToPath(...)`, `JoinRelToPath(...)`, `RelPathTo(...)`, and `JoinRelPathTo(...)` are inherited from `File`.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` are inherited from `File`.
@@ -246,7 +246,9 @@ Useful methods on the typed wrappers:
 
 Notable behavior:
 
-- `Link` does not implement ensure semantics; set its target and call `Save` to create the link entry.
+- Local `Ensure(ctx)` and `EnsureWithResult(ctx)` create a missing link from its cached target without invoking Seed;
+  an absent target returns `ErrEnsureNoTarget`. They preserve an existing link and never create its referent.
+  A dangling target is valid. `Save` can also create or update the link entry under its policies.
 - `Load(ctx)` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
 - `Observe(ctx)` and `Load(ctx)` fail when the path exists but is not a symlink.
 - `Save(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
@@ -315,6 +317,13 @@ and a successful `At` or `Require` return non-nil pointers, and enumeration retu
 `Entries()` snapshots membership and pointers, not member state. The slot's mutex protects membership, not arbitrary
 mutation of member objects. Members may themselves contain slots, accessed through their shared member pointers.
 
+All three slot kinds expose `MemberEvidence(name)` for the last complete collection refresh enumeration associated with a
+cached member. Its boolean indicates membership; `DiskUnknown` means no evidence has been established for that member.
+`DiskMissing` means the member entry was absent, while `DiskPresent` and `Mode` retain the actual entry kind, including an
+ineligible kind. This is last-established evidence, not a live check or an observation of descendant handlers. Replacing
+or removing a member and rebinding the slot discard its evidence. The collection-level `ConduitRefreshMembers` hook is
+integration machinery; use root `conduit.Refresh` for deep population and observation.
+
 Slot item names must identify one direct child only. Empty names, absolute paths, `.` / `..`, and names containing path separators are rejected.
 
 The composed-path helpers return `ok == false` until a node has been attached through `ComposeLayout`. When they are available, the compose base is the same root that anchored the whole composed tree, not the nearest nested struct or slot item.
@@ -381,8 +390,8 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
 - `Add(name, ctx)` ensures the slot root and obtains or composes and caches the link item. It does not materialize the
-  link; set its target and call `Save` on the link node.
-- `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
+  link; set its target and call local `Ensure` or `Save` on the link node.
+- `Delete(name, ctx)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
 - `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
   children recursively.

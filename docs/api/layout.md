@@ -20,7 +20,7 @@ Consult coverage before using a fact. `CompareObservations` evaluates selected c
 and sizes describe raw target bytes, while timestamps and permissions come from the link entry, not its referent.
 Observation checks the requested kind and configured parent path policy; concurrent filesystem changes remain possible.
 Format and Link expose `Baseline` and `AcceptBaseline` independently of current observations and memory state.
-These are local bookkeeping capabilities, not deep Status or guarded Save operations.
+These are local bookkeeping capabilities; the separate deep Status and guarded Save operations traverse a topology.
 
 ## Types
 
@@ -388,7 +388,7 @@ Methods:
 - `JoinComposedPath(parts ...string) (string, bool)`
 - `ComposePath(path string)`
 - `Exists() bool`
-- promoted raw `File` helpers such as `Stat`, `Lstat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Inspect`, `Match`, `MatchIfExists`, `InspectTokens`, `MatchTokens`, `MatchTokensIfExists`, `InspectLines`, `MatchLines`, `MatchLinesIfExists`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*`
+- promoted raw `File` helpers such as `Stat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Inspect`, `Match`, `MatchIfExists`, `InspectTokens`, `MatchTokens`, `MatchTokensIfExists`, `InspectLines`, `MatchLines`, `MatchLinesIfExists`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*`
 - `Chown(uid, gid int, ctx Context) error`
 - `Truncate(size int64, ctx Context) error`
 - `AppendReader(src io.Reader, ctx Context) error`
@@ -474,6 +474,7 @@ Methods:
 - `IsDangling() (bool, error)`: reports whether the cached target is currently missing
 - `Delete(ctx Context) error`: removes the symlink when it exists
 - `Validate(opts ValidateOptions) error`: validates that the path is either missing or a symlink and that validation policy accepts the path shape
+- `Ensure(ctx Context) error` and `EnsureWithResult(ctx Context) (ResultCode, error)`: create a missing link from its cached target without invoking Seed
 - `AsFileLink(policy PathSafetyPolicy) (FileLink, error)` and `AsDirLink(policy PathSafetyPolicy) (DirLink, error)`: validate and narrow without loading
 - `Load(ctx Context) (ResultCode, error)`: reads the raw symlink target under the selected policies
 - `Unload()`: drops the cached target string without touching disk
@@ -491,7 +492,8 @@ Notable behavior:
 - `Load` succeeds for dangling symlinks because `os.Readlink` returns the raw target string
 - `Observe` and `Load` fail when the path exists but is not a symlink
 - `Save` manages only the symlink entry at `Path()` and its parent directory
-- `Link` has no ensure operation; materialize it by calling `Save` after setting a target
+- Local Ensure preserves an existing link. A missing link requires a cached target or returns `ErrEnsureNoTarget`;
+  a dangling target is valid, and Ensure never creates the referent. The result-bearing hook does not invoke Seed or report.
 
 ### `FileLink`
 
@@ -975,7 +977,7 @@ the write fails with corrective actions instead of falling back to adjacent temp
 files.
 
 Zero is unspecified for path safety, write, staging, and Ensure policies; operations reject invalid relevant selections.
-Irrelevant selections are ignored. Policies for future deep operations do not implement those operations.
+Irrelevant selections are ignored. Root deep operations are available through the `conduit` package.
 
 ### `EnsurePolicy`
 
@@ -1069,6 +1071,8 @@ type Entry struct {
 	Path   string
 	Result ResultCode
 	Err    error
+	HasMemberEvidence bool
+	MemberEvidence    MemberEvidence
 }
 ```
 
@@ -1087,10 +1091,8 @@ type Operation uint8
 
 Constants:
 
-- `OpEnsure`
-- `OpLoad`
-- `OpSave`, `OpAcceptBaseline`
-- `OpValidate`
+- `OpEnsure`, `OpStatus`, `OpRefresh`, `OpLoad`, `OpSave`, `OpAcceptBaseline`
+- `OpSeed`, `OpClear`, `OpEmpty`, `OpReset`, `OpRender`, `OpValidate`
 
 Methods:
 
@@ -1104,10 +1106,16 @@ type ResultCode uint8
 
 Constants:
 
-- ensure results: `EnsureEnsured` (created), `EffectAlreadySatisfied` (existing entry), `EnsureSkippedPolicy`, `EnsureFailed`
-- load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- Save uses general effect results, including `EffectPreservedUnverifiable`
-- validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
+- General effects: `EffectApplied`, `EffectAlreadySatisfied`, `EffectPreserved`, `EffectFailed`,
+  `EffectPreservedConflict`, `EffectPreservedPolicy`, `EffectPreservedUnverifiable`.
+- Ensure: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`.
+- Load: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`, `LoadPreservedMissing`.
+- Refresh membership: `RefreshRetained`, `RefreshMarked`, `RefreshPruned`, `RefreshAdopted`, `RefreshMemberFailure`.
+- Validate: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`.
+
+`LoadPreservedMissing` is returned by local Load when stale-ignore preserves content. Deep Load reports policy preservation
+and incomplete; Refresh treats that explicit missing-presence outcome as fulfilled. Refresh membership entries include
+value evidence when `HasMemberEvidence` is true.
 
 ### `Codec[T]`
 

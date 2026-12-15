@@ -119,9 +119,12 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 	ensureRoute[ensureFile](&hooks, ctx, layout.EnsureFiles, &complete)
 	ensureRoute[ensureDir](&hooks, ctx, layout.EnsureDirs, &complete)
 	var result layout.ResultCode
+	var performed bool
 	hooks.OnCollection[carrier.Collection]("Ensure", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		result = layout.EffectApplied
+		performed = false
 		if root, ok := v.Value.(layout.EnsurerWithResult); ok {
+			performed = true
 			result = layout.EnsureFailed
 			var err error
 			result, err = root.EnsureWithResult(ctx)
@@ -136,12 +139,15 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 			}
 		}
 		var applied bool
+		defer func() { performed = performed || applied }()
 		return seedSubject(v.Value, ctx, &applied)
 	}).Outcome(func(v carrier.Collection, err error) {
 		if err != nil {
 			complete = layout.CompletionIncomplete
 		}
-		ensureReport(ctx, v, result, err)
+		if performed || err != nil {
+			ensureReport(ctx, v, result, err)
+		}
 	})
 	engine, err := traversal.New()
 	if err == nil {

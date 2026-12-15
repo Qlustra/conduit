@@ -71,6 +71,9 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		result = layout.EffectFailed
 		var err error
 		result, err = v.Value.Load(ctx)
+		if result == layout.LoadPreservedMissing {
+			result = layout.EffectPreservedPolicy
+		}
 		return err
 	}).Outcome(func(v loader, err error) {
 		if err != nil {

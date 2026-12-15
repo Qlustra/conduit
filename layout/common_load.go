@@ -11,7 +11,7 @@ func loadMissing(ctx Context, path string, clear func()) (ResultCode, error) {
 	case LoadStaleFail:
 		return EffectFailed, fmt.Errorf("%s: %w", path, ErrLoadStale)
 	case LoadStaleIgnore:
-		return EffectPreservedPolicy, nil
+		return LoadPreservedMissing, nil
 	case LoadStaleClear:
 		clear()
 		return EffectApplied, nil

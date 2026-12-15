@@ -20,6 +20,9 @@ type Entry struct {
 	Path   string
 	Result ResultCode
 	Err    error
+	// HasMemberEvidence distinguishes Refresh membership evidence from an absent value.
+	HasMemberEvidence bool
+	MemberEvidence    MemberEvidence
 }
 
 // IsError reports whether the entry carries an error.
@@ -31,7 +34,7 @@ func (e Entry) IsError() bool {
 // outcome.
 func (e Entry) IsSkipped() bool {
 	switch e.Result {
-	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EffectPreservedUnverifiable, EnsureSkippedPolicy, LoadNotApplicable, ValidateNotApplicable:
+	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EffectPreservedUnverifiable, EnsureSkippedPolicy, LoadPreservedMissing, LoadNotApplicable, ValidateNotApplicable:
 		return true
 	default:
 		return false
@@ -84,6 +87,8 @@ func (e Entry) ResultName() string {
 			return "not_applicable"
 		case LoadFailed:
 			return "failed"
+		case LoadPreservedMissing:
+			return "preserved_missing"
 		}
 	case OpValidate:
 		switch e.Result {
@@ -95,6 +100,31 @@ func (e Entry) ResultName() string {
 			return "not_applicable"
 		case ValidateFailed:
 			return "failed"
+		}
+	case OpRefresh:
+		switch e.Result {
+		case LoadLoaded:
+			return "loaded"
+		case LoadMissing:
+			return "missing"
+		case LoadTraversed:
+			return "traversed"
+		case LoadNotApplicable:
+			return "not_applicable"
+		case LoadFailed:
+			return "failed"
+		case LoadPreservedMissing:
+			return "preserved_missing"
+		case RefreshRetained:
+			return "retained"
+		case RefreshMarked:
+			return "marked"
+		case RefreshPruned:
+			return "pruned"
+		case RefreshAdopted:
+			return "adopted"
+		case RefreshMemberFailure:
+			return "member_failed"
 		}
 	}
 

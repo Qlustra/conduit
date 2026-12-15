@@ -65,6 +65,11 @@ type junctionHook struct {
 	encounter func(sail.Encounter, *grammar.Junction, live) error
 }
 
+type memberHook struct {
+	validate     func() error
+	selectMember func(live, string) (bool, error)
+}
+
 // OnHandler returns the handler hook, creating it on first access.
 func (h *Hooks) OnHandler() *HandlerHook {
 	if h.handler == nil {
@@ -116,6 +121,34 @@ func (h *Hooks) OnCollection[C any](method string, callback func(HandlerVisit[C]
 	return m
 }
 
+// MemberMatch observes selection failures after checked invocation.
+type MemberMatch[C any] struct{ outcome func(C, string, error) }
+
+// Outcome observes an entered selector after checked invocation.
+func (m *MemberMatch[C]) Outcome(outcome func(C, string, error)) { m.outcome = outcome }
+
+// OnMember selects cached member descent for matching collections in this run.
+// Nonmatching collections retain normal cached traversal.
+func (h *Hooks) OnMember[C any](method string, callback func(C, string) (bool, error)) *MemberMatch[C] {
+	m := &MemberMatch[C]{}
+	h.member = &memberHook{validate: validate[C], selectMember: func(v live, name string) (bool, error) {
+		selected := true
+		var subject C
+		entered := false
+		err := invoke(v, method, func(c C) error {
+			subject, entered = c, true
+			var err error
+			selected, err = callback(c, name)
+			return err
+		})
+		if entered && m.outcome != nil {
+			m.outcome(subject, name, err)
+		}
+		return selected, err
+	}}
+	return m
+}
+
 func validate[C any]() error {
 	t := intel.CaptureType[C]()
 	if !t.IsInterfaceKind().OK() {
@@ -144,6 +177,7 @@ type Hooks struct {
 	handler    *HandlerHook
 	junction   *junctionHook
 	collection *handlerHook
+	member     *memberHook
 }
 
 type locationProvider interface {
@@ -182,6 +216,11 @@ func (e *Engine) Run(target any, hooks Hooks) error {
 	if hooks.collection != nil {
 		if err := hooks.collection.validate(); err != nil {
 			return fmt.Errorf("collection configuration: %w", err)
+		}
+	}
+	if hooks.member != nil {
+		if err := hooks.member.validate(); err != nil {
+			return fmt.Errorf("member configuration: %w", err)
 		}
 	}
 	return e.run(target, hooks)
@@ -260,7 +299,18 @@ func (e *Engine) handle(at sail.Encounter, token grammar.Handler, v live, hooks 
 		}
 	}
 	return invoke(v, "ConduitCachedMembers", func(c carrier.Collection) error {
-		return c.ConduitCachedMembers(func(_ string, member any) error { return e.run(member, hooks) })
+		return c.ConduitCachedMembers(func(name string, member any) error {
+			if hooks.member != nil {
+				selected, err := hooks.member.selectMember(v, name)
+				if err != nil {
+					return err
+				}
+				if !selected {
+					return nil
+				}
+			}
+			return e.run(member, hooks)
+		})
 	})
 }
 

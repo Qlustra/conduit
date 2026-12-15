@@ -30,6 +30,12 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 	return operation.Load(target, ctx)
 }
 
+// Refresh populates eligible members, marks or prunes stale membership, and
+// optionally loads content without writing disk or accepting Save baselines.
+func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Refresh(target, ctx)
+}
+
 // Render renders declared handlers and cached members without discovering members
 // or writing disk. Failure leaves earlier successful changes in place.
 func Render(target any, ctx layout.Context) (layout.Completion, error) {

@@ -73,7 +73,7 @@ result, err := service.YAML.LoadOrInit(ServiceConfig{
 ```
 
 When missing, stale-clear clears the cache and installs the default; stale-ignore preserves the cache and reports
-`EffectPreservedPolicy`, including when the cache is empty. Stale-fail returns an error. Stale-clear also replaces any
+`LoadPreservedMissing`, including when the cache is empty. Stale-fail returns an error. Stale-clear also replaces any
 dirty cached content. No value is written until `Save`.
 
 For in-memory defaults, wrappers may implement `Default() T` and call `conduit.Seed`. A custom `Seed(layout.Context) error`
