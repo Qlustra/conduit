@@ -310,6 +310,11 @@ func (s *LinkSlot[T]) Ensure(ctx Context) error {
 	return s.root.Ensure(ctx)
 }
 
+// EnsureWithResult ensures the actual slot root without visiting members.
+func (s *LinkSlot[T]) EnsureWithResult(ctx Context) (ResultCode, error) {
+	return s.root.EnsureWithResult(ctx)
+}
+
 func isSymlinkPath(path string) (bool, error) {
 	info, err := os.Lstat(path)
 	if err != nil {

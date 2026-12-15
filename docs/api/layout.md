@@ -1104,7 +1104,7 @@ type ResultCode uint8
 
 Constants:
 
-- ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
+- ensure results: `EnsureEnsured` (created), `EffectAlreadySatisfied` (existing entry), `EnsureSkippedPolicy`, `EnsureFailed`
 - load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
 - Save uses general effect results, including `EffectPreservedUnverifiable`
 - validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`

@@ -9,7 +9,7 @@ import (
 )
 
 // seedCollection is the adapter boundary for subjects that can also be handlers.
-func seedCollection(subject carrier.Collection, ctx layout.Context, applied *bool) error {
+func seedSubject(subject any, ctx layout.Context, applied *bool) error {
 	if s, ok := subject.(layout.Seeder); ok {
 		*applied = true
 		return s.Seed(ctx)
@@ -44,7 +44,7 @@ func seedHooks(ctx layout.Context, op layout.Operation) traversal.Hooks {
 	})
 	hooks.OnCollection[carrier.Collection]("Seed", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		applied = false
-		return seedCollection(v.Value, ctx, &applied)
+		return seedSubject(v.Value, ctx, &applied)
 	}).Outcome(func(v carrier.Collection, err error) {
 		if applied || err != nil {
 			report(ctx, op, v, err)

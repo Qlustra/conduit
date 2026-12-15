@@ -164,25 +164,6 @@ func (f *Format[T, C]) LoadOrInit(defaultValue T, ctx Context) (ResultCode, erro
 	return result, nil
 }
 
-// EnsureWithResult materializes the backing file when the ensure policy allows
-// stateful nodes and returns its outcome without reporting it.
-func (f Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
-		return EnsureFailed, err
-	}
-	if !ctx.ensurePolicy().allowsStateful() {
-		return EnsureSkippedPolicy, nil
-	}
-
-	fileCtx := ctx.withEnsurePolicy(EnsureFiles)
-	err := f.File.Ensure(fileCtx)
-	result := EnsureEnsured
-	if err != nil {
-		result = EnsureFailed
-	}
-	return result, err
-}
-
 // Compose
 
 // ComposePath binds the format to path and resets its cached content and state.

@@ -48,7 +48,7 @@ func TestExecEnsureWithResultUsesExecModeForExistingFiles(t *testing.T) {
 	ctx := DefaultContext
 	ctx.ExecMode = 0o751
 	result, err := execFile.EnsureWithResult(ctx)
-	if err != nil || result != EnsureEnsured {
+	if err != nil || result != EffectAlreadySatisfied {
 		t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
 	}
 	info, err := os.Stat(execFile.Path())

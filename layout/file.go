@@ -106,25 +106,8 @@ func (f File) ReadBytesIfExists() ([]byte, bool, error) {
 //
 // Existing contents are preserved.
 func (f File) Ensure(ctx Context) error {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
-		return err
-	}
-	if !ctx.ensurePolicy().allowsFile() {
-		return nil
-	}
-	if err := guardPathMutation(f.Path(), ctx.pathSafetyPolicy(), expectFile); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(f.path), ctx.DirMode); err != nil {
-		return err
-	}
-
-	handle, err := os.OpenFile(f.path, os.O_CREATE, ctx.FileMode)
-	if err != nil {
-		return err
-	}
-
-	return handle.Close()
+	_, err := f.EnsureWithResult(ctx)
+	return err
 }
 
 // Copy

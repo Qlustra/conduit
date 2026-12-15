@@ -9,7 +9,6 @@ import (
 var (
 	_ EnsurerWithResult = Exec{}
 	_ EnsurerWithResult = (*Exec)(nil)
-	_ EnsurerWithResult = Format[map[string]string, testMapCodec]{}
 	_ EnsurerWithResult = (*Format[map[string]string, testMapCodec])(nil)
 )
 
@@ -92,11 +91,13 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"keep": "value"})
-		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureStateful, PathSafetyPolicy: PathSafetyRejectSymlinkParents})
+		ctx := DefaultContext
+		ctx.EnsurePolicy = EnsureStateful
+		result, err := f.EnsureWithResult(ctx)
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
 		}
-		if f.MustGet()["keep"] != "value" || f.MemoryState() != MemoryDirty {
+		if f.MustGet()["keep"] != "value" || f.MemoryState() != MemorySynced {
 			t.Fatalf("format state changed: content=%v memory=%v", f.MustGet(), f.MemoryState())
 		}
 		if _, err := os.Stat(f.Path()); err != nil {
@@ -125,7 +126,7 @@ func TestEnsureWithResultDoesNotReport(t *testing.T) {
 	exec := NewExec(filepath.Join(t.TempDir(), "exec"))
 	file := testMapFile{}
 	file.ComposePath(filepath.Join(t.TempDir(), "file"))
-	for _, node := range []EnsurerWithResult{exec, file} {
+	for _, node := range []EnsurerWithResult{exec, &file} {
 		if _, err := node.EnsureWithResult(ctx); err != nil {
 			t.Fatal(err)
 		}

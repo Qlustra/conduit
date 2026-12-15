@@ -287,3 +287,8 @@ func (s *Slot[T]) ConduitBindMetadata(b binding.Binding) {
 func (s *Slot[T]) Ensure(ctx Context) error {
 	return s.root.Ensure(ctx)
 }
+
+// EnsureWithResult ensures the actual slot root without visiting members.
+func (s *Slot[T]) EnsureWithResult(ctx Context) (ResultCode, error) {
+	return s.root.EnsureWithResult(ctx)
+}

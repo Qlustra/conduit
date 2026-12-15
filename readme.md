@@ -12,17 +12,16 @@ The module is split into three public packages:
 It lets you describe a filesystem as semantic Go types, then move state explicitly between disk and memory:
 
 - `ComposeLayout` binds paths to a layout.
-- node-level `Ensure` materializes a node; call it explicitly for each known node.
+- `Ensure` seeds and materializes the existing topology without replacing existing content.
 - `Format.Save` and `Link.Save` persist guarded node state to disk.
 
-Root `Render`, `Validate`, `Status`, `Load`, `Save`, and `AcceptBaseline` traverse declared handlers and cached members.
+Root `Ensure`, `Render`, `Validate`, `Status`, `Load`, `Save`, and `AcceptBaseline` traverse declared handlers and cached members.
 Local `Ensure`, `Load`, `Observe`, and `Save` act on individual nodes; use `At` to compose or retrieve named slot members.
 A caller-supplied reporter receives per-path outcomes.
 `ComposeLayout` interprets conduit role and path tags to bind declared topology and paths.
 
 `layout.EnsurerWithResult` describes a local `EnsureWithResult(ctx)` hook that
-returns a result code and error. `Exec` and `Format` implement it; the hook does
-not report automatically.
+returns a result code and error. Built-in nodes and slot roots implement it; the hook does not Seed or report automatically.
 
 There is no implicit reconciliation loop, merge policy, or background sync. You decide which side is authoritative and when data moves.
 

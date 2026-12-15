@@ -26,7 +26,7 @@ func TestNodeEnsurePolicies(t *testing.T) {
 		t.Fatalf("denied directory stat error = %v, want not-exist", err)
 	}
 
-	if err := fileAllowed.Ensure(Context{FileMode: 0o644, EnsurePolicy: EnsureFiles, PathSafetyPolicy: PathSafetyRejectSymlinkParents}); err != nil {
+	if err := fileAllowed.Ensure(Context{FileMode: 0o644, EnsurePolicy: EnsureFiles, PathSafetyPolicy: PathSafetyRejectSymlinkParents, WritePolicy: WriteDirect}); err != nil {
 		t.Fatalf("allowed File.Ensure() error = %v", err)
 	}
 	if err := fileDenied.Ensure(Context{FileMode: 0o644, EnsurePolicy: EnsureDirs}); err != nil {

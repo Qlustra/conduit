@@ -5,6 +5,11 @@ import (
 	"github.com/qlustra/conduit/layout"
 )
 
+// Ensure seeds and materializes the existing topology without replacing existing content.
+func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Ensure(target, ctx)
+}
+
 // Save persists cached intent through the existing topology.
 func Save(target any, ctx layout.Context) (layout.Completion, error) {
 	return operation.Save(target, ctx)

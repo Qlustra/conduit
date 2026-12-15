@@ -53,6 +53,9 @@ func (p EnsurePolicy) validate() error {
 	return fmt.Errorf("invalid EnsurePolicy %d", p)
 }
 
+// Validate rejects unspecified and malformed ensure policies.
+func (p EnsurePolicy) Validate() error { return p.validate() }
+
 // Allow returns p with bits enabled.
 //
 // Allow clears EnsureNone so callers can build a policy up from EnsureNone.

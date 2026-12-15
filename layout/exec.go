@@ -42,20 +42,8 @@ func (e Exec) Ensure(ctx Context) error {
 //
 // When ctx.ExecMode is zero, FileMode is used with execute bits added.
 func (e Exec) EnsureExecutable(ctx Context) error {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
-		return err
-	}
-	if !ctx.ensurePolicy().allowsExec() {
-		return nil
-	}
-	if err := guardPathMutation(e.Path(), ctx.pathSafetyPolicy(), expectFile); err != nil {
-		return err
-	}
-	ctx.FileMode = e.executableMode(ctx)
-	if err := e.File.Ensure(ctx.withEnsurePolicy(EnsureFiles)); err != nil {
-		return err
-	}
-	return os.Chmod(e.Path(), ctx.FileMode)
+	_, err := e.EnsureWithResult(ctx)
+	return err
 }
 
 // IsExecutable reports whether Path currently points to an executable regular
@@ -169,18 +157,7 @@ func (e Exec) CombinedOutput(ctx context.Context, opts RunOptions) ([]byte, erro
 
 // EnsureWithResult ensures the executable node and returns its outcome without reporting it.
 func (e Exec) EnsureWithResult(ctx Context) (ResultCode, error) {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
-		return EnsureFailed, err
-	}
-	if !ctx.ensurePolicy().allowsExec() {
-		return EnsureSkippedPolicy, nil
-	}
-	err := e.Ensure(ctx)
-	result := EnsureEnsured
-	if err != nil {
-		result = EnsureFailed
-	}
-	return result, err
+	return ensureExecutable(e, ctx)
 }
 
 func (e Exec) executableMode(ctx Context) os.FileMode {

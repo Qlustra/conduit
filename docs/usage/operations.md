@@ -4,7 +4,22 @@ Conduit separates layout declaration from filesystem operations. `ComposeLayout`
 paths without touching the filesystem. Local `Ensure`, `Load`, `Observe`, and `Save` act on one node.
 Choose the nodes and operations explicitly.
 
-## Ensure known nodes
+## Ensure a topology
+
+`conduit.Ensure(target, ctx)` projects declared handlers and cached collection members onto disk. For each collection,
+it ensures the root, calls its optional Seed even when the root already exists or its directory kind is excluded,
+then descends cached members, including members Seed added. For an eligible missing leaf it invokes the outer subject's
+custom Seed, or its typed default adapter, before local materialization. Existing content-bearing entries are preserved;
+no deep Default or Render pass is performed. Seed hooks own their side effects and repeated-call behavior.
+
+`EnsureNone` validates the ensure policy and returns complete without navigating or doing IO. Other kind exclusions are
+reported as skips and do not make completion incomplete. Existing entries, including create-race collisions, report
+`EffectAlreadySatisfied` and complete successfully without claiming that cached intent was persisted. A successful new
+content-bearing initialization accepts fresh baseline evidence and marks memory synced, even for an absent Format cache;
+it does not install a typed zero. Failures stop traversal without rolling back earlier effects. Filesystem observations
+are separate acquisitions, not a snapshot, and exclusive creation does not protect against hostile parent-path changes.
+
+## Ensure known nodes locally
 
 Call `Ensure(ctx)` on each known node that should be materialized. For a
 composed struct, this means selecting its node fields explicitly:
@@ -26,6 +41,15 @@ if err := ws.Config.Ensure(conduit.DefaultContext); err != nil {
 Ensure policy and modes come from `Context`. A node-level call handles only the
 receiver; it does not inspect sibling fields or infer which paths make up a
 topology.
+
+Local Ensure does not call Seed. A missing Format writes its cached value, or empty bytes when its cache is absent;
+successful initialization observes and accepts the baseline and marks memory synced without inventing cached content.
+An existing file or link is preserved without accepting a baseline or marking memory synced. A missing link requires a
+cached target, which may be dangling. File creation uses the selected write and temporary-file policies without replacing
+an existing entry. Executable Ensure also applies executable mode to an existing file.
+
+`EnsureWithResult` distinguishes a newly created entry (`EnsureEnsured`), an existing entry (`EffectAlreadySatisfied`),
+and a kind excluded by policy (`EnsureSkippedPolicy`); failures return `EnsureFailed`. Local hooks do not report.
 
 Slots manage cached members. `At(name)` retrieves a cached member or composes
 and caches that named member without ensuring it. Ensure the slot root and

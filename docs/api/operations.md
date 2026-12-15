@@ -50,6 +50,13 @@ Report entries describe individual effects, including `EffectApplied`, `EffectAl
 A preserved effect may be successful but incomplete; a non-nil entry error indicates failure.
 The framework orchestration layer owns recording built-in outcomes once; local hooks do not report automatically.
 
+`Ensure(target, ctx) (Completion, error)` seeds eligible missing leaves and materializes the existing topology without
+replacing existing entries. It ensures each collection root, seeds the collection even when its root already exists or
+the directory kind is excluded, and then descends cached members. `EnsureNone` performs no navigation or IO. Existing
+entries and kind exclusions complete successfully; an existing content-bearing entry or create collision does not accept a
+baseline or mark memory synced. A new content-bearing entry does so only after successful post-observation. Ensure does not
+implicitly Default or Render, and a failure can leave earlier effects or a partial direct-write destination.
+
 `Status(target, ctx)` refreshes observations over existing topology without changing content, membership, or baselines.
 `Load(target, ctx)` preflights existing topology and eligible unaccounted slot entries before installing content.
 It never adopts members or accepts baselines. Ignored unaccounted entries are outside the requested effect and do not make
@@ -317,7 +324,7 @@ Description:
 
 Constants:
 
-- ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
+- ensure results: `EnsureEnsured` (created), `EffectAlreadySatisfied` (existing entry), `EnsureSkippedPolicy`, `EnsureFailed`
 - load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
 - Save results use general effect results, including `EffectPreservedUnverifiable`
 - validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`

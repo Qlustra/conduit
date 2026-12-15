@@ -166,16 +166,8 @@ func (d Dir) Empty(ctx Context) error {
 
 // Ensure creates the directory tree using ctx.DirMode.
 func (d Dir) Ensure(ctx Context) error {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
-		return err
-	}
-	if !ctx.ensurePolicy().allowsDir() {
-		return nil
-	}
-	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
-		return err
-	}
-	return os.MkdirAll(d.path, ctx.DirMode)
+	_, err := d.EnsureWithResult(ctx)
+	return err
 }
 
 // Copy
