@@ -16,8 +16,8 @@ const (
 	DiskPresent
 )
 
-// MemoryState records what a stateful node currently knows about its in-memory
-// value.
+// MemoryState records the state of a stateful node's in-memory intent.
+// It does not by itself establish whether a cached value is present.
 type MemoryState uint8
 
 const (
@@ -28,7 +28,9 @@ const (
 	// it does not prove alignment with a separate observation or current disk state.
 	MemoryLoaded
 
-	// MemorySynced means in-memory content was written to disk by Conduit.
+	// MemorySynced means Save fulfilled the intent, either by applying a write
+	// and observing afterward or by verifying it was already satisfied. It does
+	// not require a cached value or prove equality with current disk state.
 	MemorySynced
 
 	// MemoryDirty means in-memory content was set or changed after load or sync.

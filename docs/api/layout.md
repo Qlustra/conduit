@@ -8,7 +8,11 @@ File, Dir, Link and the three slot types provide `Observe(Context)` and `Observa
 last published value snapshot respectively. Slot observation belongs to the actual directory root; `Root()` returns a copy.
 Facts in a snapshot can require separate filesystem calls and need not describe one atomic state.
 Snapshots are last-known evidence, not filesystem locks: other handles, processes, and legacy value-receiver IO can change
-disk without updating them. Rebinding discards evidence, and copies, including narrowed link views, remain independent.
+disk without updating them. Observations are last-established evidence, not live truth; failed acquisition retains earlier
+evidence. Save publishes successful pre-decision and post-write observations, but a failed effect or post-write acquisition
+does not erase earlier evidence or advance the baseline. Its result reports the outcome separately. Direct Format.Write
+does not acquire evidence and retains the record on success or failure. Rebinding discards evidence, and copies, including
+narrowed link views, remain independent.
 
 `Observation` exposes presence, coverage, size, modification time, permission bits and checksum as value facts.
 Consult coverage before using a fact. `CompareObservations` evaluates selected criteria as `Aligned`, `Diverged`, or
@@ -478,7 +482,7 @@ Methods:
 - `MemoryState() MemoryState`: returns the cached memory state
 - `HasKnownDiskState() bool`: reports whether disk state has been observed
 - `WasObservedOnDisk() bool`: reports whether the last disk observation found a symlink
-- `HasBeenLoaded() bool`: reports whether target state has been loaded, synced, or dirtied in memory
+- `HasKnownMemoryState() bool`: reports whether memory state is not unknown; use `HasContent` to test target presence
 - `IsDirty() bool`: reports whether the cached target has been modified in memory since load or sync
 
 Notable behavior:
@@ -1018,7 +1022,8 @@ Constants:
 - `MemoryUnknown`: no meaningful in-memory content is currently loaded
 - `MemoryLoaded`: in-memory content originated in a successful disk read; it does not establish alignment with a separate
   observation or current disk state
-- `MemorySynced`: in-memory content was written to disk by Conduit
+- `MemorySynced`: Save fulfilled intent by applying and observing a write, or verifying it was already satisfied; it does
+  not require cached content or prove current disk equality. A Format's absent cache represents empty-byte intent
 - `MemoryDirty`: in-memory content was set or changed after load or sync
 
 ### `ValidateOptions`
@@ -1151,7 +1156,7 @@ Exposed API:
 - `MemoryState() MemoryState`: returns current memory-state metadata
 - `HasKnownDiskState() bool`: reports whether disk state is not unknown
 - `WasObservedOnDisk() bool`: reports whether the last known disk state is present
-- `HasBeenLoaded() bool`: reports whether memory state has reached loaded, synced, or dirty
+- `HasKnownMemoryState() bool`: reports whether memory state is not unknown; use `HasContent` to test value presence
 - `IsDirty() bool`: reports whether memory state is dirty
 
 ### `Interfaces`

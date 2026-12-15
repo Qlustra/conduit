@@ -43,8 +43,8 @@ func TestFormatSetClearAndGetTrackMemoryState(t *testing.T) {
 	if !f.IsDirty() {
 		t.Fatalf("IsDirty() = false, want true")
 	}
-	if !f.HasBeenLoaded() {
-		t.Fatalf("HasBeenLoaded() = false, want true")
+	if !f.HasKnownMemoryState() {
+		t.Fatalf("HasKnownMemoryState() = false, want true")
 	}
 
 	f.Clear()

@@ -28,9 +28,7 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 		}
 		if bytes.Equal(data, disk) {
 			f.acceptBaseline(o)
-			if f.content != nil {
-				f.markSynced()
-			}
+			f.markSynced()
 			return EffectAlreadySatisfied, nil
 		}
 	}
@@ -41,7 +39,6 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 	if err := validateWritePolicies(ctx); err != nil {
 		return EffectFailed, err
 	}
-	f.applyObservation(Observation{})
 	if err := f.File.WriteBytes(data, ctx); err != nil {
 		return EffectFailed, err
 	}
@@ -50,8 +47,6 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 		return EffectFailed, err
 	}
 	f.acceptBaseline(post)
-	if f.content != nil {
-		f.markSynced()
-	}
+	f.markSynced()
 	return EffectApplied, nil
 }

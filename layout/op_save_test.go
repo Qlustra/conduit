@@ -76,15 +76,25 @@ func TestSaveEmptyAndCriteria(t *testing.T) {
 	if result, err := f.Save(DefaultContext); err != nil || result != EffectApplied {
 		t.Fatalf("%v %v", result, err)
 	}
-	if f.HasContent() || f.MemoryState() != MemoryUnknown {
-		t.Fatal("invented cached content")
+	if f.HasContent() || f.MemoryState() != MemorySynced || !f.HasKnownMemoryState() || f.IsDirty() {
+		t.Fatal("empty intent did not sync without cached content")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) != 0 {
 		t.Fatalf("%q %v", data, err)
 	}
+	f.Clear()
+	if f.HasContent() || f.MemoryState() != MemoryUnknown || f.HasKnownMemoryState() {
+		t.Fatal("clear did not reset memory state")
+	}
+	if result, err := f.Save(DefaultContext); err != nil || result != EffectAlreadySatisfied {
+		t.Fatalf("%v %v", result, err)
+	}
+	if f.HasContent() || f.MemoryState() != MemorySynced || !f.HasKnownMemoryState() {
+		t.Fatal("verified empty intent did not sync without cached content")
+	}
 	f.Set("")
-	if result, err := f.Save(DefaultContext); err != nil || result != EffectAlreadySatisfied || f.MemoryState() != MemorySynced {
+	if result, err := f.Save(DefaultContext); err != nil || result != EffectAlreadySatisfied || f.MemoryState() != MemorySynced || !f.HasContent() {
 		t.Fatalf("%v %v", result, err)
 	}
 
@@ -163,6 +173,28 @@ func TestSavePreserveAndFirstFailure(t *testing.T) {
 	}
 	if _, err := f.Save(DefaultContext); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSaveAbsentContentDeclineAndFailurePreserveMemory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state")
+	if err := os.WriteFile(path, []byte("disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var f Format[string, stringCodec]
+	f.ComposePath(path)
+	ctx := DefaultContext
+	ctx.SaveExistingPolicy = SaveExistingPreserve
+	if result, err := f.Save(ctx); err != nil || result != EffectPreservedPolicy {
+		t.Fatalf("%v %v", result, err)
+	}
+	ctx.SaveExistingPolicy = SaveExistingOverwrite
+	ctx.WritePolicy = 0
+	if result, err := f.Save(ctx); err == nil || result != EffectFailed {
+		t.Fatalf("%v %v", result, err)
+	}
+	if f.HasContent() || f.MemoryState() != MemoryUnknown || f.HasKnownMemoryState() {
+		t.Fatal("decline or failure changed absent memory")
 	}
 }
 
@@ -295,12 +327,70 @@ func TestSaveAtomicStagingFailureRetainsBaseline(t *testing.T) {
 	if result, err := f.Save(ctx); result != EffectFailed || err == nil {
 		t.Fatalf("%v %v", result, err)
 	}
-	if f.Baseline() != o {
-		t.Fatal("failed write advanced baseline")
+	if f.Baseline() != o || f.Observation() != o || f.MemoryState() != MemoryDirty {
+		t.Fatal("failed write changed evidence or memory")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != "old" {
 		t.Fatalf("%q %v", data, err)
+	}
+}
+
+func TestLinkSaveFailureRetainsFreshObservation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "link")
+	var l Link
+	l.ComposePath(path)
+	baseline, err := l.Observe(DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AcceptBaseline(baseline); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("old", path); err != nil {
+		t.Fatal(err)
+	}
+	l.SetTarget("invalid\x00target")
+	ctx := DefaultContext
+	ctx.ConflictPolicy = ConflictPreferMemoryState
+	result, err := l.Save(ctx)
+	if result != EffectFailed || err == nil {
+		t.Fatalf("%v %v", result, err)
+	}
+	if l.Observation().DiskState() != DiskPresent || l.Baseline() != baseline || l.MemoryState() != MemoryDirty || l.MustTarget() != "invalid\x00target" {
+		t.Fatal("failure did not retain fresh observation, baseline, and target")
+	}
+}
+
+func TestFormatWriteRetainsObservation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	var f Format[string, stringCodec]
+	f.ComposePath(path)
+	o, err := f.Observe(DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AcceptBaseline(o); err != nil {
+		t.Fatal(err)
+	}
+	f.Set("cached")
+	if err := f.Write("written", DefaultContext); err != nil {
+		t.Fatal(err)
+	}
+	if f.Observation() != o || f.Baseline() != o || f.MemoryState() != MemoryDirty || f.MustGet() != "cached" {
+		t.Fatal("successful direct write changed retained state")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write("fails", DefaultContext); err == nil {
+		t.Fatal("expected direct write failure")
+	}
+	if f.Observation() != o || f.Baseline() != o || f.MemoryState() != MemoryDirty || f.MustGet() != "cached" {
+		t.Fatal("failed direct write changed retained state")
 	}
 }
 
@@ -329,7 +419,7 @@ func TestSaveDirectWritePermissionFailure(t *testing.T) {
 	if result != EffectFailed || !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("%v %v", result, err)
 	}
-	if f.Baseline() != baseline || f.Observation().DiskState() != DiskUnknown || f.MemoryState() != MemoryDirty {
+	if f.Baseline() != baseline || f.Observation() != baseline || f.MemoryState() != MemoryDirty {
 		t.Fatal("failed direct write changed protective or memory state")
 	}
 }
@@ -367,8 +457,8 @@ func TestSavePostWriteObservationPermissionFailure(t *testing.T) {
 			if result != EffectFailed || !errors.Is(err, os.ErrPermission) {
 				t.Fatalf("%v %v", result, err)
 			}
-			if f.Baseline() != old || f.Observation().DiskState() != DiskUnknown || f.MemoryState() != MemoryDirty {
-				t.Fatal("failed post-write observation published or accepted evidence")
+			if f.Baseline() != old || f.Observation().DiskState() != DiskMissing || f.MemoryState() != MemoryDirty {
+				t.Fatal("failed post-write observation did not retain pre-write evidence and state")
 			}
 			info, err := os.Stat(path)
 			if err != nil || info.Size() != int64(len("written")) {
@@ -376,4 +466,21 @@ func TestSavePostWriteObservationPermissionFailure(t *testing.T) {
 			}
 		})
 	}
+	t.Run("absent-content", func(t *testing.T) {
+		path := filepath.Join(root, "empty")
+		var f Format[string, stringCodec]
+		f.ComposePath(path)
+		ctx := DefaultContext
+		ctx.FileMode = 0
+		result, err := f.Save(ctx)
+		if result != EffectFailed || !errors.Is(err, os.ErrPermission) {
+			t.Fatalf("%v %v", result, err)
+		}
+		if f.HasContent() || f.MemoryState() != MemoryUnknown || f.HasKnownMemoryState() || f.Baseline().DiskState() != DiskUnknown || f.Observation().DiskState() != DiskMissing {
+			t.Fatal("post-write failure changed absent memory or baseline")
+		}
+		if info, err := os.Stat(path); err != nil || info.Size() != 0 {
+			t.Fatalf("written effect: %v %v", info, err)
+		}
+	})
 }

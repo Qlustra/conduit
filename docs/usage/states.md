@@ -23,7 +23,8 @@ Those combinations are expected. `Load`, `Observe`, `Set`, and `Save` are distin
 
 ## Disk state
 
-Disk state answers one question: what do we currently know about the file on disk?
+Disk state records the last established evidence about the file, not live truth about the filesystem.
+It can become stale after external changes or a write attempt.
 
 Values:
 
@@ -41,26 +42,35 @@ How disk state changes:
 - `Clear` and `Unload` do not change it
 - `Set` does not change it
 
+Failed observation preserves earlier evidence; it does not turn an error into absence or unknown state.
+Save publishes its successful pre-decision observation even if a later effect fails, and publishes a post-write
+observation only when that acquisition succeeds. A failed post-write observation leaves the earlier evidence and
+protective baseline intact and does not sync memory, even if the write changed disk.
+Direct `Format.Write` performs no observation and leaves the record unchanged on success or failure.
+The operation result reports the outcome; the retained record reports what was last established.
+The observation transitions below also apply to successful observations performed inside Load and Save.
+
 ```mermaid
 stateDiagram
   [*] --> DiskUnknown
-  DiskUnknown --> DiskMissing: Observe(ctx) / Load() missing / Delete(ctx)
-  DiskUnknown --> DiskPresent: Observe(ctx) / Load() present / Save()
-  DiskMissing --> DiskMissing: Observe(ctx) / Load() missing / Delete(ctx)
-  DiskMissing --> DiskPresent: Observe(ctx) / Load() present / Save()
-  DiskPresent --> DiskMissing: Observe(ctx) / Load() missing / Delete(ctx)
-  DiskPresent --> DiskPresent: Observe(ctx) / Load() present / Save()
+  DiskUnknown --> DiskMissing: Observe(ctx) missing / successful Delete(ctx)
+  DiskUnknown --> DiskPresent: Observe(ctx) present
+  DiskMissing --> DiskMissing: Observe(ctx) missing / successful Delete(ctx)
+  DiskMissing --> DiskPresent: Observe(ctx) present
+  DiskPresent --> DiskMissing: Observe(ctx) missing / successful Delete(ctx)
+  DiskPresent --> DiskPresent: Observe(ctx) present
 ```
 
 ## Memory state
 
-Memory state answers a different question: what do we currently know about the in-memory value?
+Memory state describes the state of in-memory intent, independently of whether a cached value is present.
 
 Values:
 
 - `MemoryUnknown`: no meaningful in-memory content is currently loaded
 - `MemoryLoaded`: content was loaded from disk
-- `MemorySynced`: cached content was successfully saved or independently verified already present
+- `MemorySynced`: Save fulfilled intent by applying and observing a write, or by verifying it was already satisfied;
+  it does not require cached content or prove equality with current disk state
 - `MemoryDirty`: content exists in memory and has been set or changed since the last load or sync
 
 How memory state changes:
@@ -70,17 +80,21 @@ How memory state changes:
 - `Load` clears it on a missing file only when stale-clear is selected
 - `LoadOrInit` sets it to `MemoryDirty` only when the file is missing and the default is installed in memory
 - `Set` sets it to `MemoryDirty`
-- successful `Save` sets it to `MemorySynced` when content is cached
+- applied `Save` sets it to `MemorySynced` after successful post-write observation; verified fulfillment does so without a write
 - `Clear`, `Unload`, and `Delete` set it to `MemoryUnknown`
 - `Observe` does not change it
-- `Save` without cached content writes empty bytes and leaves memory unknown
-- a policy-preserved Save leaves memory unchanged
+- `Save` without cached content intends empty bytes; syncing does not create a cached value
+- a policy-preserved or failed Save leaves memory unchanged
+
+`HasKnownMemoryState` tests whether memory state is not unknown; it does not imply a disk read or a cached value.
+Use `HasContent` for presence.
 
 ```mermaid
 stateDiagram
   [*] --> MemoryUnknown
   MemoryUnknown --> MemoryLoaded: Load() present
   MemoryUnknown --> MemoryDirty: Set() / LoadOrInit() missing
+  MemoryUnknown --> MemorySynced: Save() empty intent
   MemoryLoaded --> MemoryLoaded: Load() present
   MemoryLoaded --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
   MemoryLoaded --> MemoryDirty: Set()
@@ -110,7 +124,7 @@ The table below focuses on `Format[T]` behavior.
 | `LoadOrInit()` missing     | set to missing      | policy-dependent      | clear and initialize, preserve, or fail |
 | `Set(value)`              | unchanged           | set to dirty          | replace content in memory       |
 | `Save()` with content     | observed            | synced on success     | write or verify content         |
-| `Save()` without content  | observed            | unknown               | write or verify empty bytes     |
+| `Save()` without content  | observed            | synced on success     | write or verify empty bytes; cache remains absent |
 | `Clear()`                 | unchanged           | set to unknown        | clear content                   |
 | `Unload()`                | unchanged           | set to unknown        | clear content                   |
 | `Delete(ctx)`             | set to missing      | set to unknown        | delete file and clear content   |
@@ -130,7 +144,7 @@ _, _ = svc.Config.Observe(conduit.DefaultContext)
 
 After this:
 
-- disk state reflects whether the file exists
+- disk state records whether the file existed when successfully observed
 - memory state is still dirty
 - the in-memory value is still `preview:3000`
 
@@ -192,10 +206,10 @@ That makes it the only state-changing operation here that explicitly updates bot
 | unknown | unknown  | freshly composed, or state was reset                     |
 | present | unknown  | observed on disk, not currently loaded                   |
 | present | loaded   | loaded from disk and unchanged since load                |
-| present | synced   | written successfully by Conduit                          |
-| present | dirty    | disk exists, but memory has diverged                     |
-| missing | unknown  | confirmed absent and nothing loaded                      |
-| missing | dirty    | default or new value prepared in memory, not yet written |
+| present | synced   | intent written and observed, or verified already present |
+| present | dirty    | last observed present; cached intent was set or changed   |
+| missing | unknown  | last established absent; memory state unknown            |
+| missing | dirty    | last established absent; cached intent was set or changed |
 
 ## Relationship to the API docs
 

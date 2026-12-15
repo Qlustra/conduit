@@ -108,8 +108,8 @@ func (f Format[T, C]) codec() C {
 
 // Write marshals value and writes it directly to disk.
 //
-// Write does not update cached content or the protective baseline. It discards
-// current evidence before attempting IO, which may partially change disk.
+// Write does not update cached content, observation, or the protective baseline.
+// Retained evidence may no longer describe disk after the attempt.
 func (f *Format[T, C]) Write(value T, ctx Context) error {
 	if err := validateWritePolicies(ctx); err != nil {
 		return err
@@ -118,7 +118,6 @@ func (f *Format[T, C]) Write(value T, ctx Context) error {
 	if err != nil {
 		return err
 	}
-	f.applyObservation(Observation{})
 	return f.File.WriteBytes(data, ctx)
 }
 
@@ -243,10 +242,10 @@ func (f Format[T, C]) WasObservedOnDisk() bool {
 	return f.current.disk == DiskPresent
 }
 
-// HasBeenLoaded reports whether memory state has progressed beyond
-// MemoryUnknown.
-func (f Format[T, C]) HasBeenLoaded() bool {
-	return f.memory == MemoryLoaded || f.memory == MemorySynced || f.memory == MemoryDirty
+// HasKnownMemoryState reports whether memory state is something other than
+// MemoryUnknown. It does not imply a cached value is present; use HasContent.
+func (f Format[T, C]) HasKnownMemoryState() bool {
+	return f.memory != MemoryUnknown
 }
 
 // IsDirty reports whether the cached value was set or changed in memory since

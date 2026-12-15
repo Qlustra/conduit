@@ -56,7 +56,10 @@ Useful read-side methods:
 - `Get() (T, bool)`
 - `MustGet() T`
 - `HasContent() bool`
-- `HasBeenLoaded() bool`
+- `HasKnownMemoryState() bool`
+
+`HasKnownMemoryState` reports whether memory state is not unknown; it does not imply `HasContent` or a disk read.
+An absent cache can be synced after Save writes or verifies its empty-byte intent.
 
 `LoadOrInit` is useful for "load if present, otherwise start with this default":
 
@@ -128,7 +131,7 @@ The important behavioral rules are:
 
 - `Set` marks the value dirty.
 - `Load` marks the value loaded when the file exists.
-- `Save` marks present cached content synced after a successful write or verified fulfillment.
+- `Save` marks intent synced after a successful write and post-write observation, or verified fulfillment, even when the cache is absent.
 - `Observe` updates disk evidence without overwriting cached content or the baseline.
 - loading a missing file preserves, clears, or rejects cached content according to stale policy.
 

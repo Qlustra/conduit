@@ -38,7 +38,6 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
 		return EffectFailed, err
 	}
-	l.applyObservation(Observation{})
 	if err := l.replace(*l.target); err != nil {
 		return EffectFailed, err
 	}

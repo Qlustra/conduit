@@ -280,10 +280,10 @@ func (l Link) WasObservedOnDisk() bool {
 	return l.current.disk == DiskPresent
 }
 
-// HasBeenLoaded reports whether memory state has progressed beyond
-// MemoryUnknown.
-func (l Link) HasBeenLoaded() bool {
-	return l.memory == MemoryLoaded || l.memory == MemorySynced || l.memory == MemoryDirty
+// HasKnownMemoryState reports whether memory state is something other than
+// MemoryUnknown. Use HasContent to check whether a target is cached.
+func (l Link) HasKnownMemoryState() bool {
+	return l.memory != MemoryUnknown
 }
 
 // IsDirty reports whether the cached target has changed since load or sync.
