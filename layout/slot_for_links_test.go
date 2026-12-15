@@ -60,7 +60,7 @@ func TestLinkSlotDeleteRemovesSymlinkAndCache(t *testing.T) {
 	}
 	item.SetTarget("docs/README.md")
 
-	if _, err := item.Sync(DefaultContext); err != nil {
+	if _, err := item.Save(DefaultContext); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
 	if err := slot.Delete("README", DefaultContext); err != nil {
@@ -209,7 +209,7 @@ func TestLinkSlotSupportsTypedLinkVariants(t *testing.T) {
 	}
 	readme.SetTarget("docs/README.md")
 
-	if _, err := readme.Sync(DefaultContext); err != nil {
+	if _, err := readme.Save(DefaultContext); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
 	if got := files.MustAt("README").MemoryState(); got != MemorySynced {

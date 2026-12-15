@@ -66,7 +66,7 @@ func (c EnvCodec) Unmarshal(data []byte) (map[string]string, error) {
 
 // EnvFile is a Format that stores managed .env content as map[string]string.
 //
-// Load accepts godotenv-compatible input syntax. Save and Sync normalize the
+// Load accepts godotenv-compatible input syntax. Save normalizes the
 // file back to managed key/value content and do not preserve comments,
 // duplicate entries, original quoting, or separator style.
 type EnvFile struct {

@@ -31,7 +31,7 @@ func (e Entry) IsError() bool {
 // outcome.
 func (e Entry) IsSkipped() bool {
 	switch e.Result {
-	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EnsureSkippedPolicy, LoadNotApplicable, SyncNotApplicable, SyncSkippedNoContent, SyncSkippedPolicy, ValidateNotApplicable:
+	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EffectPreservedUnverifiable, EnsureSkippedPolicy, LoadNotApplicable, ValidateNotApplicable:
 		return true
 	default:
 		return false
@@ -57,6 +57,8 @@ func (e Entry) ResultName() string {
 		return "preserved_conflict"
 	case EffectPreservedPolicy:
 		return "preserved_policy"
+	case EffectPreservedUnverifiable:
+		return "preserved_unverifiable"
 	case EffectFailed:
 		return "failed"
 	}
@@ -81,21 +83,6 @@ func (e Entry) ResultName() string {
 		case LoadNotApplicable:
 			return "not_applicable"
 		case LoadFailed:
-			return "failed"
-		}
-	case OpSync:
-		switch e.Result {
-		case SyncWritten:
-			return "written"
-		case SyncTraversed:
-			return "traversed"
-		case SyncNotApplicable:
-			return "not_applicable"
-		case SyncSkippedNoContent:
-			return "skipped_no_content"
-		case SyncSkippedPolicy:
-			return "skipped_policy"
-		case SyncFailed:
 			return "failed"
 		}
 	case OpValidate:

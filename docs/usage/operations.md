@@ -1,7 +1,7 @@
 # Operations usage
 
 Conduit separates layout declaration from filesystem operations. `ComposeLayout` binds
-paths without touching the filesystem. Local `Ensure`, `Load`, `Observe`, and `Sync` act on one node.
+paths without touching the filesystem. Local `Ensure`, `Load`, `Observe`, and `Save` act on one node.
 Choose the nodes and operations explicitly.
 
 ## Ensure known nodes
@@ -51,7 +51,7 @@ if err := svc.Config.Ensure(conduit.DefaultContext); err != nil {
 `FileSlot[T]`, and `LinkSlot[T]` expose `At`. `Slot[T]` and `FileSlot[T]` have
 no `Add`. `LinkSlot[T].Add` ensures the slot root and obtains
 or composes and caches its link, without creating the link itself. Set its target
-and call the link node's `Sync(ctx)` to materialize the link entry.
+and call the link node's `Save(ctx)` to materialize the link entry.
 
 ## Other shallow operations
 
@@ -64,21 +64,21 @@ For existing topology use `conduit.Status(target, ctx)` to refresh observations,
 preflight and load cached members without adopting new membership. Both return completion and error independently.
 
 Stateful nodes such as format-backed files, text templates, and links provide a
-local `Sync(ctx)` operation:
+local `Save(ctx)` operation:
 
 ```go
-result, err := svc.Config.Sync(conduit.DefaultContext)
+result, err := svc.Config.Save(conduit.DefaultContext)
 if err != nil {
 	return err
 }
-if result == conduit.SyncSkippedPolicy {
+if result == conduit.EffectPreservedPolicy {
 	// this node was checked, but nothing was written
 }
 ```
 
-`Sync` writes only the receiver, subject to `ctx.SyncPolicy`. To sync multiple
-known nodes, call `Sync` on each. Local calls do not automatically invoke a
-`Context.Reporter`.
+Local `Save` affects only the receiver and does not automatically invoke a `Context.Reporter`.
+`conduit.Save` traverses existing topology; `conduit.AcceptBaseline` deliberately accepts fresh evidence without writing.
+Observations and payload reads are independent and are not an atomic snapshot.
 
 ## Render and Validate through a layout
 
@@ -140,7 +140,9 @@ ctx := conduit.Context{
 	FileMode:         0o644,
 	ExecMode:         0o755,
 	EnsurePolicy:     conduit.EnsureAll,
-	SyncPolicy:       conduit.SyncRewrite,
+	ObservationPolicy: conduit.ObserveAll,
+	SaveExistingPolicy: conduit.SaveExistingOverwrite,
+	ConflictPolicy: conduit.ConflictFail,
 	PathSafetyPolicy: conduit.PathSafetyRejectSymlinkParents,
 	WritePolicy:      conduit.WriteDirect,
 	TempFilePlacement: conduit.TempFileSystem,
@@ -152,7 +154,8 @@ ctx := conduit.Context{
 - `FileMode` controls regular files.
 - `ExecMode` controls `Exec` files.
 - `EnsurePolicy` controls which node kinds node-level `Ensure` may materialize.
-- `SyncPolicy` controls which stateful memory states a node's `Sync` may write, with optional extra disk-state filters.
+- `SaveExistingPolicy` controls whether existing destinations may be overwritten.
+- `ObservationPolicy` and `ConflictPolicy` govern the retained-baseline guard.
 - `PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
 - `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`.
 - `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file.
@@ -161,23 +164,14 @@ ctx := conduit.Context{
 
 Zero policy values are unspecified for Ensure, path safety, writing, and atomic staging. An operation validates the
 policies relevant to its effect; for example, direct writing ignores staging placement. A denied Ensure kind does not
-require write or path policies. Use `DefaultContext` for the explicitly selected default profile. Local Sync's existing
-policy is not the future guarded deep Save contract.
+require write or path policies. Use `DefaultContext` for the explicitly selected default profile.
 
-Available ensure policy bits: `EnsureDirs`, `EnsureFiles`, `EnsureExecs`, and `EnsureSyncables`.
+Available ensure policy bits: `EnsureDirs`, `EnsureFiles`, `EnsureExecs`, and `EnsureStateful`.
 
 Available ensure policy presets: `EnsureAll`, `EnsureScaffold`, and `EnsureNone`.
 
-Available sync policies:
-
-- `SyncRewrite`: write loaded, dirty, and already-synced stateful content
-- `SyncIfDirty`: write only dirty stateful content
-- `SyncIfUnsynced`: write loaded and dirty stateful content, but skip already-synced content
-- `SyncIfMissing`: write only when the file was last observed missing
-
-Sync filters combine memory-state bits (`SyncOnLoaded`, `SyncOnSynced`, `SyncOnDirty`) and disk-state bits
-(`SyncOnDiskUnknown`, `SyncOnDiskMissing`, `SyncOnDiskPresent`). If no memory-state bits are set, sync defaults to
-`SyncRewrite`; if no disk-state bits are set, sync does not restrict by disk state.
+Save checks actual content for convergence before applying preserve and conflict policies. Preserving an effect yields
+incomplete completion without necessarily returning an error. It does not provide create-only initialization.
 
 Available path safety policies: `PathSafetyRejectSymlinkParents` and `PathSafetyFollowSymlinks`.
 
@@ -185,7 +179,7 @@ Available write policies: `WriteDirect` and `WriteAtomicReplace`.
 
 Available atomic-write temp placements: `TempFileSystem`, `TempFileDir`, and `TempFileAdjacent`.
 
-`conduit.DefaultContext` uses `EnsureAll`, `SyncRewrite`, and `PathSafetyRejectSymlinkParents`, with modes `0o755`,
+`conduit.DefaultContext` uses `EnsureAll` and `PathSafetyRejectSymlinkParents`, with modes `0o755`,
 `0o644`, and `0o755` for directories, files, and executables respectively. `WritePolicy` defaults to `WriteDirect`,
 and `TempFilePlacement` defaults to `TempFileSystem` when atomic replacement is enabled.
 
@@ -217,26 +211,10 @@ if err := svc.Root.Ensure(conduit.DefaultContext); err != nil {
 	return err
 }
 svc.Config.Set(ServiceConfig{Name: "billing", Port: 8080})
-_, err = svc.Config.Sync(conduit.DefaultContext)
+_, err = svc.Config.Save(conduit.DefaultContext)
 return err
 ```
 
-Sync only dirty stateful content:
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfDirty
-_, _ = svc.Config.Sync(ctx)
-```
-
-Write only when the file was observed missing:
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfDirty | conduit.SyncOnDiskMissing
-_, _ = svc.Config.Sync(ctx)
-```
-
-The core rule is simple: Conduit never decides direction for you. Choose whether to ensure known nodes or sync each
+The core rule is simple: Conduit never decides direction for you. Choose whether to ensure known nodes or save each
 relevant stateful node. Node-level defaulting, rendering, and validation are invoked explicitly by their owners. Conduit
 supplies no recursive recipe engine for combining these operations.

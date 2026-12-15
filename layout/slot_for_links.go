@@ -255,7 +255,7 @@ func (s *LinkSlot[T]) MustAt(name string) *T {
 
 // Add ensures the slot root exists on disk, composes the item, and caches it.
 //
-// The link entry itself is still materialized by Sync.
+// The link entry itself is still materialized by Save.
 func (s *LinkSlot[T]) Add(name string, ctx Context) (*T, error) {
 	if err := validateSlotItemName("link slot item", name); err != nil {
 		return nil, err

@@ -18,19 +18,19 @@ const (
 	// EnsureExecs allows Exec materialization.
 	EnsureExecs
 
-	// EnsureSyncables allows stateful Syncer-backed nodes such as Format-backed
+	// EnsureStateful allows stateful nodes such as Format-backed
 	// typed files to materialize their own backing files during ensure.
-	EnsureSyncables
+	EnsureStateful
 
 	ensurePolicyNoneSentinel
 )
 
 const (
 	// EnsureAll preserves the library's historical ensure behavior.
-	EnsureAll EnsurePolicy = EnsureDirs | EnsureFiles | EnsureExecs | EnsureSyncables
+	EnsureAll EnsurePolicy = EnsureDirs | EnsureFiles | EnsureExecs | EnsureStateful
 
 	// EnsureScaffold materializes only raw filesystem scaffolding and skips
-	// stateful syncable nodes.
+	// stateful nodes.
 	EnsureScaffold EnsurePolicy = EnsureDirs | EnsureFiles | EnsureExecs
 
 	// EnsureNone disables ensure materialization explicitly.
@@ -117,6 +117,6 @@ func (p EnsurePolicy) allowsExec() bool {
 	return p.normalized()&EnsureExecs != 0
 }
 
-func (p EnsurePolicy) allowsSyncable() bool {
-	return p.normalized()&EnsureSyncables != 0
+func (p EnsurePolicy) allowsStateful() bool {
+	return p.normalized()&EnsureStateful != 0
 }

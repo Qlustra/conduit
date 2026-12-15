@@ -141,12 +141,12 @@ func TestLinkSyncCreatesSymlinkAndMarksSynced(t *testing.T) {
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 	link.SetTarget("configs/app.yaml")
 
-	result, err := link.Sync(DefaultContext)
+	result, err := link.Save(DefaultContext)
 	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	if result != SyncWritten {
-		t.Fatalf("Sync() result = %v, want %v", result, SyncWritten)
+	if result != EffectApplied {
+		t.Fatalf("Save() result = %v, want %v", result, EffectApplied)
 	}
 
 	target, err := os.Readlink(link.Path())
@@ -168,12 +168,9 @@ func TestLinkSyncWithoutTargetIsNoop(t *testing.T) {
 	var link Link
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 
-	result, err := link.Sync(DefaultContext)
-	if err != nil {
-		t.Fatalf("Sync() error = %v", err)
-	}
-	if result != SyncSkippedNoContent {
-		t.Fatalf("Sync() result = %v, want %v", result, SyncSkippedNoContent)
+	result, err := link.Save(DefaultContext)
+	if err != ErrSaveNoTarget || result != EffectFailed {
+		t.Fatalf("Save() = %v, %v, want missing target error", result, err)
 	}
 	if _, err := os.Lstat(link.Path()); !os.IsNotExist(err) {
 		t.Fatalf("os.Lstat() error = %v, want not-exist", err)
@@ -189,12 +186,12 @@ func TestLinkSyncRejectsNonSymlinkEntry(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	result, err := link.Sync(DefaultContext)
+	result, err := link.Save(DefaultContext)
 	if err == nil {
 		t.Fatal("Sync() error = nil, want non-nil")
 	}
-	if result != SyncFailed {
-		t.Fatalf("Sync() result = %v, want %v", result, SyncFailed)
+	if result != EffectFailed {
+		t.Fatalf("Save() result = %v, want %v", result, EffectFailed)
 	}
 }
 
@@ -203,7 +200,7 @@ func TestLinkDeleteRemovesSymlinkAndKeepsTargetKindChecksLocal(t *testing.T) {
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 	link.SetTarget("configs/app.yaml")
 
-	if _, err := link.Sync(DefaultContext); err != nil {
+	if _, err := link.Save(DefaultContext); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
 	if err := link.Delete(DefaultContext); err != nil {

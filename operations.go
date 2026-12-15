@@ -5,6 +5,16 @@ import (
 	"github.com/qlustra/conduit/layout"
 )
 
+// Save persists cached intent through the existing topology.
+func Save(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.Save(target, ctx)
+}
+
+// AcceptBaseline observes and accepts protective evidence without writing content.
+func AcceptBaseline(target any, ctx layout.Context) (layout.Completion, error) {
+	return operation.AcceptBaseline(target, ctx)
+}
+
 // Status acquires fresh observations over the existing topology without changing content or membership.
 func Status(target any, ctx layout.Context) (layout.Completion, error) {
 	return operation.Status(target, ctx)

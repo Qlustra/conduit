@@ -11,21 +11,19 @@ const (
 	// OpLoad identifies a load operation.
 	OpLoad
 
-	// OpSync identifies Sync.
-	OpSync Operation = 5
-
 	// OpValidate identifies validation.
 	OpValidate Operation = 6
 	// Operation names identify report entries; a name alone does not imply an
 	// implemented deep driver.
-	OpStatus  Operation = 7
-	OpRefresh Operation = 8
-	OpSave    Operation = 9
-	OpSeed    Operation = 10
-	OpClear   Operation = 11
-	OpEmpty   Operation = 12
-	OpReset   Operation = 13
-	OpRender  Operation = 14
+	OpStatus         Operation = 7
+	OpRefresh        Operation = 8
+	OpSave           Operation = 9
+	OpSeed           Operation = 10
+	OpClear          Operation = 11
+	OpEmpty          Operation = 12
+	OpReset          Operation = 13
+	OpRender         Operation = 14
+	OpAcceptBaseline Operation = 15
 )
 
 // String returns the lowercase operation name used in reports.
@@ -35,8 +33,6 @@ func (op Operation) String() string {
 		return "ensure"
 	case OpLoad:
 		return "load"
-	case OpSync:
-		return "sync"
 	case OpValidate:
 		return "validate"
 	case OpStatus:
@@ -45,6 +41,8 @@ func (op Operation) String() string {
 		return "refresh"
 	case OpSave:
 		return "save"
+	case OpAcceptBaseline:
+		return "accept_baseline"
 	case OpSeed:
 		return "seed"
 	case OpClear:

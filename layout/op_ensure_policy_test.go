@@ -42,14 +42,14 @@ func TestNodeEnsurePolicies(t *testing.T) {
 
 func TestEnsurePolicyHelpers(t *testing.T) {
 	policy := EnsureNone.
-		Allow(EnsureDirs | EnsureSyncables).
+		Allow(EnsureDirs | EnsureStateful).
 		Deny(EnsureDirs)
 
-	if policy != EnsureSyncables {
-		t.Fatalf("policy = %v, want EnsureSyncables", policy)
+	if policy != EnsureStateful {
+		t.Fatalf("policy = %v, want EnsureStateful", policy)
 	}
-	if policy.Has(EnsureSyncables) != true {
-		t.Fatal("policy.Has(EnsureSyncables) = false, want true")
+	if policy.Has(EnsureStateful) != true {
+		t.Fatal("policy.Has(EnsureStateful) = false, want true")
 	}
 	if policy.Has(EnsureDirs) != false {
 		t.Fatal("policy.Has(EnsureDirs) = true, want false")

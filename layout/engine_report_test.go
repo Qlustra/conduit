@@ -66,14 +66,14 @@ func TestReportRenderTreeMultipleEntriesSamePath(t *testing.T) {
 		Result: LoadLoaded,
 	})
 	report.Record(Entry{
-		Op:     OpSync,
+		Op:     OpSave,
 		Path:   path,
-		Result: SyncWritten,
+		Result: EffectApplied,
 	})
 
 	want := strings.Join([]string{
 		"`- workspace",
-		"   `- config.json [load:loaded] [sync:written]",
+		"   `- config.json [load:loaded] [save:applied]",
 	}, "\n")
 
 	if got := report.RenderTree(); got != want {
@@ -117,28 +117,28 @@ func TestReportRenderTreeTrimsSharedAbsolutePrefix(t *testing.T) {
 	base := filepath.Join(string(filepath.Separator), "tmp", "workspace", "project", "run")
 
 	report.Record(Entry{
-		Op:     OpSync,
+		Op:     OpSave,
 		Path:   filepath.Join(base, "codebase"),
-		Result: SyncNotApplicable,
+		Result: EffectPreservedPolicy,
 	})
 	report.Record(Entry{
-		Op:     OpSync,
+		Op:     OpSave,
 		Path:   filepath.Join(base, "codebase", ".gitignore"),
-		Result: SyncWritten,
+		Result: EffectApplied,
 	})
 	report.Record(Entry{
-		Op:     OpSync,
+		Op:     OpSave,
 		Path:   filepath.Join(base, "codebase", "source", "apps", "go"),
-		Result: SyncTraversed,
+		Result: EffectAlreadySatisfied,
 	})
 
 	want := strings.Join([]string{
 		"`- run",
-		"   `- codebase [sync:not_applicable]",
-		"      |- .gitignore [sync:written]",
+		"   `- codebase [save:preserved_policy]",
+		"      |- .gitignore [save:applied]",
 		"      `- source",
 		"         `- apps",
-		"            `- go [sync:traversed]",
+		"            `- go [save:already_satisfied]",
 	}, "\n")
 
 	if got := report.RenderTree(); got != want {

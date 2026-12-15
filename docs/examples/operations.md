@@ -21,7 +21,7 @@ svc.Config.Set(ServiceConfig{
 	Port: 8080,
 })
 
-_, _ = svc.Config.Sync(conduit.DefaultContext)
+_, _ = svc.Config.Save(conduit.DefaultContext)
 ```
 
 Why the sequence matters:
@@ -29,24 +29,11 @@ Why the sequence matters:
 - `ComposeLayout` binds paths
 - explicit `Ensure` calls materialize the known nodes
 - `At` composes one named dynamic child
-- `Config.Sync` persists that node's in-memory config
+- `Config.Save` persists that node's in-memory config
 
-## Sync only dirty content
+## Avoid unnecessary writes
 
-Goal: avoid rewriting typed files that are already loaded or already synced.
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfDirty
-
-_, _ = svc.Config.Sync(ctx)
-```
-
-Why the policy matters:
-
-- dirty typed files are written
-- loaded-but-unchanged typed files are skipped
-- already-synced typed files are skipped
+Save compares actual payload to intended content and completes without a write when they match.
 
 ## Work with one cached item
 
@@ -66,16 +53,15 @@ if svc.Config.HasContent() {
 	cfg := svc.Config.MustGet()
 	cfg.Port = 9090
 	svc.Config.Set(cfg)
-	_, err = svc.Config.Sync(conduit.DefaultContext)
+	_, err = svc.Config.Save(conduit.DefaultContext)
 }
 return err
 ```
 
 Use `svc.Config.Observe(conduit.DefaultContext)` to update disk evidence for
 that typed file without loading or replacing its cached content. This shallow
-operation does not enumerate other slot items. The subsequent local `Sync` call
-persists only that typed file; call `Sync` separately for any other relevant
-format-backed or link node. Deep `conduit.Load` traverses existing topology; it does not discover members or provide a
+operation does not enumerate other slot items. The subsequent local `Save` call
+persists only that typed file; deep `conduit.Save` traverses existing topology. Deep `conduit.Load` does not discover members or provide a
 higher-level recipe engine.
 
 ## Initialize defaults lazily
@@ -92,13 +78,10 @@ _, _ = svc.Config.LoadOrInit(ServiceConfig{
 	Port: 7000,
 }, loadCtx)
 
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfMissing
-
-_, _ = svc.Config.Sync(ctx)
+_, _ = svc.Config.Save(conduit.DefaultContext)
 ```
 
-This writes the default only after the file has been observed missing, and it skips later sync passes once the file exists.
+Save performs a fresh observation and its ordinary guards; it is not a create-only initialization primitive.
 
 ## Require force only when a file has meaningful content
 

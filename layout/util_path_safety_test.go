@@ -279,12 +279,12 @@ func TestLinkSyncRejectsSymlinkParentByDefault(t *testing.T) {
 	link.ComposePath(filepath.Join(linkParent, "config.link"))
 	link.SetTarget("configs/app.yaml")
 
-	result, err := link.Sync(DefaultContext)
+	result, err := link.Save(DefaultContext)
 	if err == nil {
 		t.Fatal("Sync() error = nil, want non-nil for symlink parent")
 	}
-	if result != SyncFailed {
-		t.Fatalf("Sync() result = %v, want %v", result, SyncFailed)
+	if result != EffectFailed {
+		t.Fatalf("Save() result = %v, want %v", result, EffectFailed)
 	}
 }
 

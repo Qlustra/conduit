@@ -17,7 +17,7 @@ func TestEnvFileSaveAndLoad(t *testing.T) {
 		"MESSAGE": "hello world",
 	})
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -74,7 +74,7 @@ func TestEnvFileLoadAcceptsRelaxedSyntaxAndNormalizesOnSave(t *testing.T) {
 		t.Fatalf("MustGet()[\"FOO\"] = %q, want %q", got["FOO"], "bar")
 	}
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -94,7 +94,7 @@ func TestEnvFilePreservesLiteralExpressionsAcrossRoundTrip(t *testing.T) {
 		"EXAMPLE_VAR": "${EXAMPLE_VAR:-default}",
 	})
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 

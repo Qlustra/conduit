@@ -100,7 +100,7 @@ if !env.Settings.HasContent() {
 	})
 }
 
-_, _ = env.Settings.Sync(conduit.DefaultContext)
+_, _ = env.Settings.Save(conduit.DefaultContext)
 ```
 
 Why TOML here:
@@ -138,7 +138,7 @@ Why EnvFile here:
 
 - good fit when the contract is really `map[string]string`
 - saves back to normalized managed `.env` content
-- keeps `.env` files in the same explicit load/set/sync lifecycle as the other formats
+- keeps `.env` files in the same explicit load/set/save lifecycle as the other formats
 
 Resolving defaults, process values, and file values:
 
@@ -222,7 +222,7 @@ if err != nil {
 	return err
 }
 notes.SetRendered(rendered)
-_, _ = notes.Sync(conduit.DefaultContext)
+_, _ = notes.Save(conduit.DefaultContext)
 ```
 
 Why `TextTemplate` here:
@@ -231,9 +231,9 @@ Why `TextTemplate` here:
 - render context stays separate from rendered file content
 - it fits scripts, README fragments, and other derived text artifacts
 
-## One-time defaults with sync policy
+## Defaults in memory
 
-Use typed defaults plus sync policy when a missing file should be initialized once and then left alone:
+Use typed defaults to prepare memory when a file is missing:
 
 ```go
 loadCtx := conduit.DefaultContext
@@ -243,14 +243,10 @@ _, _ = svc.Config.LoadOrInit(ServiceConfig{
 	Port: 7000,
 }, loadCtx)
 
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfMissing
-
-_, _ = svc.Config.Sync(ctx)
+_, _ = svc.Config.Save(conduit.DefaultContext)
 ```
 
 Why this works:
 
 - `LoadOrInit` keeps the default only in memory when the file is missing
-- `SyncIfMissing` writes only after disk has been observed missing
-- later sync passes skip the file once it exists
+- Save observes disk freshly and applies its normal guards; it is not create-only initialization

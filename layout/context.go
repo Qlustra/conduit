@@ -5,8 +5,8 @@ import "os"
 // Context carries per-operation filesystem modes, node-operation policies, write
 // behavior, and optional reporting hooks.
 type Context struct {
-	// ObservationPolicy controls local Observe and deep Status and Load.
-	// Load uses its stale, unaccounted and conflict policies; Refresh and deep Save remain future operations.
+	// ObservationPolicy controls Observe, Status, Load, Save and baseline acceptance.
+	// Load uses its stale, unaccounted and conflict policies; Refresh remains a future operation.
 	ObservationPolicy     ObservationPolicy
 	ConflictPolicy        ConflictPolicy
 	RefreshStalePolicy    RefreshStalePolicy
@@ -27,9 +27,6 @@ type Context struct {
 	// EnsurePolicy controls which node kinds node-level Ensure may materialize.
 	// Zero is unspecified.
 	EnsurePolicy EnsurePolicy
-
-	// SyncPolicy controls which cached values Sync may write.
-	SyncPolicy SyncPolicy
 
 	// PathSafetyPolicy controls whether mutating filesystem operations reject
 	// symlink parents during path resolution.
@@ -53,7 +50,7 @@ type Context struct {
 // and the policies of deep Status and Load and future operations.
 //
 // It creates directories with mode 0o755, regular files with 0o644,
-// executables with 0o755, uses EnsureAll behavior, uses SyncRewrite behavior,
+// executables with 0o755, uses EnsureAll behavior,
 // rejects symlink parents during mutating path resolution, and rewrites files
 // directly through WriteDirect. Atomic writes use system temporary storage.
 var DefaultContext = Context{
@@ -68,7 +65,6 @@ var DefaultContext = Context{
 	FileMode:              0o644,
 	ExecMode:              0o755,
 	EnsurePolicy:          EnsureAll,
-	SyncPolicy:            SyncRewrite,
 	PathSafetyPolicy:      PathSafetyRejectSymlinkParents,
 	WritePolicy:           WriteDirect,
 	TempFilePlacement:     TempFileSystem,
@@ -81,10 +77,6 @@ func (ctx Context) ensurePolicy() EnsurePolicy {
 func (ctx Context) withEnsurePolicy(policy EnsurePolicy) Context {
 	ctx.EnsurePolicy = policy
 	return ctx
-}
-
-func (ctx Context) syncPolicy() SyncPolicy {
-	return ctx.SyncPolicy
 }
 
 func (ctx Context) pathSafetyPolicy() PathSafetyPolicy {

@@ -2,8 +2,7 @@ package layout
 
 import "fmt"
 
-// SaveExistingPolicy selects how a future deep Save treats existing subjects.
-// It does not configure the existing local Format.Save method.
+// SaveExistingPolicy selects how Save treats existing subjects.
 type SaveExistingPolicy uint8
 
 const (

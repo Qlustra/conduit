@@ -152,7 +152,7 @@ func (f Format[T, C]) ReadIfExists() (T, bool, error) {
 // When stale-clear is selected and the source is missing, the cleared cache
 // receives the default and becomes dirty. Preserved results and errors from Load
 // are returned without initializing the cache.
-// Nothing is written until Save or Sync is called.
+// Nothing is written until Save is called.
 func (f *Format[T, C]) LoadOrInit(defaultValue T, ctx Context) (ResultCode, error) {
 	result, err := f.Load(ctx)
 	if err != nil {
@@ -165,33 +165,13 @@ func (f *Format[T, C]) LoadOrInit(defaultValue T, ctx Context) (ResultCode, erro
 	return result, nil
 }
 
-// Save writes the currently cached value to disk.
-//
-// Save fails when no cached content is present. On success it marks disk state
-// present and memory state synced.
-func (f *Format[T, C]) Save(ctx Context) error {
-	if f.content == nil {
-		return fmt.Errorf("file content is not loaded")
-	}
-	return f.saveLoaded(ctx)
-}
-
-func (f *Format[T, C]) saveLoaded(ctx Context) error {
-	if err := f.Write(*f.content, ctx); err != nil {
-		return err
-	}
-	f.applyPresenceObservation(expectFile, DiskPresent)
-	f.markSynced()
-	return nil
-}
-
 // EnsureWithResult materializes the backing file when the ensure policy allows
-// syncable nodes and returns its outcome without reporting it.
+// stateful nodes and returns its outcome without reporting it.
 func (f Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
 	if err := ctx.EnsurePolicy.validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.ensurePolicy().allowsSyncable() {
+	if !ctx.ensurePolicy().allowsStateful() {
 		return EnsureSkippedPolicy, nil
 	}
 
@@ -226,29 +206,6 @@ func (f Format[T, C]) HasContent() bool {
 func (f *Format[T, C]) Unload() {
 	f.content = nil
 	f.memory = MemoryUnknown
-}
-
-// Sync
-
-// Sync writes the cached value when content is present and ctx.SyncPolicy
-// allows the current memory and disk state.
-//
-// Sync returns a skip result instead of an error when no content is cached or
-// when policy excludes the current state.
-func (f *Format[T, C]) Sync(ctx Context) (ResultCode, error) {
-	if f.content == nil {
-		return SyncSkippedNoContent, nil
-	}
-	if err := ctx.SyncPolicy.validate(); err != nil {
-		return SyncFailed, err
-	}
-	if !ctx.syncPolicy().allows(f.memory, f.current.disk) {
-		return SyncSkippedPolicy, nil
-	}
-	if err := f.saveLoaded(ctx); err != nil {
-		return SyncFailed, err
-	}
-	return SyncWritten, nil
 }
 
 // States

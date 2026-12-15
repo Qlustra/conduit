@@ -71,7 +71,7 @@ result, err := service.YAML.LoadOrInit(ServiceConfig{
 
 When missing, stale-clear clears the cache and installs the default; stale-ignore preserves the cache and reports
 `EffectPreservedPolicy`, including when the cache is empty. Stale-fail returns an error. Stale-clear also replaces any
-dirty cached content. No value is written until `Save` or `Sync`.
+dirty cached content. No value is written until `Save`.
 
 For in-memory defaults, wrappers may implement `Default() T` and call `conduit.Seed`. A custom `Seed(layout.Context) error`
 hook takes precedence. Existing values, including zero values, are not replaced by the built-in typed fallback.
@@ -97,11 +97,10 @@ Other write-side methods:
 
 ## Persisting content
 
-There are three ways to write typed files:
+There are two ways to write typed files:
 
 - `Write(value, ctx)` marshals and writes a supplied value directly
-- `Save(ctx)` writes the cached value
-- `Sync(ctx)` writes the cached value when `ctx.SyncPolicy` allows the current memory and disk state, or returns a skip result otherwise
+- `Save(ctx)` persists cached intent with a baseline guard
 
 Example:
 
@@ -111,34 +110,12 @@ service.YAML.Set(ServiceConfig{
 	Port: 9000,
 })
 
-err := service.YAML.Save(conduit.DefaultContext)
+result, err := service.YAML.Save(conduit.DefaultContext)
 ```
 
-For an individual typed file:
-
-```go
-_, err := service.YAML.Sync(conduit.DefaultContext)
-```
-
-To avoid rewriting an already-synced or freshly-loaded value:
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfDirty
-
-_, err := service.YAML.Sync(ctx)
-```
-
-To persist initialization defaults only after the file has been observed missing:
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncOnDiskMissing
-
-_, err := service.YAML.Sync(ctx)
-```
-
-When a sync policy does not include memory-state bits, Conduit defaults that side to `conduit.SyncRewrite`. Disk-state bits remain optional.
+Save avoids rewriting when an independent payload read verifies intended bytes. It accepts fresh observation evidence
+on success. Observation and payload reads do not constitute an atomic snapshot. A missing cache represents empty bytes,
+not an encoded zero value. Use `conduit.Save` for the existing topology and `conduit.AcceptBaseline` for manual acceptance.
 
 ## State model
 
@@ -151,7 +128,7 @@ The important behavioral rules are:
 
 - `Set` marks the value dirty.
 - `Load` marks the value loaded when the file exists.
-- `Save` and `Sync` mark the value synced after a successful write.
+- `Save` marks present cached content synced after a successful write or verified fulfillment.
 - `Observe` updates disk evidence without overwriting cached content or the baseline.
 - loading a missing file preserves, clears, or rejects cached content according to stale policy.
 
@@ -188,7 +165,7 @@ Choose the format based on how the file will be consumed:
 `formats.EnvFile` is intentionally a managed map format rather than a source-preserving editor:
 
 - `Load()` accepts `godotenv`-compatible input syntax
-- `Save()` and `Sync()` rewrite the file into normalized managed key/value output
+- `Save()` writes normalized managed key/value output when a write is needed
 - comments, duplicate entries, original quoting, separator style, and original line ordering are not preserved
 - no interpolation or shell expression evaluation is performed
 
@@ -292,7 +269,7 @@ if err != nil {
 }
 file.SetRendered(rendered)
 
-_, err = file.Sync(conduit.DefaultContext)
+_, err = file.Save(conduit.DefaultContext)
 return err
 ```
 
@@ -300,7 +277,7 @@ This keeps rendering explicit:
 
 - `SetContext` prepares render inputs in memory
 - `RenderTemplate` derives raw text; `SetRendered` stores it in cached file content
-- `Sync` on the text-template node persists the rendered text to disk
+- `Save` on the text-template node persists the rendered text to disk
 
 Defaults fit into the same phase model:
 

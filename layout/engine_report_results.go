@@ -24,6 +24,7 @@ const (
 	EffectFailed
 	EffectPreservedConflict
 	EffectPreservedPolicy
+	EffectPreservedUnverifiable
 )
 
 const (
@@ -53,26 +54,6 @@ const (
 
 	// LoadFailed reports that load failed.
 	LoadFailed
-)
-
-const (
-	// SyncWritten reports that content was written to disk.
-	SyncWritten ResultCode = iota + 64
-
-	// SyncTraversed reports that traversal continued through a container node.
-	SyncTraversed
-
-	// SyncNotApplicable reports that sync does not apply to the visited node.
-	SyncNotApplicable
-
-	// SyncSkippedNoContent reports that sync had nothing cached to write.
-	SyncSkippedNoContent
-
-	// SyncSkippedPolicy reports that sync was skipped by the current policy.
-	SyncSkippedPolicy
-
-	// SyncFailed reports that sync failed.
-	SyncFailed
 )
 
 const (

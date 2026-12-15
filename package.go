@@ -19,7 +19,7 @@ type FileFingerprint = layout.FileFingerprint
 // See layout.Context for the full field and behavior documentation.
 type Context = layout.Context
 
-// Policy contracts for future deep operations; the types do not provide drivers.
+// Policy contracts for deep operations.
 type ObservationPolicy = layout.ObservationPolicy
 type ConflictPolicy = layout.ConflictPolicy
 type RefreshStalePolicy = layout.RefreshStalePolicy
@@ -54,21 +54,16 @@ const (
 type Completion = layout.Completion
 
 const (
-	CompletionComplete      = layout.CompletionComplete
-	CompletionIncomplete    = layout.CompletionIncomplete
-	EffectApplied           = layout.EffectApplied
-	EffectAlreadySatisfied  = layout.EffectAlreadySatisfied
-	EffectPreserved         = layout.EffectPreserved
-	EffectFailed            = layout.EffectFailed
-	EffectPreservedConflict = layout.EffectPreservedConflict
-	EffectPreservedPolicy   = layout.EffectPreservedPolicy
+	CompletionComplete          = layout.CompletionComplete
+	CompletionIncomplete        = layout.CompletionIncomplete
+	EffectApplied               = layout.EffectApplied
+	EffectAlreadySatisfied      = layout.EffectAlreadySatisfied
+	EffectPreserved             = layout.EffectPreserved
+	EffectFailed                = layout.EffectFailed
+	EffectPreservedConflict     = layout.EffectPreservedConflict
+	EffectPreservedPolicy       = layout.EffectPreservedPolicy
+	EffectPreservedUnverifiable = layout.EffectPreservedUnverifiable
 )
-
-// SyncPolicy is an alias for layout.SyncPolicy.
-//
-// It controls which in-memory states Sync may write. See
-// layout.SyncPolicy for the full policy model and constant descriptions.
-type SyncPolicy = layout.SyncPolicy
 
 // EnsurePolicy is an alias for layout.EnsurePolicy.
 //
@@ -134,14 +129,14 @@ type ResultCode = layout.ResultCode
 // DefaultContext is an initial copy of layout.DefaultContext for callers using
 // the root conduit facade. Subsequent variable assignments are independent.
 //
-// See layout.DefaultContext for the exact default modes and ensure/sync policy.
+// See layout.DefaultContext for the exact default modes and policies.
 var DefaultContext = layout.DefaultContext
 
 const (
-	EnsureDirs      EnsurePolicy = layout.EnsureDirs
-	EnsureFiles     EnsurePolicy = layout.EnsureFiles
-	EnsureExecs     EnsurePolicy = layout.EnsureExecs
-	EnsureSyncables EnsurePolicy = layout.EnsureSyncables
+	EnsureDirs     EnsurePolicy = layout.EnsureDirs
+	EnsureFiles    EnsurePolicy = layout.EnsureFiles
+	EnsureExecs    EnsurePolicy = layout.EnsureExecs
+	EnsureStateful EnsurePolicy = layout.EnsureStateful
 
 	EnsureAll      EnsurePolicy = layout.EnsureAll
 	EnsureScaffold EnsurePolicy = layout.EnsureScaffold
@@ -177,32 +172,18 @@ const (
 )
 
 const (
-	SyncOnLoaded      SyncPolicy = layout.SyncOnLoaded
-	SyncOnSynced      SyncPolicy = layout.SyncOnSynced
-	SyncOnDirty       SyncPolicy = layout.SyncOnDirty
-	SyncOnDiskUnknown SyncPolicy = layout.SyncOnDiskUnknown
-	SyncOnDiskMissing SyncPolicy = layout.SyncOnDiskMissing
-	SyncOnDiskPresent SyncPolicy = layout.SyncOnDiskPresent
-
-	SyncRewrite    SyncPolicy = layout.SyncRewrite
-	SyncIfDirty    SyncPolicy = layout.SyncIfDirty
-	SyncIfUnsynced SyncPolicy = layout.SyncIfUnsynced
-	SyncIfMissing  SyncPolicy = layout.SyncIfMissing
-)
-
-const (
-	OpEnsure   Operation = layout.OpEnsure
-	OpLoad     Operation = layout.OpLoad
-	OpSync     Operation = layout.OpSync
-	OpValidate Operation = layout.OpValidate
-	OpStatus   Operation = layout.OpStatus
-	OpRefresh  Operation = layout.OpRefresh
-	OpSave     Operation = layout.OpSave
-	OpSeed     Operation = layout.OpSeed
-	OpClear    Operation = layout.OpClear
-	OpEmpty    Operation = layout.OpEmpty
-	OpReset    Operation = layout.OpReset
-	OpRender   Operation = layout.OpRender
+	OpEnsure         Operation = layout.OpEnsure
+	OpLoad           Operation = layout.OpLoad
+	OpAcceptBaseline Operation = layout.OpAcceptBaseline
+	OpValidate       Operation = layout.OpValidate
+	OpStatus         Operation = layout.OpStatus
+	OpRefresh        Operation = layout.OpRefresh
+	OpSave           Operation = layout.OpSave
+	OpSeed           Operation = layout.OpSeed
+	OpClear          Operation = layout.OpClear
+	OpEmpty          Operation = layout.OpEmpty
+	OpReset          Operation = layout.OpReset
+	OpRender         Operation = layout.OpRender
 )
 
 const (
@@ -215,13 +196,6 @@ const (
 	LoadTraversed     ResultCode = layout.LoadTraversed
 	LoadNotApplicable ResultCode = layout.LoadNotApplicable
 	LoadFailed        ResultCode = layout.LoadFailed
-
-	SyncWritten          ResultCode = layout.SyncWritten
-	SyncTraversed        ResultCode = layout.SyncTraversed
-	SyncNotApplicable    ResultCode = layout.SyncNotApplicable
-	SyncSkippedNoContent ResultCode = layout.SyncSkippedNoContent
-	SyncSkippedPolicy    ResultCode = layout.SyncSkippedPolicy
-	SyncFailed           ResultCode = layout.SyncFailed
 
 	ValidateOK            ResultCode = layout.ValidateOK
 	ValidateTraversed     ResultCode = layout.ValidateTraversed

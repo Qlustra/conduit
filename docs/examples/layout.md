@@ -46,7 +46,7 @@ Why this works well:
 
 - `Slot[Service]` keeps each service isolated under its own root
 - `Dir`, `YAMLFile`, and `Exec` let one service describe both data and tooling
-- the same struct works for bootstrap, load, and sync flows
+- the same struct works for bootstrap, load, and save flows
 
 ## Deployment environment with static and dynamic parts
 
@@ -196,7 +196,7 @@ environment/
 Why this works well:
 
 - `FileSlot[T]` keeps the dynamic key space explicit without inventing an extra directory layer per item
-- each file still participates in the normal typed-file lifecycle (`Load`, `Observe`, `Sync`)
+- each file still participates in the normal typed-file lifecycle (`Load`, `Observe`, `Save`)
 - it matches cases where the filename itself is the contract, such as `*.yaml` overrides or per-tenant manifests
 
 ## Shared assets through links
@@ -214,7 +214,7 @@ This works well when the layout owns the link entry but not the target payload:
 
 - `SharedEnv` can point at a checked-in `.env` template or a generated secret file
 - `Cache` can point several services at one shared dependency cache directory
-- `Link.Sync` manages only the symlink entry; the linked file or directory stays under separate ownership
+- `Link.Save` manages only the symlink entry; the linked file or directory stays under separate ownership
 
 ## Tenant directories
 

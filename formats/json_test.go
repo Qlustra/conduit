@@ -13,7 +13,7 @@ func TestJSONFileSaveAndLoad(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "config.json"))
 	f.Set(map[string]string{"name": "value"})
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 

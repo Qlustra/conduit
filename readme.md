@@ -13,10 +13,10 @@ It lets you describe a filesystem as semantic Go types, then move state explicit
 
 - `ComposeLayout` binds paths to a layout.
 - node-level `Ensure` materializes a node; call it explicitly for each known node.
-- `Format.Sync` and `Link.Sync` write sync-eligible node state back to disk.
+- `Format.Save` and `Link.Save` persist guarded node state to disk.
 
-Root `Render`, `Validate`, `Status`, and `Load` traverse declared handlers and cached slot members without adopting members.
-Local `Ensure`, `Load`, `Observe`, and `Sync` act on individual nodes; use `At` to compose or retrieve named slot members.
+Root `Render`, `Validate`, `Status`, `Load`, `Save`, and `AcceptBaseline` traverse declared handlers and cached members.
+Local `Ensure`, `Load`, `Observe`, and `Save` act on individual nodes; use `At` to compose or retrieve named slot members.
 A caller-supplied reporter receives per-path outcomes.
 `ComposeLayout` interprets conduit role and path tags to bind declared topology and paths.
 
@@ -71,7 +71,7 @@ func main() {
 	cfg.Port = 9000
 	app.Config.Set(cfg)
 
-	_, _ = app.Config.Sync(conduit.DefaultContext)
+	_, _ = app.Config.Save(conduit.DefaultContext)
 }
 ```
 
@@ -96,10 +96,7 @@ loadCtx := conduit.DefaultContext
 loadCtx.LoadStalePolicy = conduit.LoadStaleClear
 _, _ = app.Config.LoadOrInit(AppConfig{Name: "billing", Port: 8080}, loadCtx)
 
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfMissing
-
-_, _ = app.Config.Sync(ctx)
+_, _ = app.Config.Save(conduit.DefaultContext)
 ```
 
 Slot type arguments name the member type: `Slot[App]` stores shared `*App` members.
@@ -125,13 +122,16 @@ _ = cfg.Ensure(conduit.DefaultContext)
 loadCtx := conduit.DefaultContext
 loadCtx.LoadStalePolicy = conduit.LoadStaleClear
 _, _ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080}, loadCtx)
-_, _ = cfg.Sync(conduit.DefaultContext)
+_, _ = cfg.Save(conduit.DefaultContext)
 ```
 
 `FileSlot` and `LinkSlot` likewise store and expose pointers to their member
 type (`*T`). Their `Put` methods return an error for nil pointers and preserve
 existing membership on rejection. `LinkSlot[T].Add(name, ctx)` remains available to ensure the slot root and
-obtain/cache a link node; call `Sync` on that link to materialize its symlink.
+obtain/cache a link node; set its target and call `Save` to materialize its symlink.
+
+Save observes disk and compares against an independent retained baseline. `AcceptBaseline` deliberately replaces that
+baseline without writing or syncing cached memory. Observation and payload reads are independent, not an atomic snapshot.
 
 Managed executables stay part of the layout and can be run through `Exec`:
 

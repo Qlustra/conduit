@@ -92,7 +92,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"keep": "value"})
-		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureSyncables, PathSafetyPolicy: PathSafetyRejectSymlinkParents})
+		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureStateful, PathSafetyPolicy: PathSafetyRejectSymlinkParents})
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
 		}

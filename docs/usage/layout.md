@@ -236,7 +236,7 @@ Useful methods on `Link`:
 - `Target()`, `MustTarget()`, `SetTarget(...)`, `SetDefaultTarget(...)`, `HasTarget()`, and `ClearTarget()` manage the in-memory target string.
 - `ResolvedTargetPath()` resolves relative targets from the link's parent directory.
 - `TargetExists()` and `IsDangling()` inspect the current in-memory target.
-- `Load(ctx)`, `Observe(ctx)`, `Sync(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
+- `Load(ctx)`, `Observe(ctx)`, `Save(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
 
 Useful methods on the typed wrappers:
 
@@ -246,10 +246,10 @@ Useful methods on the typed wrappers:
 
 Notable behavior:
 
-- `Link` does not implement ensure semantics; set its target and call `Sync` to create the link entry.
+- `Link` does not implement ensure semantics; set its target and call `Save` to create the link entry.
 - `Load(ctx)` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
 - `Observe(ctx)` and `Load(ctx)` fail when the path exists but is not a symlink.
-- `Sync(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
+- `Save(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
 - `FileLink` and `DirLink` describe how you intend to use the target handle; they do not change the fact that the node at `Path()` is a symlink.
 - Conversions validate the link and any cached target; target access validates the cached target and errors if none is
   cached. Missing filesystem entries are allowed. Path-safety policy does not protect against concurrent filesystem changes.
@@ -381,7 +381,7 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
 - `Add(name, ctx)` ensures the slot root and obtains or composes and caches the link item. It does not materialize the
-  link; set its target and call `Sync` on the link node.
+  link; set its target and call `Save` on the link node.
 - `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
 - `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
@@ -412,8 +412,8 @@ The path is resolved relative to the containing junction. `path:"."` means "bind
 Paths must remain inside the original `ComposeLayout` root. Absolute fragments are rejected, and relative fragments that would resolve outside the compose root fail composition.
 
 Root `conduit.Render` and `conduit.Validate` traverse declared handlers and cached
-slot members. Other current node operations, such as `Ensure`, `Format.Sync`, and
-`Link.Sync`, remain local. Obtain members with `At` before invoking them explicitly.
+slot members. Node operations, such as `Ensure`, `Format.Save`, and `Link.Save`, remain local.
+Obtain members with `At` before invoking them explicitly, or use deep `conduit.Save` for cached topology.
 
 Nested structs work naturally:
 

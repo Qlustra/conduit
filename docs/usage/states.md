@@ -19,7 +19,7 @@ That means a typed file can legitimately be in states like:
 - disk present, memory dirty: you know the file exists, but your in-memory value has diverged from disk
 - disk missing, memory dirty: you have prepared a value in memory, but have not written it yet
 
-Those combinations are expected. `Load`, `Observe`, `Set`, and `Sync` are distinct operations, not a hidden merge process.
+Those combinations are expected. `Load`, `Observe`, `Set`, and `Save` are distinct operations, not a hidden merge process.
 
 ## Disk state
 
@@ -36,7 +36,7 @@ How disk state changes:
 - `ComposeLayout` or `ComposePath` resets it to `DiskUnknown`
 - `Observe` sets it to `DiskMissing` or `DiskPresent`
 - `Load` sets it to `DiskMissing` or `DiskPresent`
-- `Save` and successful `Sync` set it to `DiskPresent`
+- `Save` acquires fresh evidence; a successful write is followed by another observation
 - `Delete` sets it to `DiskMissing`
 - `Clear` and `Unload` do not change it
 - `Set` does not change it
@@ -60,7 +60,7 @@ Values:
 
 - `MemoryUnknown`: no meaningful in-memory content is currently loaded
 - `MemoryLoaded`: content was loaded from disk
-- `MemorySynced`: content was written to disk by Conduit
+- `MemorySynced`: cached content was successfully saved or independently verified already present
 - `MemoryDirty`: content exists in memory and has been set or changed since the last load or sync
 
 How memory state changes:
@@ -70,11 +70,11 @@ How memory state changes:
 - `Load` clears it on a missing file only when stale-clear is selected
 - `LoadOrInit` sets it to `MemoryDirty` only when the file is missing and the default is installed in memory
 - `Set` sets it to `MemoryDirty`
-- `Save` and successful `Sync` set it to `MemorySynced`
+- successful `Save` sets it to `MemorySynced` when content is cached
 - `Clear`, `Unload`, and `Delete` set it to `MemoryUnknown`
 - `Observe` does not change it
-- `Sync` without content is a no-op, so state stays unchanged
-- `Sync` with excluded memory or disk policy is also a no-op, so state stays unchanged
+- `Save` without cached content writes empty bytes and leaves memory unknown
+- a policy-preserved Save leaves memory unchanged
 
 ```mermaid
 stateDiagram
@@ -84,15 +84,15 @@ stateDiagram
   MemoryLoaded --> MemoryLoaded: Load() present
   MemoryLoaded --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
   MemoryLoaded --> MemoryDirty: Set()
-  MemoryLoaded --> MemorySynced: Save() / Sync()
+  MemoryLoaded --> MemorySynced: Save()
   MemoryDirty --> MemoryDirty: Set() / LoadOrInit() missing
   MemoryDirty --> MemoryLoaded: Load present and permitted
   MemoryDirty --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
-  MemoryDirty --> MemorySynced: Save() / Sync()
+  MemoryDirty --> MemorySynced: Save()
   MemorySynced --> MemoryDirty: Set()
   MemorySynced --> MemoryLoaded: Load() present
   MemorySynced --> MemoryUnknown: Load stale-clear / Clear() / Unload() / Delete(ctx)
-  MemorySynced --> MemorySynced: Save() / Sync()
+  MemorySynced --> MemorySynced: Save()
 ```
 
 ## Operation summary
@@ -109,9 +109,8 @@ The table below focuses on `Format[T]` behavior.
 | `LoadOrInit()` present     | set to present      | policy-dependent      | load or preserve cached content |
 | `LoadOrInit()` missing     | set to missing      | policy-dependent      | clear and initialize, preserve, or fail |
 | `Set(value)`              | unchanged           | set to dirty          | replace content in memory       |
-| `Save()`                  | set to present      | set to synced         | write content to disk           |
-| `Sync()` with content     | set to present      | set to synced         | write content to disk           |
-| `Sync()` without content  | unchanged           | unchanged             | no-op                           |
+| `Save()` with content     | observed            | synced on success     | write or verify content         |
+| `Save()` without content  | observed            | unknown               | write or verify empty bytes     |
 | `Clear()`                 | unchanged           | set to unknown        | clear content                   |
 | `Unload()`                | unchanged           | set to unknown        | clear content                   |
 | `Delete(ctx)`             | set to missing      | set to unknown        | delete file and clear content   |
@@ -135,7 +134,7 @@ After this:
 - memory state is still dirty
 - the in-memory value is still `preview:3000`
 
-`Observe` and `Sync` are local node operations. Deep `conduit.Status` and `conduit.Load` traverse existing cached topology.
+`Observe` and `Save` are local node operations. Deep `conduit.Status`, `Load`, and `Save` traverse existing cached topology.
 
 ### `Load` protects memory according to policy
 
@@ -166,20 +165,13 @@ That means the resulting combination is intentionally:
 - disk missing
 - memory dirty
 
-The default is only written if you later call `Save` or `Sync` on that format.
+The default is only written if you later call `Save` on that format.
 
-### `Save` and `Sync` are not identical
+### `Save` retains independent protective evidence
 
-Both successful operations end in:
-
-- disk present
-- memory synced
-
-The difference is precondition behavior:
-
-- `Save` returns an error when no content is loaded
-- `Sync` silently does nothing when no content is loaded
-- `Sync` also silently does nothing when the current memory or disk state is excluded by `Context.SyncPolicy`
+Save compares a fresh observation with its retained baseline before a needed mutation. An actual payload comparison that
+verifies intended content completes without writing, even if the old baseline differs. Observations and payload reads are
+independent acquisitions, not an atomic snapshot. Manual baseline acceptance does not synchronize memory.
 
 ### `Clear` and `Unload` only affect memory
 

@@ -27,7 +27,6 @@ conduit.Context{
 	FileMode:         0o644,
 	ExecMode:         0o755,
 	EnsurePolicy:     conduit.EnsureAll,
-	SyncPolicy:       conduit.SyncRewrite,
 	PathSafetyPolicy: conduit.PathSafetyRejectSymlinkParents,
 	WritePolicy:      conduit.WriteDirect,
 	TempFilePlacement: conduit.TempFileSystem,
@@ -38,13 +37,11 @@ Notable behavior:
 
 - used as the default permission set in most examples
 - `ExecMode` is applied by `Exec` operations
-- `SyncPolicy` defaults to `SyncRewrite`
 - `PathSafetyPolicy` defaults to rejecting symlink parents during mutating path resolution
 - `WritePolicy` defaults to direct rewrites
 - atomic writes stage temporary files in the system temp directory by default
 
-Status and Load use observation, path-safety and relevant Load policies. Refresh and guarded deep Save are not yet provided.
-Local Sync retains its legacy eligibility policy and is not guarded Save.
+Status, Load, Save and AcceptBaseline use observation and path safety policies. Refresh is not yet provided.
 Relevant policy fields must be explicitly selected; irrelevant fields are ignored.
 
 `CompletionComplete` and `CompletionIncomplete` describe effect completeness separately from an execution error.
@@ -87,7 +84,6 @@ type Context struct {
 	FileMode         os.FileMode
 	ExecMode         os.FileMode
 	EnsurePolicy     conduit.EnsurePolicy
-	SyncPolicy       conduit.SyncPolicy
 	PathSafetyPolicy conduit.PathSafetyPolicy
 	WritePolicy       conduit.WritePolicy
 	TempFilePlacement conduit.TempFilePlacement
@@ -102,7 +98,7 @@ Fields:
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
 - `EnsurePolicy`: selects which node kinds node-level `Ensure` may materialize
-- `SyncPolicy`: selects which stateful memory states `Sync` may write, with optional disk-state filters
+- `SaveExistingPolicy`: selects whether existing destinations may be overwritten
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
@@ -113,8 +109,6 @@ Notable behavior:
 
 - when `ExecMode` is zero, `Exec` falls back to `FileMode` and adds execute bits automatically
 - a zero or invalid relevant `EnsurePolicy` is rejected
-- when `SyncPolicy` has no memory-state bits, sync operations fall back to `SyncRewrite`
-- when `SyncPolicy` has no disk-state bits, sync operations do not restrict by disk state
 - zero or invalid relevant path safety, write, and atomic temp placement policies are rejected
 - direct writes ignore temp placement; denied Ensure kinds ignore path and write policies
 - local operations do not infer topology or produce traversal reports
@@ -134,7 +128,7 @@ Constants:
 - `EnsureDirs`: include raw directories
 - `EnsureFiles`: include raw files
 - `EnsureExecs`: include executable files
-- `EnsureSyncables`: include syncable stateful wrappers such as typed files
+- `EnsureStateful`: include stateful wrappers such as typed files
 - `EnsureAll`: historical ensure behavior
 - `EnsureScaffold`: raw `Dir`, `File`, and `Exec` scaffolding only
 - `EnsureNone`: explicit no-op ensure policy
@@ -168,7 +162,7 @@ type WritePolicy uint8
 
 Description:
 
-- controls how `File.WriteBytes`, typed file `Save`, and sync operations replace destination file content
+- controls how `File.WriteBytes` and typed file `Save` replace destination file content
 
 Constants:
 
@@ -228,7 +222,7 @@ Fields:
 Notable behavior:
 
 - built-in typed filesystem validation requires an explicit path safety policy
-- validation reporting is separate from `Context` because validation does not need file modes or sync policy
+- validation reporting is separate from `Context` because validation does not need file modes
 - `PathSafetyRejectSymlinkParents` selects rejection; zero is unspecified
 
 ### `Reporter`
@@ -303,7 +297,7 @@ Constants:
 
 - `OpEnsure`
 - `OpLoad`
-- `OpSync`
+- `OpSave` and `OpAcceptBaseline`
 - `OpValidate`
 
 Methods:
@@ -325,31 +319,8 @@ Constants:
 
 - ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
 - load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- sync results: `SyncWritten`, `SyncTraversed`, `SyncNotApplicable`, `SyncSkippedNoContent`, `SyncSkippedPolicy`, `SyncFailed`
+- Save results use general effect results, including `EffectPreservedUnverifiable`
 - validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
-
-### `SyncPolicy`
-
-```go
-type SyncPolicy uint8
-```
-
-Description:
-
-- bitmask policy that filters which stateful memory states are writable during `Sync`, with optional disk-state gates
-
-Constants:
-
-- `SyncOnLoaded`: include `MemoryLoaded`
-- `SyncOnSynced`: include `MemorySynced`
-- `SyncOnDirty`: include `MemoryDirty`
-- `SyncOnDiskUnknown`: include `DiskUnknown`
-- `SyncOnDiskMissing`: include `DiskMissing`
-- `SyncOnDiskPresent`: include `DiskPresent`
-- `SyncRewrite`: include loaded, synced, and dirty states
-- `SyncIfDirty`: include only dirty state
-- `SyncIfUnsynced`: include loaded and dirty states
-- `SyncIfMissing`: include any writable memory state, but only when the last known disk state is missing
 
 ## Functions
 
@@ -412,20 +383,18 @@ Notable behavior:
 - paths must stay within the original compose root; absolute fragments and escaping paths return an error
 - binding is sequential; an error can leave earlier fields bound
 
-### `Sync`
+### `Save` and `AcceptBaseline`
 
-Stateful nodes such as `layout.Format[T, C]`, `layout.TextTemplate[C]`, and
-`layout.Link` expose a local `Sync(ctx)` operation that writes that node's
-eligible in-memory state. For example:
-
-```go
-result, err := svc.Config.Sync(conduit.DefaultContext)
-```
-
-`Sync` applies `ctx.SyncPolicy` and any disk-state filters to the node. Its
-`ResultCode` describes that node's outcome; it does not walk a layout, visit
-other nodes, or produce a traversal report. To sync multiple nodes, call `Sync`
-on each relevant node explicitly. No package-level recursive sync operation is
-provided.
+Both root operations accept a target and Context and return completion and error independently. Save persists cached
+intent through existing topology. AcceptBaseline observes and accepts protective evidence without writing or syncing
+memory. They do not populate membership. Local Format and Link Save return a result and error without reporting.
+Save checks actual content for convergence before applying existing-destination and baseline conflict policies.
+Observations and payload reads are independent, not an atomic snapshot. Preserved effects are incomplete but not errors;
+failed operations may have partial effects. A missing Format cache means empty bytes; a Link requires a cached target.
+Save compares an established baseline with fresh observation under the selected criteria; insufficient historical coverage
+is a conflict, not first use. Status and Load do not accept that baseline. A failed write or post-write observation leaves
+the previous baseline intact, even if the disk effect occurred. The selected file-write policy does not stage link writes.
+Relevant write and staging policies are checked before mutation, after observation and fulfillment assessment; an invalid
+policy can therefore leave fresh current evidence while retaining the baseline and cache. Irrelevant write policies are ignored.
 
 Shallow node operations remain available. Conduit provides no recursive recipe engine for higher-level workflows.

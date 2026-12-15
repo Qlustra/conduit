@@ -463,7 +463,7 @@ Methods:
 - `SetTarget(target string)`: stores a raw symlink target string in memory and marks it dirty
 - `SetDefaultTarget(target string) bool`: sets the target only when it is currently absent
 - `HasTarget() bool`: reports whether a target string is currently cached
-- `HasContent() bool`: same cached-target check used by the generic load/sync contracts
+- `HasContent() bool`: reports whether a target is cached
 - `ClearTarget()`: drops the cached target string
 - `ResolvedTargetPath() (string, bool)`: resolves the cached target against the link's parent directory when it is relative
 - `TargetExists() (bool, error)`: reports whether the resolved target currently exists
@@ -473,7 +473,7 @@ Methods:
 - `AsFileLink(policy PathSafetyPolicy) (FileLink, error)` and `AsDirLink(policy PathSafetyPolicy) (DirLink, error)`: validate and narrow without loading
 - `Load(ctx Context) (ResultCode, error)`: reads the raw symlink target under the selected policies
 - `Unload()`: drops the cached target string without touching disk
-- `Sync(ctx Context) (ResultCode, error)`: creates or rewrites the symlink from the cached target string when policy allows
+- `Save(ctx Context) (ResultCode, error)`: creates or rewrites the symlink from the cached target when allowed
 - `DiskState() DiskState`: returns the cached disk state
 - `MemoryState() MemoryState`: returns the cached memory state
 - `HasKnownDiskState() bool`: reports whether disk state has been observed
@@ -486,8 +486,8 @@ Notable behavior:
 - `Exists` uses `os.Lstat`, so dangling symlinks still count as existing
 - `Load` succeeds for dangling symlinks because `os.Readlink` returns the raw target string
 - `Observe` and `Load` fail when the path exists but is not a symlink
-- `Sync` manages only the symlink entry at `Path()` and its parent directory
-- `Link` has no ensure operation; materialize it by calling `Sync` after setting a target
+- `Save` manages only the symlink entry at `Path()` and its parent directory
+- `Link` has no ensure operation; materialize it by calling `Save` after setting a target
 
 ### `FileLink`
 
@@ -797,7 +797,7 @@ Notable behavior:
 
 - `T` is restricted to the built-in link family: `Link`, `FileLink`, or `DirLink`
 - `At` composes items relative to `slotRoot/<name>` and caches them
-- `Add` ensures the slot root and obtains or composes/caches the link without materializing it; call `Sync` on the link
+- `Add` ensures the slot root and obtains or composes/caches the link without materializing it; call `Save` on the link
 - `Delete` removes only symlink entries and returns an error when a non-symlink entry exists at the child path
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
@@ -859,7 +859,6 @@ type Context struct {
 	FileMode         os.FileMode
 	ExecMode         os.FileMode
 	EnsurePolicy     EnsurePolicy
-	SyncPolicy       SyncPolicy
 	PathSafetyPolicy PathSafetyPolicy
 	WritePolicy       WritePolicy
 	TempFilePlacement TempFilePlacement
@@ -874,7 +873,7 @@ Fields:
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
 - `EnsurePolicy`: selects which node kinds node-level `Ensure` may materialize
-- `SyncPolicy`: selects which stateful memory states node-level `Sync` may write, with optional disk-state filters
+- `SaveExistingPolicy`: selects whether existing destinations may be overwritten
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
@@ -904,7 +903,6 @@ Context{
 	FileMode:         0o644,
 	ExecMode:         0o755,
 	EnsurePolicy:     EnsureAll,
-	SyncPolicy:       SyncRewrite,
 	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
 	WritePolicy:      WriteDirect,
 	TempFilePlacement: TempFileSystem,
@@ -986,7 +984,7 @@ Constants:
 - `EnsureDirs`: include raw directories
 - `EnsureFiles`: include raw files
 - `EnsureExecs`: include executable files
-- `EnsureSyncables`: include syncable stateful wrappers such as `Format`
+- `EnsureStateful`: include stateful wrappers such as `Format`
 - `EnsureAll`: historical ensure behavior
 - `EnsureScaffold`: raw `Dir`, `File`, and `Exec` scaffolding only
 - `EnsureNone`: explicit no-op ensure policy
@@ -996,25 +994,6 @@ Methods:
 - `Allow(bits EnsurePolicy) EnsurePolicy`: enables public ensure-policy bits
 - `Deny(bits EnsurePolicy) EnsurePolicy`: disables public ensure-policy bits
 - `Has(bits EnsurePolicy) bool`: reports whether all requested public bits are enabled
-
-### `SyncPolicy`
-
-```go
-type SyncPolicy uint8
-```
-
-Constants:
-
-- `SyncOnLoaded`: include `MemoryLoaded`
-- `SyncOnSynced`: include `MemorySynced`
-- `SyncOnDirty`: include `MemoryDirty`
-- `SyncOnDiskUnknown`: include `DiskUnknown`
-- `SyncOnDiskMissing`: include `DiskMissing`
-- `SyncOnDiskPresent`: include `DiskPresent`
-- `SyncRewrite`: include loaded, synced, and dirty states
-- `SyncIfDirty`: include only dirty state
-- `SyncIfUnsynced`: include loaded and dirty states
-- `SyncIfMissing`: include any writable memory state, but only when the last known disk state is missing
 
 ### `DiskState`
 
@@ -1105,7 +1084,7 @@ Constants:
 
 - `OpEnsure`
 - `OpLoad`
-- `OpSync`
+- `OpSave`, `OpAcceptBaseline`
 - `OpValidate`
 
 Methods:
@@ -1122,7 +1101,7 @@ Constants:
 
 - ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
 - load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- sync results: `SyncWritten`, `SyncTraversed`, `SyncNotApplicable`, `SyncSkippedNoContent`, `SyncSkippedPolicy`, `SyncFailed`
+- Save uses general effect results, including `EffectPreservedUnverifiable`
 - validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
 
 ### `Codec[T]`
@@ -1162,13 +1141,12 @@ Exposed API:
 - `Read() (T, error)`: reads and unmarshals from disk without changing cached state
 - `ReadIfExists() (T, bool, error)`: reads and unmarshals when the file exists
 - `LoadOrInit(defaultValue T, ctx Context) (ResultCode, error)`: loads or, on stale-clear, clears and stores a default
-- `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the backing file when `ctx.EnsurePolicy` includes syncable
+- `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the backing file when `ctx.EnsurePolicy` includes stateful
   nodes, returning its outcome without reporting
-- `Save(ctx Context) error`: writes the cached value and marks memory state synced
+- `Save(ctx Context) (ResultCode, error)`: persists or verifies cached intent under the baseline guard
 - `Load(ctx Context) (ResultCode, error)`: loads content under stale and conflict policies
 - `HasContent() bool`: reports whether a value is currently cached
 - `Unload()`: clears cached content and resets memory state to unknown
-- `Sync(ctx Context) (ResultCode, error)`: writes cached content when present and allowed by `ctx.SyncPolicy`
 - `DiskState() DiskState`: returns current disk-state metadata
 - `MemoryState() MemoryState`: returns current memory-state metadata
 - `HasKnownDiskState() bool`: reports whether disk state is not unknown
@@ -1200,8 +1178,8 @@ type Loadable interface {
 ```
 
 ```go
-type Syncer interface {
-	Sync(ctx Context) (ResultCode, error)
+type Saver interface {
+	Save(ctx Context) (ResultCode, error)
 }
 ```
 
@@ -1219,7 +1197,7 @@ type EnsurerWithResult interface {
 
 This shallow contract returns one node's outcome and does not invoke a reporter.
 
-`Syncer` describes a node-level operation; no public recursive sync walker is provided.
+`Saver` describes a node-level operation; the root `conduit.Save` traverses existing topology.
 Local node operations do not recurse through cached members.
 Invoke the relevant operation explicitly on the items you obtain.
 

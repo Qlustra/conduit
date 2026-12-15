@@ -310,38 +310,6 @@ func (l *Link) Unload() {
 	l.memory = MemoryUnknown
 }
 
-// Sync
-
-// Sync creates or rewrites the symlink from the cached target when policy
-// allows the current state.
-//
-// Sync ensures the parent directory for the link itself but does not create or
-// validate the link target payload.
-func (l *Link) Sync(ctx Context) (ResultCode, error) {
-	if l.target == nil {
-		return SyncSkippedNoContent, nil
-	}
-	if err := ctx.SyncPolicy.validate(); err != nil {
-		return SyncFailed, err
-	}
-	if !ctx.syncPolicy().allows(l.memory, l.current.disk) {
-		return SyncSkippedPolicy, nil
-	}
-	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
-		return SyncFailed, err
-	}
-	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
-		return SyncFailed, err
-	}
-	l.applyObservation(Observation{})
-	if err := l.replace(*l.target); err != nil {
-		return SyncFailed, err
-	}
-	l.applyPresenceObservation(expectLink, DiskPresent)
-	l.markSynced()
-	return SyncWritten, nil
-}
-
 func (l Link) isSymlink() (bool, error) {
 	info, err := os.Lstat(l.Path())
 	if err != nil {
