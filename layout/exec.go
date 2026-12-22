@@ -9,6 +9,7 @@ import (
 	"os/exec"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 var (
@@ -179,22 +180,12 @@ func (e Exec) Validate(opts ValidateOptions) error {
 	if e.Path() == "" {
 		return nil
 	}
-
-	if err := guardPathMutation(e.Path(), opts.PathSafetyPolicy, expectFile); err != nil {
+	entry, err := fsys.Inspect(e.Path(), expectFile, opts.PathSafetyPolicy.toFSYS())
+	if err != nil || !entry.Present {
 		return err
 	}
-
-	info, err := os.Lstat(e.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	if entry.Info.Mode().Perm()&0o111 == 0 {
 		return fmt.Errorf("path %s is not an executable regular file", e.Path())
 	}
-
 	return nil
 }

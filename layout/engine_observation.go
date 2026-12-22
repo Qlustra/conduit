@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 // Observation is a value record of facts from an acquisition. Facts may require
@@ -76,56 +78,49 @@ func acquireObservation(path string, kind expectedNodeKind, ctx Context) (Observ
 	if err := ctx.ObservationPolicy.Validate(); err != nil {
 		return Observation{}, err
 	}
-	if err := guardPathParents(path, ctx.PathSafetyPolicy); err != nil {
-		return Observation{}, err
-	}
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return Observation{path: path, kind: kind, disk: DiskMissing}, nil
-	}
+	entry, err := fsys.Inspect(path, kind, ctx.PathSafetyPolicy.toFSYS())
 	if err != nil {
 		return Observation{}, err
 	}
-	valid := kind == expectFile && info.Mode().IsRegular() ||
-		kind == expectDir && info.IsDir() ||
-		kind == expectLink && info.Mode()&os.ModeSymlink != 0
-	if !valid {
-		return Observation{}, fmt.Errorf("unexpected entry kind at %s", path)
+	if !entry.Present {
+		return Observation{path: path, kind: kind, disk: DiskMissing}, nil
 	}
+	info := entry.Info
 	o := Observation{
 		path: path, kind: kind, disk: DiskPresent, modTime: info.ModTime(),
 		permissions: info.Mode().Perm(), coverage: ObserveModTime | ObservePermissions,
 	}
-	if kind == expectDir {
+	switch kind {
+	case expectDir:
 		o.size = info.Size()
 		o.coverage |= ObserveSize
-	}
-	if kind == expectFile {
-		m, err := measureFileSubject(path, ctx.ObservationPolicy&ObserveChecksum != 0, info)
+	case expectFile:
+		m, err := fsys.MeasureFile(path, ctx.ObservationPolicy&ObserveChecksum != 0, info)
 		if err != nil {
 			return Observation{}, err
 		}
-		if m.disk != DiskPresent {
+		if !m.Present {
 			return Observation{}, fmt.Errorf("file changed during observation: %s", path)
 		}
-		o.size, o.modTime, o.permissions = m.size, m.modTime, m.permissions
+		o.size, o.modTime, o.permissions = m.Size, m.ModTime, m.Permissions
 		o.coverage |= ObserveSize
-		if m.content {
-			o.checksum = m.checksum
+		if m.HasContent {
+			o.checksum = m.Checksum
 			o.coverage |= ObserveChecksum
 		}
-	}
-	if kind == expectLink && ctx.ObservationPolicy&(ObserveSize|ObserveChecksum) != 0 {
-		target, err := os.Readlink(path)
-		if err != nil {
-			return Observation{}, err
-		}
-		o.size = int64(len(target))
-		o.coverage |= ObserveSize
-		if ctx.ObservationPolicy&ObserveChecksum != 0 {
-			sum := sha256.Sum256([]byte(target))
-			o.checksum = hex.EncodeToString(sum[:])
-			o.coverage |= ObserveChecksum
+	case expectLink:
+		if ctx.ObservationPolicy&(ObserveSize|ObserveChecksum) != 0 {
+			target, err := os.Readlink(path)
+			if err != nil {
+				return Observation{}, err
+			}
+			o.size = int64(len(target))
+			o.coverage |= ObserveSize
+			if ctx.ObservationPolicy&ObserveChecksum != 0 {
+				sum := sha256.Sum256([]byte(target))
+				o.checksum = hex.EncodeToString(sum[:])
+				o.coverage |= ObserveChecksum
+			}
 		}
 	}
 	return o, nil

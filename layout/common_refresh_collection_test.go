@@ -280,26 +280,6 @@ func TestRefreshCollectionUnreadableRoot(t *testing.T) {
 	}
 }
 
-func TestRefreshEntryKindsDiscardsPartialAcquisition(t *testing.T) {
-	root := t.TempDir()
-	for _, name := range []string{"a", "b"} {
-		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(root, "b")); err != nil {
-		t.Fatal(err)
-	}
-	facts, err := refreshEntryKinds(root, entries)
-	if !errors.Is(err, os.ErrNotExist) || facts != nil {
-		t.Fatalf("partial facts %#v error %v", facts, err)
-	}
-}
-
 func TestRefreshMarkAndPrunePreserveDirtyLinkAndCachedTraversal(t *testing.T) {
 	root := t.TempDir()
 	s := &LinkSlot[Link]{}

@@ -2,8 +2,8 @@ package layout
 
 import (
 	"fmt"
-	"io"
-	"os"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 func loadMissing(ctx Context, path string, clear func()) (ResultCode, error) {
@@ -41,35 +41,7 @@ func validateLocalLoad(ctx Context) error {
 	return ctx.ConflictPolicy.Validate()
 }
 
-// readFileContent checks the opened subject before reading its content.
+// readFileContent delegates safe regular-file reading to internal/fsys.
 func readFileContent(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("unexpected entry kind at %s", path)
-	}
-	h, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := h.Stat()
-	if err != nil {
-		_ = h.Close()
-		return nil, err
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		_ = h.Close()
-		return nil, fmt.Errorf("file changed during load: %s", path)
-	}
-	data, readErr := io.ReadAll(h)
-	closeErr := h.Close()
-	if readErr != nil {
-		return nil, readErr
-	}
-	if closeErr != nil {
-		return nil, closeErr
-	}
-	return data, nil
+	return fsys.ReadFile(path, 0)
 }

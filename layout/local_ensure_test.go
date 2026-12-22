@@ -9,6 +9,14 @@ import (
 
 var errEnsureCodec = errors.New("ensure codec")
 
+func createContexts() map[string]Context {
+	direct := DefaultContext
+	atomic := DefaultContext
+	atomic.WritePolicy = WriteAtomicReplace
+	atomic.TempFilePlacement = TempFileAdjacent
+	return map[string]Context{"direct": direct, "atomic": atomic}
+}
+
 type ensureFailCodec struct{}
 
 func (ensureFailCodec) Marshal(string) ([]byte, error)   { return nil, errEnsureCodec }

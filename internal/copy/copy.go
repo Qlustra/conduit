@@ -1,134 +1,101 @@
-package layout
+// Package copy provides safe recursive file and directory copying built on internal/fsys.
+package copy
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
-// CopySymlinkPolicy controls how copy helpers handle symlinks encountered in
-// the source tree.
-type CopySymlinkPolicy uint8
+// SymlinkPolicy controls how symlinks encountered in the source tree are handled.
+type SymlinkPolicy uint8
 
 const (
-	// CopySymlinkPreserve recreates symlinks as symlinks using the raw source
-	// target string.
-	CopySymlinkPreserve CopySymlinkPolicy = iota
-
-	// CopySymlinkFollow copies the payload reached through the symlink instead of
-	// preserving the symlink entry.
-	CopySymlinkFollow
-
-	// CopySymlinkReject fails when a symlink is encountered.
-	CopySymlinkReject
+	SymlinkPreserve SymlinkPolicy = iota
+	SymlinkFollow
+	SymlinkReject
 )
 
-// CopyOverwritePolicy controls what copy helpers do when the destination
-// already exists.
-type CopyOverwritePolicy uint8
+// OverwritePolicy controls behavior when the destination path already exists.
+type OverwritePolicy uint8
 
 const (
-	// CopyOverwriteFail returns an error when the destination already exists.
-	CopyOverwriteFail CopyOverwritePolicy = iota
-
-	// CopyOverwriteReplace removes the existing destination before copying.
-	CopyOverwriteReplace
+	OverwriteFail OverwritePolicy = iota
+	OverwriteReplace
 )
 
-// CopyOptions configures File and Dir copy helpers.
-//
-// Select a path safety policy explicitly, or use DefaultCopyOptions.
-type CopyOptions struct {
-	// Overwrite controls whether an existing destination is rejected or
-	// replaced.
-	Overwrite CopyOverwritePolicy
-
-	// Symlinks controls how symlinks in the source tree are handled.
-	Symlinks CopySymlinkPolicy
-
-	// PathSafetyPolicy controls whether destination path resolution rejects
-	// symlink parents.
-	PathSafetyPolicy PathSafetyPolicy
-
-	// PreserveMode controls whether source modes are reused on created files and
-	// directories.
-	PreserveMode bool
-
-	// FileMode is the fallback mode for created files when PreserveMode is
-	// false.
-	FileMode os.FileMode
-
-	// DirMode is the fallback mode for created directories when PreserveMode is
-	// false.
-	DirMode os.FileMode
+// Options configures file and directory copy execution.
+type Options struct {
+	Overwrite       OverwritePolicy
+	Symlinks        SymlinkPolicy
+	Safety          fsys.Safety
+	PreserveMode    bool
+	FileMode        os.FileMode
+	DirMode         os.FileMode
+	DefaultFileMode os.FileMode
+	DefaultDirMode  os.FileMode
 }
 
-// DefaultCopyOptions preserves source modes and symlinks and fails if the
-// destination already exists.
-var DefaultCopyOptions = CopyOptions{
-	Overwrite:        CopyOverwriteFail,
-	Symlinks:         CopySymlinkPreserve,
-	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
-	PreserveMode:     true,
-}
-
-func (opts CopyOptions) validate() error {
-	if err := validatePathSafetyPolicy(opts.PathSafetyPolicy); err != nil {
+// Validate rejects invalid safety or symlink policies.
+func (opts Options) Validate() error {
+	if err := opts.Safety.Validate(); err != nil {
 		return err
 	}
 	switch opts.Symlinks {
-	case CopySymlinkPreserve, CopySymlinkFollow, CopySymlinkReject:
+	case SymlinkPreserve, SymlinkFollow, SymlinkReject:
 		return nil
 	default:
 		return fmt.Errorf("unsupported symlink policy %d", opts.Symlinks)
 	}
 }
 
+// File copies a single file (or symlink per policy) from src onto dst.
+func File(src, dst string, opts Options) error {
+	if err := opts.Validate(); err != nil {
+		return err
+	}
+	dst = filepath.Clean(dst)
+	if fsys.SamePath(src, dst) {
+		return fmt.Errorf("source and destination must differ: %s", src)
+	}
+	if err := fsys.GuardKind(src, fsys.KindFile); err != nil {
+		return err
+	}
+	return newCopier(opts).copyFile(src, dst)
+}
+
+// Dir copies a directory tree from src onto dst.
+func Dir(src, dst string, opts Options) error {
+	if err := opts.Validate(); err != nil {
+		return err
+	}
+	dst = filepath.Clean(dst)
+	if fsys.SamePath(src, dst) {
+		return fmt.Errorf("source and destination must differ: %s", src)
+	}
+	if fsys.PathWithin(dst, src) {
+		return fmt.Errorf("destination path %s must not be inside source directory %s", dst, src)
+	}
+	if err := fsys.GuardKind(src, fsys.KindDir); err != nil {
+		return err
+	}
+	return newCopier(opts).copyDir(src, dst)
+}
+
 type copier struct {
-	opts           CopyOptions
+	opts           Options
 	activeRealDirs map[string]struct{}
 }
 
-func newCopier(opts CopyOptions) copier {
+func newCopier(opts Options) copier {
 	return copier{
 		opts:           opts.normalized(),
 		activeRealDirs: make(map[string]struct{}),
 	}
-}
-
-func (c copier) copyFile(src string, dst string) error {
-	info, err := os.Lstat(src)
-	if err != nil {
-		return err
-	}
-
-	if info.IsDir() {
-		return fmt.Errorf("source path %s is a directory", src)
-	}
-
-	if info.Mode()&os.ModeSymlink != 0 {
-		return c.copySymlink(src, dst, fileKind)
-	}
-
-	return c.copyRegularFile(src, dst, info)
-}
-
-func (c copier) copyDir(src string, dst string) error {
-	info, err := os.Lstat(src)
-	if err != nil {
-		return err
-	}
-
-	if info.Mode()&os.ModeSymlink != 0 {
-		return c.copySymlink(src, dst, dirKind)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("source path %s is not a directory", src)
-	}
-
-	return c.copyDirectoryTree(src, dst, info)
 }
 
 type sourceKind uint8
@@ -138,14 +105,42 @@ const (
 	dirKind
 )
 
-func (c copier) copySymlink(src string, dst string, kind sourceKind) error {
+func (c copier) copyFile(src, dst string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fmt.Errorf("source path %s is a directory", src)
+	}
+	if fsys.KindLink.Matches(info.Mode()) {
+		return c.copySymlink(src, dst, fileKind)
+	}
+	return c.copyRegularFile(src, dst, info)
+}
+
+func (c copier) copyDir(src, dst string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if fsys.KindLink.Matches(info.Mode()) {
+		return c.copySymlink(src, dst, dirKind)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("source path %s is not a directory", src)
+	}
+	return c.copyDirectoryTree(src, dst, info)
+}
+
+func (c copier) copySymlink(src, dst string, kind sourceKind) error {
 	switch c.opts.Symlinks {
-	case CopySymlinkPreserve:
+	case SymlinkPreserve:
 		target, err := os.Readlink(src)
 		if err != nil {
 			return err
 		}
-		if err := guardPathParents(dst, c.opts.PathSafetyPolicy); err != nil {
+		if err := fsys.GuardParents(dst, c.opts.Safety); err != nil {
 			return err
 		}
 		if err := c.prepareDestination(dst); err != nil {
@@ -156,7 +151,7 @@ func (c copier) copySymlink(src string, dst string, kind sourceKind) error {
 		}
 		return os.Symlink(target, dst)
 
-	case CopySymlinkFollow:
+	case SymlinkFollow:
 		info, err := os.Stat(src)
 		if err != nil {
 			return err
@@ -172,7 +167,7 @@ func (c copier) copySymlink(src string, dst string, kind sourceKind) error {
 		}
 		return c.copyDirectoryTree(src, dst, info)
 
-	case CopySymlinkReject:
+	case SymlinkReject:
 		return fmt.Errorf("source path %s contains a symlink", src)
 
 	default:
@@ -180,8 +175,8 @@ func (c copier) copySymlink(src string, dst string, kind sourceKind) error {
 	}
 }
 
-func (c copier) copyRegularFile(src string, dst string, info os.FileInfo) (err error) {
-	if err := guardPathParents(dst, c.opts.PathSafetyPolicy); err != nil {
+func (c copier) copyRegularFile(src, dst string, info os.FileInfo) (err error) {
+	if err := fsys.GuardParents(dst, c.opts.Safety); err != nil {
 		return err
 	}
 	if err := c.prepareDestination(dst); err != nil {
@@ -206,7 +201,6 @@ func (c copier) copyRegularFile(src string, dst string, info os.FileInfo) (err e
 	if err != nil {
 		return err
 	}
-
 	_, copyErr := io.Copy(out, in)
 	closeErr := out.Close()
 	if copyErr != nil {
@@ -215,14 +209,10 @@ func (c copier) copyRegularFile(src string, dst string, info os.FileInfo) (err e
 	if closeErr != nil {
 		return closeErr
 	}
-
-	if err := os.Chmod(dst, mode); err != nil {
-		return err
-	}
-	return nil
+	return os.Chmod(dst, mode)
 }
 
-func (c copier) copyDirectoryTree(src string, dst string, info os.FileInfo) error {
+func (c copier) copyDirectoryTree(src, dst string, info os.FileInfo) error {
 	realPath, err := filepath.EvalSymlinks(src)
 	if err != nil {
 		return err
@@ -233,7 +223,7 @@ func (c copier) copyDirectoryTree(src string, dst string, info os.FileInfo) erro
 	c.activeRealDirs[realPath] = struct{}{}
 	defer delete(c.activeRealDirs, realPath)
 
-	if err := guardPathParents(dst, c.opts.PathSafetyPolicy); err != nil {
+	if err := fsys.GuardParents(dst, c.opts.Safety); err != nil {
 		return err
 	}
 	if err := c.prepareDestination(dst); err != nil {
@@ -250,20 +240,17 @@ func (c copier) copyDirectoryTree(src string, dst string, info os.FileInfo) erro
 	if err != nil {
 		return err
 	}
-
 	for _, entry := range entries {
 		childSrc := filepath.Join(src, entry.Name())
 		childDst := filepath.Join(dst, entry.Name())
-
 		childInfo, err := os.Lstat(childSrc)
 		if err != nil {
 			return err
 		}
-
 		switch {
-		case childInfo.Mode()&os.ModeSymlink != 0:
+		case fsys.KindLink.Matches(childInfo.Mode()):
 			childKind := fileKind
-			if c.opts.Symlinks == CopySymlinkFollow {
+			if c.opts.Symlinks == SymlinkFollow {
 				targetInfo, err := os.Stat(childSrc)
 				if err != nil {
 					return err
@@ -275,36 +262,32 @@ func (c copier) copyDirectoryTree(src string, dst string, info os.FileInfo) erro
 			if err := c.copySymlink(childSrc, childDst, childKind); err != nil {
 				return err
 			}
-
 		case childInfo.IsDir():
 			if err := c.copyDirectoryTree(childSrc, childDst, childInfo); err != nil {
 				return err
 			}
-
 		default:
 			if err := c.copyRegularFile(childSrc, childDst, childInfo); err != nil {
 				return err
 			}
 		}
 	}
-
 	return nil
 }
 
 func (c copier) prepareDestination(dst string) error {
 	info, err := os.Lstat(dst)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
 		return err
 	}
-
 	switch c.opts.Overwrite {
-	case CopyOverwriteFail:
+	case OverwriteFail:
 		return fmt.Errorf("destination path %s already exists", dst)
-	case CopyOverwriteReplace:
-		if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+	case OverwriteReplace:
+		if info.IsDir() && !fsys.KindLink.Matches(info.Mode()) {
 			return os.RemoveAll(dst)
 		}
 		return os.Remove(dst)
@@ -313,50 +296,31 @@ func (c copier) prepareDestination(dst string) error {
 	}
 }
 
-func (opts CopyOptions) normalized() CopyOptions {
+func (opts Options) normalized() Options {
 	if !opts.PreserveMode {
 		if opts.FileMode == 0 {
-			opts.FileMode = DefaultContext.FileMode
+			opts.FileMode = opts.DefaultFileMode
 		}
 		if opts.DirMode == 0 {
-			opts.DirMode = DefaultContext.DirMode
+			opts.DirMode = opts.DefaultDirMode
 		}
 	}
 	return opts
 }
 
-func (opts CopyOptions) fileMode(src os.FileMode) os.FileMode {
+func (opts Options) fileMode(src os.FileMode) os.FileMode {
 	if opts.PreserveMode {
 		return src & os.ModePerm
 	}
 	return opts.FileMode
 }
 
-func (opts CopyOptions) dirMode(src ...os.FileMode) os.FileMode {
+func (opts Options) dirMode(src ...os.FileMode) os.FileMode {
 	if opts.PreserveMode {
 		if len(src) != 0 {
 			return src[0] & os.ModePerm
 		}
-		return DefaultContext.DirMode
+		return opts.DefaultDirMode
 	}
 	return opts.DirMode
-}
-
-func samePath(a string, b string) bool {
-	return filepath.Clean(a) == filepath.Clean(b)
-}
-
-func pathWithin(path string, root string) bool {
-	path = filepath.Clean(path)
-	root = filepath.Clean(root)
-
-	if path == root {
-		return true
-	}
-
-	sep := string(os.PathSeparator)
-	if !strings.HasSuffix(root, sep) {
-		root += sep
-	}
-	return strings.HasPrefix(path, root)
 }

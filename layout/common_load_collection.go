@@ -1,29 +1,16 @@
 package layout
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
+	"sort"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
-// unaccountedEntries never composes or changes members. Lstat prevents a
-// symlink from being mistaken for the kind of its target.
+// unaccountedEntries never composes or changes members. Enumeration via
+// internal/fsys prevents symlinks from being mistaken for target kinds.
 func unaccountedEntries(root string, keys []string, kind expectedNodeKind, ctx Context) ([]string, error) {
-	if err := guardPathParents(root, ctx.PathSafetyPolicy); err != nil {
-		return nil, err
-	}
-	info, err := os.Lstat(root)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("unexpected entry kind at %s", root)
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
+	facts, present, err := fsys.EnumerateDir(root, ctx.PathSafetyPolicy.toFSYS())
+	if err != nil || !present {
 		return nil, err
 	}
 	known := make(map[string]bool, len(keys))
@@ -31,19 +18,15 @@ func unaccountedEntries(root string, keys []string, kind expectedNodeKind, ctx C
 		known[key] = true
 	}
 	var names []string
-	for _, entry := range entries {
-		if known[entry.Name()] {
+	for name, mode := range facts {
+		if known[name] {
 			continue
 		}
-		info, err := os.Lstat(filepath.Join(root, entry.Name()))
-		if err != nil {
-			return nil, err
-		}
-		mode := info.Mode()
-		if kind == expectDir && mode.IsDir() || kind == expectFile && mode.IsRegular() || kind == expectLink && mode&os.ModeSymlink != 0 {
-			names = append(names, entry.Name())
+		if kind.Matches(mode) {
+			names = append(names, name)
 		}
 	}
+	sort.Strings(names)
 	return names, nil
 }
 

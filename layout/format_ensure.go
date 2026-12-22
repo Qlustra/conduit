@@ -1,6 +1,10 @@
 package layout
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/qlustra/conduit/internal/fsys"
+)
 
 // Ensure materializes cached content without invoking Seed.
 func (f *Format[T, C]) Ensure(ctx Context) error {
@@ -33,7 +37,7 @@ func (f *Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
 			return EnsureFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
 		}
 	}
-	created, err := createFileOnly(f.Path(), data, ctx)
+	created, err := fsys.CreateFileOnly(f.Path(), data, ctx.writeOptions())
 	if err != nil {
 		return EnsureFailed, err
 	}

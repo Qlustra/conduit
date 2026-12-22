@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	ihash "github.com/qlustra/conduit/internal/hash"
 )
 
 func TestFileFingerprintScanMetadataRecordsCurrentOnly(t *testing.T) {
@@ -131,8 +133,8 @@ func TestFileFingerprintScanTracksPresenceAndContentChange(t *testing.T) {
 	if !fp.Changed() {
 		t.Fatal("Changed() = false, want true")
 	}
-	if got := fp.Checksum(); got != HashHexString(content, sha256.New()) {
-		t.Fatalf("Checksum() = %q, want %q", got, HashHexString(content, sha256.New()))
+	if got := fp.Checksum(); got != ihash.HexBytes([]byte(content), sha256.New()) {
+		t.Fatalf("Checksum() = %q, want %q", got, ihash.HexBytes([]byte(content), sha256.New()))
 	}
 	if got := fp.PreviousChecksum(); got != "" {
 		t.Fatalf("PreviousChecksum() = %q, want empty", got)
@@ -176,11 +178,11 @@ func TestFileFingerprintScanContentDistinguishesMetadataOnlyChange(t *testing.T)
 	if !fp.Changed() {
 		t.Fatal("Changed() = false, want true")
 	}
-	if got := fp.PreviousChecksum(); got != HashHexString(content, sha256.New()) {
-		t.Fatalf("PreviousChecksum() = %q, want %q", got, HashHexString(content, sha256.New()))
+	if got := fp.PreviousChecksum(); got != ihash.HexBytes([]byte(content), sha256.New()) {
+		t.Fatalf("PreviousChecksum() = %q, want %q", got, ihash.HexBytes([]byte(content), sha256.New()))
 	}
-	if got := fp.Checksum(); got != HashHexString(content, sha256.New()) {
-		t.Fatalf("Checksum() = %q, want %q", got, HashHexString(content, sha256.New()))
+	if got := fp.Checksum(); got != ihash.HexBytes([]byte(content), sha256.New()) {
+		t.Fatalf("Checksum() = %q, want %q", got, ihash.HexBytes([]byte(content), sha256.New()))
 	}
 }
 
@@ -222,11 +224,11 @@ func TestFileFingerprintScanContentTracksChecksumChange(t *testing.T) {
 	if !fp.Changed() {
 		t.Fatal("Changed() = false, want true")
 	}
-	if got := fp.PreviousChecksum(); got != HashHexString(firstContent, sha256.New()) {
-		t.Fatalf("PreviousChecksum() = %q, want %q", got, HashHexString(firstContent, sha256.New()))
+	if got := fp.PreviousChecksum(); got != ihash.HexBytes([]byte(firstContent), sha256.New()) {
+		t.Fatalf("PreviousChecksum() = %q, want %q", got, ihash.HexBytes([]byte(firstContent), sha256.New()))
 	}
-	if got := fp.Checksum(); got != HashHexString(secondContent, sha256.New()) {
-		t.Fatalf("Checksum() = %q, want %q", got, HashHexString(secondContent, sha256.New()))
+	if got := fp.Checksum(); got != ihash.HexBytes([]byte(secondContent), sha256.New()) {
+		t.Fatalf("Checksum() = %q, want %q", got, ihash.HexBytes([]byte(secondContent), sha256.New()))
 	}
 }
 

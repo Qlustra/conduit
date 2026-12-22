@@ -2,53 +2,31 @@ package layout
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"sync"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
-// refreshEntries obtains all direct entry kinds before any membership changes.
+// refreshEntries obtains all direct entry kinds via internal/fsys before any
+// membership changes.
 func refreshEntries(root string, ctx Context) (map[string]MemberEvidence, error) {
-	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+	modes, present, err := fsys.EnumerateDir(root, ctx.PathSafetyPolicy.toFSYS())
+	if err != nil {
 		return nil, err
 	}
-	if err := guardPathParents(root, ctx.PathSafetyPolicy); err != nil {
-		return nil, err
-	}
-	info, err := os.Lstat(root)
-	if os.IsNotExist(err) {
+	if !present {
 		return map[string]MemberEvidence{}, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("unexpected entry kind at %s", root)
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, err
-	}
-	return refreshEntryKinds(root, entries)
-}
-
-// refreshEntryKinds returns no partial facts if any listed entry cannot be acquired.
-func refreshEntryKinds(root string, entries []os.DirEntry) (map[string]MemberEvidence, error) {
-	facts := make(map[string]MemberEvidence, len(entries))
-	for _, entry := range entries {
-		info, err := os.Lstat(filepath.Join(root, entry.Name()))
-		if err != nil {
-			return nil, err
-		}
-		facts[entry.Name()] = MemberEvidence{State: DiskPresent, Mode: info.Mode().Type()}
+	facts := make(map[string]MemberEvidence, len(modes))
+	for name, mode := range modes {
+		facts[name] = MemberEvidence{State: DiskPresent, Mode: mode}
 	}
 	return facts, nil
 }
 
 func refreshEligible(e MemberEvidence, kind expectedNodeKind) bool {
-	return e.State == DiskPresent && (kind == expectDir && e.Mode.IsDir() ||
-		kind == expectFile && e.Mode.IsRegular() || kind == expectLink && e.Mode&os.ModeSymlink != 0)
+	return e.State == DiskPresent && kind.Matches(e.Mode)
 }
 
 func refreshConstruct[T any](at func(string) (*T, bool, error), name string) (item *T, inserted bool, err error) {

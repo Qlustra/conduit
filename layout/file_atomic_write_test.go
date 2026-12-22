@@ -122,18 +122,3 @@ func TestFileWriteBytesRejectsUnsupportedAtomicOptions(t *testing.T) {
 		t.Fatalf("WriteBytes() error = %v, want unsupported temp file placement", err)
 	}
 }
-
-func TestAtomicReplaceErrorIncludesCorrectiveActions(t *testing.T) {
-	err := atomicReplaceError("/workspace/out.txt", "/tmp/conduit-out", os.ErrInvalid)
-	text := err.Error()
-	for _, want := range []string{
-		"atomic replace failed",
-		"TempFileAdjacent",
-		"TempFileDir",
-		"WriteDirect",
-	} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("atomicReplaceError() = %q, want %q", text, want)
-		}
-	}
-}

@@ -2,12 +2,13 @@ package layout
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	icopy "github.com/qlustra/conduit/internal/copy"
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 // Dir is a directory handle with optional last-observed evidence.
@@ -121,14 +122,8 @@ func (d Dir) File(name string) File {
 
 // DeleteIfExists removes the directory tree when it exists.
 func (d Dir) DeleteIfExists(ctx Context) error {
-	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
-		return err
-	}
-	_, err := os.Lstat(d.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
+	entry, err := fsys.Inspect(d.Path(), expectDir, ctx.pathSafetyPolicy().toFSYS())
+	if err != nil || !entry.Present {
 		return err
 	}
 	return os.RemoveAll(d.Path())
@@ -177,21 +172,7 @@ func (d Dir) Ensure(ctx Context) error {
 // The destination must differ from the source and must not be inside the
 // source tree.
 func (d Dir) CopyToPath(path string, opts CopyOptions) error {
-	if err := opts.validate(); err != nil {
-		return err
-	}
-	dst := filepath.Clean(path)
-	if samePath(d.Path(), dst) {
-		return fmt.Errorf("source and destination must differ: %s", d.Path())
-	}
-	if pathWithin(dst, d.Path()) {
-		return fmt.Errorf("destination path %s must not be inside source directory %s", dst, d.Path())
-	}
-	if err := guardNodeKind(d.Path(), expectDir); err != nil {
-		return err
-	}
-
-	return newCopier(opts).copyDir(d.Path(), dst)
+	return icopy.Dir(d.Path(), path, opts.toInternal())
 }
 
 // CopyToDir copies the directory tree onto dst.Path().

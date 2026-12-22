@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 // Link models a symlink entry with explicit disk and memory state.
@@ -219,20 +220,14 @@ func (l Link) validateTarget(policy PathSafetyPolicy, kind expectedNodeKind) err
 //
 // Delete fails if Path exists but is not a symlink.
 func (l *Link) Delete(ctx Context) error {
-	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
-		return err
-	}
-	info, err := os.Lstat(l.Path())
+	entry, err := fsys.Inspect(l.Path(), expectLink, ctx.pathSafetyPolicy().toFSYS())
 	if err != nil {
-		if os.IsNotExist(err) {
-			l.ClearTarget()
-			l.applyPresenceObservation(expectLink, DiskMissing)
-			return nil
-		}
 		return err
 	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return fmt.Errorf("path %s is not a symlink", l.Path())
+	if !entry.Present {
+		l.ClearTarget()
+		l.applyPresenceObservation(expectLink, DiskMissing)
+		return nil
 	}
 	if err := os.Remove(l.Path()); err != nil {
 		return err

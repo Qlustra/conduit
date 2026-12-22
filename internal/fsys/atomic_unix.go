@@ -1,12 +1,12 @@
 //go:build unix
 
-package layout
+package fsys
 
 import (
 	"errors"
 	"syscall"
 )
 
-func isCrossDeviceRenameError(err error) bool {
+func isCrossDeviceError(err error) bool {
 	return errors.Is(err, syscall.EXDEV)
 }

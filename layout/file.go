@@ -3,12 +3,13 @@ package layout
 import (
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"hash"
 	"os"
 	"path/filepath"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	icopy "github.com/qlustra/conduit/internal/copy"
+	ihash "github.com/qlustra/conduit/internal/hash"
 )
 
 // File is a regular file handle with optional last-observed evidence.
@@ -62,7 +63,7 @@ func (f File) Hash(ctx Context, h hash.Hash) ([]byte, error) {
 		return nil, err
 	}
 
-	sum, hashErr := HashReader(handle, h)
+	sum, hashErr := ihash.Reader(handle, h)
 	closeErr := handle.Close()
 	if hashErr != nil {
 		return nil, hashErr
@@ -114,18 +115,7 @@ func (f File) Ensure(ctx Context) error {
 
 // CopyToPath copies the file payload onto the exact destination path.
 func (f File) CopyToPath(path string, opts CopyOptions) error {
-	if err := opts.validate(); err != nil {
-		return err
-	}
-	dst := filepath.Clean(path)
-	if samePath(f.Path(), dst) {
-		return fmt.Errorf("source and destination must differ: %s", f.Path())
-	}
-	if err := guardNodeKind(f.Path(), expectFile); err != nil {
-		return err
-	}
-
-	return newCopier(opts).copyFile(f.Path(), dst)
+	return icopy.File(f.Path(), path, opts.toInternal())
 }
 
 // CopyToFile copies the file payload onto dst.Path().
