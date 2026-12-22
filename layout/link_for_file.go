@@ -3,14 +3,13 @@ package layout
 import (
 	"fmt"
 
-	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/policy"
 )
 
 // FileLink is a Link that exposes the resolved target as a File handle.
 type FileLink struct {
 	Link
-	carrier.FileLinkRole
+	fileLinkRole
 }
 
 // TargetFile returns a checked handle for the cached target, even if it is missing.

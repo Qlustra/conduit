@@ -26,7 +26,7 @@ func compose(path, root string, target any) error {
 	if !withinRoot(path, root) {
 		return fmt.Errorf("path %q resolves outside composition root %q", path, root)
 	}
-	if isHandler(target) {
+	if carrier.IsCarrier(target) {
 		receiver, ok := target.(binding.Receiver)
 		if !ok {
 			return fmt.Errorf("root %T does not implement binding.Receiver", target)
@@ -42,7 +42,7 @@ func compose(path, root string, target any) error {
 				return fmt.Errorf("path feature is required")
 			}
 			declared = token.Path.Get()
-		case grammar.Handler:
+		case grammar.Carrier:
 			feature := token.PathFeature()
 			if !feature.Present() {
 				return fmt.Errorf("path feature is required")
@@ -67,15 +67,6 @@ func compose(path, root string, target any) error {
 		binding.Bind(receiver, binding.Binding{Path: v.Path, Base: v.Prefix.Root, DeclaredPath: declared, MemberComposer: compose})
 		return nil
 	})
-}
-
-func isHandler(target any) bool {
-	switch target.(type) {
-	case carrier.Directory, carrier.File, carrier.AnyLink, carrier.DirSlot, carrier.FileSlot, carrier.LinkSlot:
-		return true
-	default:
-		return false
-	}
 }
 
 func withinRoot(path, root string) bool {

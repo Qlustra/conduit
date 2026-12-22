@@ -145,9 +145,9 @@ func (c *bothCollection) Default() error {
 	return nil
 }
 
-type markerSlot struct{}
-
-func (*markerSlot) ConduitDirSlot() carrier.DirSlotRole { panic("role witness called") }
+type markerSlot struct {
+	carrier.DirSlotRole
+}
 
 func TestIndependentRuntimeMembership(t *testing.T) {
 	e, err := New()

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/composition/binding"
 	icopy "github.com/qlustra/conduit/internal/copy"
 	"github.com/qlustra/conduit/internal/fsys"
 )
@@ -18,7 +18,7 @@ import (
 // compose-base-relative metadata in addition to its filesystem path.
 type Dir struct {
 	node
-	carrier.DirectoryRole
+	directoryRole
 }
 
 // NewDir returns a standalone directory handle for path.
@@ -33,8 +33,7 @@ func newDirWithCompose(path string, composeBase string, composed bool) Dir {
 		},
 	}
 	if composed {
-		dir.composeBase = filepath.Clean(composeBase)
-		dir.composedBase = true
+		dir.compositionAnchor = binding.WithBase(composeBase)
 	}
 	return dir
 }
@@ -112,12 +111,14 @@ func (d Dir) DirList() ([]Dir, error) {
 
 // Dir returns a child directory handle under the receiver.
 func (d Dir) Dir(name string) Dir {
-	return newDirWithCompose(filepath.Join(d.path, name), d.composeBase, d.composedBase)
+	base, ok := binding.Base(d.compositionAnchor)
+	return newDirWithCompose(filepath.Join(d.path, name), base, ok)
 }
 
 // File returns a child file handle under the receiver.
 func (d Dir) File(name string) File {
-	return newFileWithCompose(filepath.Join(d.path, name), d.composeBase, d.composedBase)
+	base, ok := binding.Base(d.compositionAnchor)
+	return newFileWithCompose(filepath.Join(d.path, name), base, ok)
 }
 
 // DeleteIfExists removes the directory tree when it exists.

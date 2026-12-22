@@ -24,11 +24,8 @@ type Pather interface {
 
 type node struct {
 	observationState
-	path         string
-	composeBase  string
-	composedBase bool
-	declaredPath string
-	hasDeclared  bool
+	compositionAnchor
+	path string
 }
 
 // IO/FS
@@ -61,25 +58,24 @@ func (n node) ParentPath() string {
 
 // ParentDir returns the parent directory handle.
 func (n node) ParentDir() Dir {
-	return newDirWithCompose(n.ParentPath(), n.composeBase, n.composedBase)
+	base, ok := binding.Base(n.compositionAnchor)
+	return newDirWithCompose(n.ParentPath(), base, ok)
 }
 
 // ComposedBaseDir returns the root directory that anchored composition, when
 // the handle belongs to a composed tree.
 func (n node) ComposedBaseDir() (Dir, bool) {
-	if !n.composedBase {
+	base, ok := binding.Base(n.compositionAnchor)
+	if !ok {
 		return Dir{}, false
 	}
-	return newDirWithCompose(n.composeBase, n.composeBase, true), true
+	return newDirWithCompose(base, base, true), true
 }
 
 // DeclaredPath returns the node's own path tag fragment when the handle was
 // attached through a declaration.
 func (n node) DeclaredPath() (string, bool) {
-	if !n.hasDeclared {
-		return "", false
-	}
-	return n.declaredPath, true
+	return binding.Declared(n.compositionAnchor)
 }
 
 // JoinDeclaredPath joins parts onto the node's declared layout fragment.
@@ -103,10 +99,11 @@ func joinDeclaredPath(base string, parts ...string) string {
 
 // ComposedRelativePath returns the path relative to the tree's compose base.
 func (n node) ComposedRelativePath() (string, bool) {
-	if !n.composedBase {
+	base, ok := binding.Base(n.compositionAnchor)
+	if !ok {
 		return "", false
 	}
-	rel, err := filepath.Rel(n.composeBase, n.path)
+	rel, err := filepath.Rel(base, n.path)
 	if err != nil {
 		return "", false
 	}
@@ -205,28 +202,6 @@ func (f node) chmod(mode os.FileMode, ctx Context, kind expectedNodeKind) error 
 // ComposePath binds the handle to path and resets composition metadata.
 func (n *node) ComposePath(path string) {
 	n.observationState = observationState{}
+	n.compositionAnchor = compositionAnchor{}
 	n.path = filepath.Clean(path)
-	n.composeBase = ""
-	n.composedBase = false
-	// reset full composition metadata on recompose
-	n.declaredPath = ""
-	n.hasDeclared = false
-}
-
-func (n *node) setComposeBase(path string) {
-	n.composeBase = filepath.Clean(path)
-	n.composedBase = true
-}
-
-func (n *node) setDeclaredPath(path string) {
-	n.declaredPath = path
-	n.hasDeclared = true
-}
-
-// ConduitBindMetadata attaches composition metadata after ComposePath resets it.
-func (n *node) ConduitBindMetadata(b binding.Binding) {
-	n.setComposeBase(b.Base)
-	if !b.Root {
-		n.setDeclaredPath(b.DeclaredPath)
-	}
 }

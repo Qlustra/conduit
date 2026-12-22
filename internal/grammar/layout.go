@@ -1,8 +1,22 @@
 // Package grammar describes Conduit declarations, not live filesystem nodes.
-// Families accept carriers satisfying their minimum declaration role; composition behavior is not implemented here yet.
+// Families accept carriers satisfying their minimum declaration role; composition behavior is not implemented here.
 package grammar
 
-import "github.com/qlustra/sail/legend"
+import (
+	"sync"
+
+	"github.com/qlustra/sail"
+	"github.com/qlustra/sail/legend"
+)
+
+var compileNavigator = sync.OnceValues(func() (*sail.Navigator[Layout], error) {
+	return sail.Compile[Layout]()
+})
+
+// Navigator returns the shared compiled Sail navigator for Layout.
+func Navigator() (*sail.Navigator[Layout], error) {
+	return compileNavigator()
+}
 
 // Layout is the root declaration grammar.
 type Layout struct {

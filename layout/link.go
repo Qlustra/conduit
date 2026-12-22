@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/policy"
 )
@@ -17,12 +17,7 @@ import (
 // the target path when asked.
 type Link struct {
 	node
-	carrier.AnyLinkRole
-	//path         string
-	//composeBase  string
-	//composedBase bool
-	//declaredPath string
-	//hasDeclared  bool
+	anyLinkRole
 
 	target *string
 	cacheState
@@ -40,8 +35,7 @@ func newLinkWithCompose(path string, composeBase string, composed bool) Link {
 		},
 	}
 	if composed {
-		link.composeBase = filepath.Clean(composeBase)
-		link.composedBase = true
+		link.compositionAnchor = binding.WithBase(composeBase)
 	}
 	return link
 }

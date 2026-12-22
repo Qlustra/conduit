@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/composition/binding"
 	icopy "github.com/qlustra/conduit/internal/copy"
 	ihash "github.com/qlustra/conduit/internal/hash"
 	"github.com/qlustra/conduit/policy"
@@ -20,7 +20,7 @@ import (
 // compose-base-relative metadata in addition to its filesystem path.
 type File struct {
 	node
-	carrier.FileRole
+	fileRole
 }
 
 // NewFile returns a standalone file handle for path.
@@ -35,8 +35,7 @@ func newFileWithCompose(path string, composeBase string, composed bool) File {
 		},
 	}
 	if composed {
-		file.composeBase = filepath.Clean(composeBase)
-		file.composedBase = true
+		file.compositionAnchor = binding.WithBase(composeBase)
 	}
 	return file
 }

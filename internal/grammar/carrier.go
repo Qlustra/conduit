@@ -6,8 +6,9 @@ import (
 	"github.com/qlustra/sail/legend"
 )
 
-// Handler is a terminal declaration, regardless of its admission family.
-type Handler interface {
+// Carrier is a terminal declaration in the Topology grammar, regardless of its
+// admission family.
+type Carrier interface {
 	PathFeature() legend.Feature
 	ChartLocation() (*sail.ChartLocation, logic.Check)
 }

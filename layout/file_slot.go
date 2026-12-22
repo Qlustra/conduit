@@ -7,7 +7,6 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
 )
 
@@ -25,18 +24,21 @@ type FileSlotEntry[T any] struct {
 // objects. A present Get and a successful At, MustAt, or Require return a
 // non-nil member.
 type FileSlot[T any] struct {
-	carrier.FileSlotRole
-	root     Dir
-	composer binding.MemberComposer
-	mu       sync.RWMutex
-	items    map[string]*T
-	members  map[string]MemberEvidence
+	fileSlotRole
+	compositionAnchor
+	root    Dir
+	mu      sync.RWMutex
+	items   map[string]*T
+	members map[string]MemberEvidence
 }
 
 // NewFileSlot returns a file slot rooted at root. Configure it through
 // conduit.ComposeLayout before constructing cold members with At.
 func NewFileSlot[T any](root Dir) FileSlot[T] {
-	return FileSlot[T]{root: root}
+	return FileSlot[T]{
+		compositionAnchor: root.compositionAnchor,
+		root:              root,
+	}
 }
 
 // Observe publishes fresh evidence on the slot's actual directory root.
@@ -51,23 +53,23 @@ func (s *FileSlot[T]) Path() string {
 }
 
 func (s *FileSlot[T]) ComposedBaseDir() (Dir, bool) {
-	return s.root.ComposedBaseDir()
+	return s.Root().ComposedBaseDir()
 }
 
 func (s *FileSlot[T]) DeclaredPath() (string, bool) {
-	return s.root.DeclaredPath()
+	return s.Root().DeclaredPath()
 }
 
 func (s *FileSlot[T]) JoinDeclaredPath(parts ...string) (string, bool) {
-	return s.root.JoinDeclaredPath(parts...)
+	return s.Root().JoinDeclaredPath(parts...)
 }
 
 func (s *FileSlot[T]) ComposedRelativePath() (string, bool) {
-	return s.root.ComposedRelativePath()
+	return s.Root().ComposedRelativePath()
 }
 
 func (s *FileSlot[T]) JoinComposedPath(parts ...string) (string, bool) {
-	return s.root.JoinComposedPath(parts...)
+	return s.Root().JoinComposedPath(parts...)
 }
 
 // Exists reports whether the slot root currently exists on disk.
@@ -77,7 +79,9 @@ func (s *FileSlot[T]) Exists() bool {
 
 // Root returns the slot root directory handle.
 func (s *FileSlot[T]) Root() Dir {
-	return s.root
+	root := s.root
+	root.compositionAnchor = s.compositionAnchor
+	return root
 }
 
 // Len returns the number of cached items.
@@ -228,7 +232,8 @@ func (s *FileSlot[T]) at(name string) (*T, bool, error) {
 	}
 	s.mu.RUnlock()
 
-	item, err := composeSlotMember[T](s.composer, s.root.File(name).Path(), s.root)
+	root := s.Root()
+	item, err := composeSlotMember[T](binding.Composer(s.compositionAnchor), root.File(name).Path(), root)
 	if err != nil {
 		return nil, false, err
 	}
@@ -281,16 +286,10 @@ func (s *FileSlot[T]) Require(name string) (*T, error) {
 
 // ComposePath binds the slot root and clears the cache.
 func (s *FileSlot[T]) ComposePath(path string) {
+	s.compositionAnchor = compositionAnchor{}
 	s.root = NewDir(path)
-	s.composer = nil
 	s.items = make(map[string]*T)
 	s.members = nil
-}
-
-// ConduitBindMetadata forwards composition metadata to the slot's named root.
-func (s *FileSlot[T]) ConduitBindMetadata(b binding.Binding) {
-	s.root.node.ConduitBindMetadata(b)
-	s.composer = b.MemberComposer
 }
 
 // Ensure

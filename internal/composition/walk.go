@@ -49,7 +49,7 @@ func walk(root, base string, target any, visit func(Visit) error) error {
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Type().Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("composition: target must be a non-nil pointer to a struct")
 	}
-	nav, err := sail.Compile[grammar.Layout]()
+	nav, err := grammar.Navigator()
 	if err != nil {
 		return fmt.Errorf("composition: compile grammar: %w", err)
 	}
@@ -91,7 +91,7 @@ func walk(root, base string, target any, visit func(Visit) error) error {
 			emit(at, prefix, next.Base, token)
 			return next
 		}),
-		sail.Select[grammar.Handler]().Encounter(func(at sail.Encounter, prefix Prefix, token grammar.Handler) Prefix {
+		sail.Select[grammar.Carrier]().Encounter(func(at sail.Encounter, prefix Prefix, token grammar.Carrier) Prefix {
 			emit(at, prefix, filepath.Join(prefix.Base, token.PathFeature().Get()), token)
 			return prefix
 		}),

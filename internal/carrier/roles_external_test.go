@@ -2,6 +2,7 @@ package carrier_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/qlustra/conduit/formats"
@@ -23,6 +24,16 @@ func (sampleCodec) Unmarshal(data []byte) (sample, error) { return sample{Name: 
 type userFormat struct {
 	layout.Format[sample, sampleCodec]
 }
+
+// structuralImpostor attempts to mimic a File handler structurally without
+// embedding a real Conduit Handler.
+type structuralImpostor struct{}
+
+func (structuralImpostor) Path() string                 { return "" }
+func (structuralImpostor) Exists() bool                 { return false }
+func (*structuralImpostor) ComposePath(string)          {}
+func (structuralImpostor) ConduitFile()                 {}
+func (structuralImpostor) ConduitBindMetadata(struct{}) {}
 
 func TestBuiltInCarrierRoleGraph(t *testing.T) {
 	values := []any{
@@ -47,6 +58,50 @@ func TestBuiltInCarrierRoleGraph(t *testing.T) {
 	for _, value := range values {
 		checkRoleGraph(t, value)
 		checkRoleGraph(t, reflect.New(reflect.TypeOf(value)).Interface())
+		checkZeroExportedRoleAndBindingSurface(t, reflect.TypeOf(value))
+		checkZeroExportedRoleAndBindingSurface(t, reflect.PointerTo(reflect.TypeOf(value)))
+	}
+}
+
+func TestIsCarrierAndStructuralImpostorRejection(t *testing.T) {
+	for _, value := range []any{
+		layout.Dir{}, &layout.Dir{},
+		layout.File{}, &layout.File{},
+		layout.Exec{}, &layout.Exec{},
+		formats.JSONFile[sample]{}, &formats.JSONFile[sample]{},
+		layout.TextTemplate[sample]{}, &layout.TextTemplate[sample]{},
+		layout.Link{}, &layout.Link{},
+		layout.FileLink{}, &layout.FileLink{},
+		layout.DirLink{}, &layout.DirLink{},
+		layout.Slot[string]{}, &layout.Slot[string]{},
+		layout.FileSlot[string]{}, &layout.FileSlot[string]{},
+		layout.LinkSlot[layout.Link]{}, &layout.LinkSlot[layout.Link]{},
+		userFormat{}, &userFormat{},
+	} {
+		if !carrier.IsCarrier(value) {
+			t.Errorf("IsCarrier(%T) = false, want true", value)
+		}
+		if !carrier.IsCarrierType(reflect.TypeOf(value)) {
+			t.Errorf("IsCarrierType(%T) = false, want true", value)
+		}
+	}
+
+	for _, impostor := range []any{
+		nil,
+		struct{}{},
+		&struct{}{},
+		structuralImpostor{},
+		&structuralImpostor{},
+	} {
+		if carrier.IsCarrier(impostor) {
+			t.Errorf("IsCarrier(%T) = true, want false", impostor)
+		}
+	}
+	if carrier.IsCarrierType(nil) {
+		t.Error("IsCarrierType(nil) = true, want false")
+	}
+	if carrier.IsCarrierType(reflect.TypeFor[structuralImpostor]()) {
+		t.Error("IsCarrierType(structuralImpostor) = true, want false")
 	}
 }
 
@@ -93,8 +148,38 @@ func checkRoleGraph(t *testing.T, value any) {
 	default:
 		t.Fatalf("unexpected test value %T", value)
 	}
+}
 
-	callWitnesses(t, value)
+func checkZeroExportedRoleAndBindingSurface(t *testing.T, typ reflect.Type) {
+	t.Helper()
+	if typ.Kind() == reflect.Struct {
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			if field.IsExported() && (strings.HasSuffix(field.Name, "Role") || field.Name == "Anchor") {
+				t.Errorf("%v exposes internal embedded field %s", typ, field.Name)
+			}
+		}
+	}
+	forbidden := map[string]bool{
+		"ConduitDirectory":    true,
+		"ConduitFile":         true,
+		"ConduitExecutable":   true,
+		"ConduitFormat":       true,
+		"ConduitTemplate":     true,
+		"ConduitAnyLink":      true,
+		"ConduitFileLink":     true,
+		"ConduitDirLink":      true,
+		"ConduitDirSlot":      true,
+		"ConduitFileSlot":     true,
+		"ConduitLinkSlot":     true,
+		"ConduitBindMetadata": true,
+	}
+	for i := range typ.NumMethod() {
+		name := typ.Method(i).Name
+		if forbidden[name] {
+			t.Errorf("%v unexpectedly exports internal method %s", typ, name)
+		}
+	}
 }
 
 func requireRoles(t *testing.T, value any, roles ...reflect.Type) {
@@ -114,77 +199,5 @@ func rejectRoles(t *testing.T, value any, roles ...reflect.Type) {
 		if valueType.Implements(role) {
 			t.Errorf("%T unexpectedly implements role %v", value, role)
 		}
-	}
-}
-
-func callWitnesses(t *testing.T, value any) {
-	t.Helper()
-	typeOfValue := reflect.TypeOf(value)
-	var zero any
-	if typeOfValue.Kind() == reflect.Pointer {
-		zero = reflect.New(typeOfValue.Elem()).Interface()
-	} else {
-		zero = reflect.New(typeOfValue).Elem().Interface()
-	}
-	if role, ok := value.(carrier.Directory); ok {
-		if got := role.ConduitDirectory(); got != (carrier.DirectoryRole{}) {
-			t.Errorf("%T ConduitDirectory() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.File); ok {
-		if got := role.ConduitFile(); got != (carrier.FileRole{}) {
-			t.Errorf("%T ConduitFile() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.Executable); ok {
-		if got := role.ConduitExecutable(); got != (carrier.ExecutableRole{}) {
-			t.Errorf("%T ConduitExecutable() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.Format); ok {
-		if got := role.ConduitFormat(); got != (carrier.FormatRole{}) {
-			t.Errorf("%T ConduitFormat() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.Template); ok {
-		if got := role.ConduitTemplate(); got != (carrier.TemplateRole{}) {
-			t.Errorf("%T ConduitTemplate() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.AnyLink); ok {
-		if got := role.ConduitAnyLink(); got != (carrier.AnyLinkRole{}) {
-			t.Errorf("%T ConduitAnyLink() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.FileLink); ok {
-		if got := role.ConduitFileLink(); got != (carrier.FileLinkRole{}) {
-			t.Errorf("%T ConduitFileLink() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.DirLink); ok {
-		if got := role.ConduitDirLink(); got != (carrier.DirLinkRole{}) {
-			t.Errorf("%T ConduitDirLink() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.DirSlot); ok {
-		if got := role.ConduitDirSlot(); got != (carrier.DirSlotRole{}) {
-			t.Errorf("%T ConduitDirSlot() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.FileSlot); ok {
-		if got := role.ConduitFileSlot(); got != (carrier.FileSlotRole{}) {
-			t.Errorf("%T ConduitFileSlot() = %#v, want zero witness", value, got)
-		}
-	}
-	if role, ok := value.(carrier.LinkSlot); ok {
-		if got := role.ConduitLinkSlot(); got != (carrier.LinkSlotRole{}) {
-			t.Errorf("%T ConduitLinkSlot() = %#v, want zero witness", value, got)
-		}
-	}
-
-	// Compare against a separately constructed zero of the same type. DeepEqual
-	// walks both values in place; it does not copy slot mutexes into snapshots.
-	if !reflect.DeepEqual(value, zero) {
-		t.Errorf("%T witness calls mutated the zero-value carrier", value)
 	}
 }

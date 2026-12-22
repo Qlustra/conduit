@@ -5,19 +5,25 @@ import (
 	"testing"
 
 	"github.com/qlustra/conduit/formats"
-	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/grammar"
 	"github.com/qlustra/conduit/layout"
-	"github.com/qlustra/sail"
 )
 
 type userFile struct{ layout.File }
-type panicWitness struct{ layout.File }
 
-func (panicWitness) ConduitFile() carrier.FileRole { panic("membership witness invoked") }
+// structuralImpostor mimics File methods structurally without embedding a
+// Conduit Handler, so compiler-sealed Carrier roles must reject it.
+type structuralImpostor struct{}
+
+func (structuralImpostor) Path() string        { return "" }
+func (structuralImpostor) Exists() bool        { return false }
+func (*structuralImpostor) ComposePath(string) {}
+func (structuralImpostor) Observe(layout.Context) (layout.Observation, error) {
+	return layout.Observation{}, nil
+}
 
 func TestMinimumRoleAcceptance(t *testing.T) {
-	nav, err := sail.Compile[grammar.Layout]()
+	nav, err := grammar.Navigator()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +40,7 @@ func TestMinimumRoleAcceptance(t *testing.T) {
 	yaml := candidate{"yaml", reflect.TypeFor[formats.YAMLFile[struct{}]]()}
 	env := candidate{"env", reflect.TypeFor[formats.EnvFile]()}
 	user := candidate{"user-wrapper", reflect.TypeFor[userFile]()}
-	witness := candidate{"panic-witness", reflect.TypeFor[panicWitness]()}
+	impostor := candidate{"structural-impostor", reflect.TypeFor[structuralImpostor]()}
 	dir := candidate{"dir", reflect.TypeFor[layout.Dir]()}
 	link := candidate{"link", reflect.TypeFor[layout.Link]()}
 	fileLink := candidate{"file-link", reflect.TypeFor[layout.FileLink]()}
@@ -48,7 +54,7 @@ func TestMinimumRoleAcceptance(t *testing.T) {
 		yes    []candidate
 		no     []candidate
 	}{
-		{"file", []candidate{file, exec, format, template, json, toml, yaml, env, user, witness}, []candidate{dir, link}},
+		{"file", []candidate{file, exec, format, template, json, toml, yaml, env, user}, []candidate{dir, link, impostor}},
 		{"executable", []candidate{exec}, []candidate{file, format}},
 		{"format", []candidate{format, template, json, toml, yaml, env}, []candidate{file, exec}},
 		{"template", []candidate{template}, []candidate{format, json, file}},

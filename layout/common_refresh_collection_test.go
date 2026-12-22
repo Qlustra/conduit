@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/policy"
 )
 
@@ -212,14 +213,19 @@ func TestRefreshCollectionCompositionFailureKeepsEarlierInsertion(t *testing.T) 
 	}
 	s := &FileSlot[File]{}
 	composeTest(t, root, s)
-	composer := s.composer
+	composer := binding.Composer(s.compositionAnchor)
 	sentinel := errors.New("composition failed")
-	s.composer = func(path, base string, target any) error {
-		if filepath.Base(path) == "b" {
-			return sentinel
-		}
-		return composer(path, base, target)
-	}
+	binding.Bind(s, binding.Binding{
+		Path: root,
+		Base: root,
+		Root: true,
+		MemberComposer: func(path, base string, target any) error {
+			if filepath.Base(path) == "b" {
+				return sentinel
+			}
+			return composer(path, base, target)
+		},
+	})
 	result, err := s.ConduitRefreshMembers(DefaultContext)
 	if !errors.Is(err, sentinel) || len(result.Members) != 2 || !errors.Is(result.Members[1].Err, sentinel) {
 		t.Fatalf("result %#v error %v", result, err)
@@ -241,14 +247,19 @@ func TestRefreshCollectionCompositionPanicRetainsOutcomes(t *testing.T) {
 	}
 	s := &FileSlot[File]{}
 	composeTest(t, root, s)
-	composer := s.composer
+	composer := binding.Composer(s.compositionAnchor)
 	sentinel := errors.New("panic during compose")
-	s.composer = func(path, base string, target any) error {
-		if filepath.Base(path) == "b" {
-			panic(sentinel)
-		}
-		return composer(path, base, target)
-	}
+	binding.Bind(s, binding.Binding{
+		Path: root,
+		Base: root,
+		Root: true,
+		MemberComposer: func(path, base string, target any) error {
+			if filepath.Base(path) == "b" {
+				panic(sentinel)
+			}
+			return composer(path, base, target)
+		},
+	})
 	result, err := s.ConduitRefreshMembers(DefaultContext)
 	if !errors.Is(err, sentinel) || len(result.Members) != 2 || result.Members[0].Action != RefreshMemberAdopted || !errors.Is(result.Members[1].Err, sentinel) {
 		t.Fatalf("result %#v error %v", result, err)

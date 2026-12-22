@@ -1,10 +1,6 @@
 package layout
 
-import (
-	"fmt"
-
-	"github.com/qlustra/conduit/internal/carrier"
-)
+import "fmt"
 
 // Format is a codec-backed typed file with explicit disk and memory state.
 //
@@ -17,7 +13,7 @@ import (
 // formats.TOMLFile, and formats.EnvFile embed Format with a fixed codec.
 type Format[T any, C Codec[T]] struct {
 	File
-	carrier.FormatRole
+	formatRole
 	content *T
 	cacheState
 }

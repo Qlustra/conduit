@@ -55,12 +55,11 @@ type composeLayoutMembershipOnly struct {
 	calls *int
 }
 
-func (m *composeLayoutMembershipOnly) ComposePath(path string) {
+// Shadow ComposePath with an incompatible signature so the embedded File still
+// supplies carrier membership without satisfying binding.Receiver.
+func (m *composeLayoutMembershipOnly) ComposePath() {
 	(*m.calls)++
-	m.File.ComposePath(path)
 }
-
-func (*composeLayoutMembershipOnly) ConduitBindMetadata() {}
 
 func TestComposeLayoutBindsNestedDeclarationsAndHandlerFamilies(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "not-created")

@@ -20,7 +20,7 @@ type Engine struct {
 }
 
 func New() (*Engine, error) {
-	nav, err := sail.Compile[grammar.Layout]()
+	nav, err := grammar.Navigator()
 	if err != nil {
 		return nil, fmt.Errorf("compile grammar: %w", err)
 	}
@@ -33,7 +33,7 @@ func New() (*Engine, error) {
 // Token is nil and Encounter is zero. Value remains the actual live subject.
 type HandlerVisit[C any] struct {
 	Encounter sail.Encounter
-	Token     grammar.Handler
+	Token     grammar.Carrier
 	Value     C
 }
 type JunctionVisit[C any] struct {
@@ -48,7 +48,7 @@ type live struct {
 type handlerHook struct {
 	validate  func() error
 	match     func(reflect.Type) bool
-	encounter func(sail.Encounter, grammar.Handler, live) error
+	encounter func(sail.Encounter, grammar.Carrier, live) error
 }
 
 // HandlerHook owns ordered alternatives for terminal handlers.
@@ -81,7 +81,7 @@ func (h *Hooks) OnHandler() *HandlerHook {
 // Match appends a typed alternative. The label is diagnostic only.
 func (h *HandlerHook) Match[C any](method string, callback func(HandlerVisit[C]) error) *HandlerMatch[C] {
 	m := &HandlerMatch[C]{}
-	h.routes = append(h.routes, &handlerHook{validate: validate[C], match: func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() }, encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
+	h.routes = append(h.routes, &handlerHook{validate: validate[C], match: func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() }, encounter: func(at sail.Encounter, token grammar.Carrier, v live) error {
 		var subject C
 		entered := false
 		err := invoke(v, method, func(c C) error {
@@ -106,7 +106,7 @@ func (h *Hooks) OnJunction[C any](method string, callback func(JunctionVisit[C])
 // OnCollection registers a typed callback before cached-member descent.
 func (h *Hooks) OnCollection[C any](method string, callback func(HandlerVisit[C]) error) *HandlerMatch[C] {
 	m := &HandlerMatch[C]{}
-	h.collection = &handlerHook{validate: validate[C], encounter: func(at sail.Encounter, token grammar.Handler, v live) error {
+	h.collection = &handlerHook{validate: validate[C], encounter: func(at sail.Encounter, token grammar.Carrier, v live) error {
 		var subject C
 		entered := false
 		err := invoke(v, method, func(c C) error {
@@ -231,7 +231,7 @@ func (e *Engine) run(target any, hooks Hooks) error {
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("target must be a non-nil pointer to a struct")
 	}
-	if isHandler(v.Type()) || inspect.Satisfies[carrier.Collection](v.Type()).OK() {
+	if carrier.IsCarrierType(v.Type()) || inspect.Satisfies[carrier.Collection](v.Type()).OK() {
 		value, check := intel.CaptureValue(target)
 		if !check.OK() {
 			return fmt.Errorf("capture member: %s", check.Why())
@@ -257,7 +257,7 @@ func (e *Engine) run(target any, hooks Hooks) error {
 			}
 			return p
 		}),
-		sail.Select[grammar.Handler]().Encounter(func(at sail.Encounter, p struct{}, token grammar.Handler) struct{} {
+		sail.Select[grammar.Carrier]().Encounter(func(at sail.Encounter, p struct{}, token grammar.Carrier) struct{} {
 			if first == nil {
 				var l live
 				l, first = resolve(target, token)
@@ -279,8 +279,8 @@ func (e *Engine) run(target any, hooks Hooks) error {
 	}
 	return nil
 }
-func (e *Engine) handle(at sail.Encounter, token grammar.Handler, v live, hooks Hooks) error {
-	if isHandler(v.typ) && hooks.handler != nil {
+func (e *Engine) handle(at sail.Encounter, token grammar.Carrier, v live, hooks Hooks) error {
+	if carrier.IsCarrierType(v.typ) && hooks.handler != nil {
 		for _, route := range hooks.handler.routes {
 			if route.match(v.typ) {
 				if err := route.encounter(at, token, v); err != nil {
@@ -312,12 +312,4 @@ func (e *Engine) handle(at sail.Encounter, token grammar.Handler, v live, hooks 
 			return e.run(member, hooks)
 		})
 	})
-}
-
-// isHandler recognizes terminal carrier roles, including slot roles. Collection
-// access is checked independently; role witness methods are not invoked.
-func isHandler(t reflect.Type) bool {
-	return inspect.Satisfies[carrier.Directory](t).OK() || inspect.Satisfies[carrier.File](t).OK() ||
-		inspect.Satisfies[carrier.AnyLink](t).OK() || inspect.Satisfies[carrier.DirSlot](t).OK() ||
-		inspect.Satisfies[carrier.FileSlot](t).OK() || inspect.Satisfies[carrier.LinkSlot](t).OK()
 }
