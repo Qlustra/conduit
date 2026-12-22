@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/qlustra/conduit/policy"
@@ -51,45 +52,51 @@ func (ctx Context) pathSafetyPolicy() policy.PathSafety      { return ctx.PathSa
 func (ctx Context) writePolicy() policy.Write                { return ctx.WritePolicy }
 func (ctx Context) tempFilePlacement() policy.TempPlacement  { return ctx.TempFilePlacement }
 
-func (ctx Context) validateStatusPolicies() error {
-	return ctx.ObservationPolicy.Validate()
+type policyValidator interface {
+	Validate() error
 }
 
-func (ctx Context) validateRefreshPolicies() error {
-	if err := ctx.ObservationPolicy.Validate(); err != nil {
-		return err
-	}
-	if err := ctx.RefreshStalePolicy.Validate(); err != nil {
-		return err
-	}
-	if err := ctx.RefreshContentPolicy.Validate(); err != nil {
-		return err
-	}
-	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
-		return ctx.ConflictPolicy.Validate()
+func validatePolicies(policies ...policyValidator) error {
+	for _, p := range policies {
+		if err := p.Validate(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (ctx Context) validateLoadPolicies() error {
-	if err := ctx.ObservationPolicy.Validate(); err != nil {
-		return err
+// ValidateFor validates only the policies on ctx relevant to op, permitting
+// unspecified zero policies unrelated to op.
+func (ctx Context) ValidateFor(op Operation) error {
+	switch op {
+	case OpStatus, OpAcceptBaseline:
+		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy)
+	case OpValidate:
+		return validatePolicies(ctx.PathSafetyPolicy)
+	case OpEnsure:
+		return validatePolicies(ctx.EnsurePolicy)
+	case OpSave:
+		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.SaveExistingPolicy, ctx.ConflictPolicy)
+	case OpLoad:
+		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.LoadStalePolicy, ctx.LoadUnaccountedPolicy, ctx.ConflictPolicy)
+	case OpRefresh:
+		if ctx.RefreshContentPolicy == policy.RefreshContentOn {
+			return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.RefreshStalePolicy, ctx.RefreshContentPolicy, ctx.ConflictPolicy)
+		}
+		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.RefreshStalePolicy, ctx.RefreshContentPolicy)
+	case OpRender, OpSeed, OpClear, OpEmpty, OpReset:
+		return nil
+	default:
+		return fmt.Errorf("unknown operation %d", op)
 	}
-	if err := ctx.LoadStalePolicy.Validate(); err != nil {
-		return err
-	}
-	if err := ctx.LoadUnaccountedPolicy.Validate(); err != nil {
-		return err
-	}
-	return ctx.ConflictPolicy.Validate()
 }
 
-func (ctx Context) validateSavePolicies() error {
-	if err := ctx.ObservationPolicy.Validate(); err != nil {
-		return err
-	}
-	if err := ctx.SaveExistingPolicy.Validate(); err != nil {
-		return err
-	}
-	return ctx.ConflictPolicy.Validate()
+type ensureKindProvider interface {
+	ensureKind() policy.Ensure
+}
+
+// AllowsEnsure reports whether ctx.EnsurePolicy permits materializing subject.
+func (ctx Context) AllowsEnsure(subject any) bool {
+	k, ok := subject.(ensureKindProvider)
+	return ok && ctx.EnsurePolicy.Has(k.ensureKind())
 }

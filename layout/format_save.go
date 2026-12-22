@@ -46,6 +46,9 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 	if err != nil {
 		return EffectFailed, err
 	}
+	if post.disk != DiskPresent {
+		return EffectFailed, fmt.Errorf("saved file missing during observation: %s", f.Path())
+	}
 	f.acceptBaseline(post)
 	f.markSynced()
 	return EffectApplied, nil

@@ -35,21 +35,89 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 	if c.ObservationPolicy != policy.ObserveAll || c.ConflictPolicy != policy.ConflictFail || c.RefreshStalePolicy != policy.RefreshStaleMark || c.RefreshContentPolicy != policy.RefreshContentOff || c.LoadStalePolicy != policy.LoadStaleIgnore || c.LoadUnaccountedPolicy != policy.LoadUnaccountedIgnore || c.SaveExistingPolicy != policy.SaveExistingOverwrite || c.TempFilePlacement != policy.TempSystem {
 		t.Fatal("incorrect default profile")
 	}
-	for name, validate := range map[string]func() error{"status": c.validateStatusPolicies, "refresh": c.validateRefreshPolicies, "load": c.validateLoadPolicies, "save": c.validateSavePolicies} {
-		if err := validate(); err != nil {
-			t.Fatalf("%s defaults: %v", name, err)
+	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave, OpRender, OpSeed, OpClear, OpEmpty, OpReset} {
+		if err := c.ValidateFor(op); err != nil {
+			t.Fatalf("%s defaults: %v", op, err)
 		}
 	}
+	if err := c.ValidateFor(Operation(255)); err == nil {
+		t.Fatal("ValidateFor accepted unknown operation")
+	}
 	c.ConflictPolicy = 0
-	if err := c.validateRefreshPolicies(); err != nil {
+	if err := c.ValidateFor(OpRefresh); err != nil {
 		t.Fatalf("content-off refresh: %v", err)
 	}
 	c.RefreshContentPolicy = policy.RefreshContentOn
-	if err := c.validateRefreshPolicies(); err == nil {
+	if err := c.ValidateFor(OpRefresh); err == nil {
 		t.Fatal("content-on refresh accepted unspecified conflict policy")
 	}
-	if c.validateLoadPolicies() == nil || c.validateSavePolicies() == nil {
+	if c.ValidateFor(OpLoad) == nil || c.ValidateFor(OpSave) == nil {
 		t.Fatal("load/save accepted unspecified conflict policy")
+	}
+	c = DefaultContext
+	c.PathSafetyPolicy = 0
+	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpRefresh, OpLoad, OpSave} {
+		if err := c.ValidateFor(op); err == nil {
+			t.Errorf("ValidateFor(%s) accepted zero PathSafetyPolicy", op)
+		}
+	}
+}
+
+func TestContextAllowsEnsure(t *testing.T) {
+	file := NewFile("f")
+	dir := NewDir("d")
+	exec := NewExec("e")
+	var format testMapFile
+	link := NewLink("l")
+	var slot Slot[int]
+	var fileSlot FileSlot[int]
+	var linkSlot LinkSlot[Link]
+
+	for _, tc := range []struct {
+		name    string
+		p       policy.Ensure
+		allowed []any
+		denied  []any
+	}{
+		{
+			name:    "files only",
+			p:       policy.EnsureFiles,
+			allowed: []any{file, &file},
+			denied:  []any{dir, &dir, exec, &exec, format, &format, link, &link, &slot, &fileSlot, &linkSlot, struct{}{}},
+		},
+		{
+			name:    "dirs only",
+			p:       policy.EnsureDirs,
+			allowed: []any{dir, &dir, &slot, &fileSlot, &linkSlot},
+			denied:  []any{file, &file, exec, &exec, &format, &link},
+		},
+		{
+			name:    "execs only",
+			p:       policy.EnsureExecs,
+			allowed: []any{exec, &exec},
+			denied:  []any{file, &file, dir, &format, &link},
+		},
+		{
+			name:    "stateful only",
+			p:       policy.EnsureStateful,
+			allowed: []any{format, &format, link, &link},
+			denied:  []any{file, &file, dir, exec, &slot},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := DefaultContext
+			ctx.EnsurePolicy = tc.p
+			for _, subject := range tc.allowed {
+				if !ctx.AllowsEnsure(subject) {
+					t.Errorf("AllowsEnsure(%T) = false, want true", subject)
+				}
+			}
+			for _, subject := range tc.denied {
+				if ctx.AllowsEnsure(subject) {
+					t.Errorf("AllowsEnsure(%T) = true, want false", subject)
+				}
+			}
+		})
 	}
 }
 

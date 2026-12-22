@@ -155,28 +155,14 @@ func checkZeroExportedRoleAndBindingSurface(t *testing.T, typ reflect.Type) {
 	if typ.Kind() == reflect.Struct {
 		for i := range typ.NumField() {
 			field := typ.Field(i)
-			if field.IsExported() && (strings.HasSuffix(field.Name, "Role") || field.Name == "Anchor") {
+			if field.IsExported() && (strings.HasSuffix(field.Name, "Role") || field.Name == "Anchor" || field.Name == "MemberStore") {
 				t.Errorf("%v exposes internal embedded field %s", typ, field.Name)
 			}
 		}
 	}
-	forbidden := map[string]bool{
-		"ConduitDirectory":    true,
-		"ConduitFile":         true,
-		"ConduitExecutable":   true,
-		"ConduitFormat":       true,
-		"ConduitTemplate":     true,
-		"ConduitAnyLink":      true,
-		"ConduitFileLink":     true,
-		"ConduitDirLink":      true,
-		"ConduitDirSlot":      true,
-		"ConduitFileSlot":     true,
-		"ConduitLinkSlot":     true,
-		"ConduitBindMetadata": true,
-	}
 	for i := range typ.NumMethod() {
 		name := typ.Method(i).Name
-		if forbidden[name] {
+		if strings.HasPrefix(name, "Conduit") {
 			t.Errorf("%v unexpectedly exports internal method %s", typ, name)
 		}
 	}

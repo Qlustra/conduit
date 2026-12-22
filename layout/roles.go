@@ -5,8 +5,9 @@ import (
 	"github.com/qlustra/conduit/internal/composition/binding"
 )
 
-// Unexported aliases hide embedded Carrier role witnesses and composition
-// anchors from the public Handler surface while keeping them compiler-sealed.
+// Unexported aliases hide embedded Carrier role witnesses, composition anchors,
+// and sealed collection stores from the public Handler surface while keeping
+// them compiler-sealed.
 type (
 	directoryRole  = carrier.DirectoryRole
 	fileRole       = carrier.FileRole
@@ -20,5 +21,6 @@ type (
 	fileSlotRole   = carrier.FileSlotRole
 	linkSlotRole   = carrier.LinkSlotRole
 
-	compositionAnchor = binding.Anchor
+	compositionAnchor  = binding.Anchor
+	memberStore[T any] = carrier.MemberStore[T]
 )

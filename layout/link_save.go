@@ -1,8 +1,11 @@
 package layout
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 // Save writes the cached raw link target.
@@ -18,7 +21,7 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 		return EffectFailed, ErrSaveNoTarget
 	}
 	if o.disk == DiskPresent {
-		target, err := os.Readlink(l.Path())
+		target, err := fsys.ReadLink(l.Path(), ctx.PathSafetyPolicy)
 		if err != nil {
 			return EffectFailed, err
 		}
@@ -44,6 +47,9 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 	post, err := l.Observe(ctx)
 	if err != nil {
 		return EffectFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EffectFailed, fmt.Errorf("saved link missing during observation: %s", l.Path())
 	}
 	l.acceptBaseline(post)
 	l.markSynced()

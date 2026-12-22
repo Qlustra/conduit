@@ -7,6 +7,8 @@ import (
 	"github.com/qlustra/conduit/policy"
 )
 
+func (Format[T, C]) ensureKind() policy.Ensure { return policy.EnsureStateful }
+
 // Ensure materializes cached content without invoking Seed.
 func (f *Format[T, C]) Ensure(ctx Context) error {
 	_, err := f.EnsureWithResult(ctx)
@@ -18,7 +20,7 @@ func (f *Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
 	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.EnsurePolicy.Has(policy.EnsureStateful) {
+	if !ctx.EnsurePolicy.Has(f.ensureKind()) {
 		return EnsureSkippedPolicy, nil
 	}
 	o, err := f.Observe(ctx)

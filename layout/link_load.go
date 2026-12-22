@@ -2,7 +2,8 @@ package layout
 
 import (
 	"fmt"
-	"os"
+
+	"github.com/qlustra/conduit/internal/fsys"
 )
 
 // Load reads a link's raw target, including dangling links, under ctx.
@@ -17,14 +18,7 @@ func (l *Link) Load(ctx Context) (ResultCode, error) {
 	if o.disk == DiskMissing {
 		return loadMissing(ctx, l.Path(), l.ClearContents)
 	}
-	info, err := os.Lstat(l.Path())
-	if err != nil {
-		return EffectFailed, err
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return EffectFailed, fmt.Errorf("unexpected entry kind at %s", l.Path())
-	}
-	target, err := os.Readlink(l.Path())
+	target, err := fsys.ReadLink(l.Path(), ctx.PathSafetyPolicy)
 	if err != nil {
 		return EffectFailed, fmt.Errorf("read link %s: %w", l.Path(), err)
 	}

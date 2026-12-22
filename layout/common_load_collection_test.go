@@ -27,9 +27,9 @@ func TestUnaccountedEnumerationKindsAndMembership(t *testing.T) {
 		enumerate func(Context) ([]string, error)
 		want      []string
 	}{
-		{"directories", dirs.ConduitUnaccounted, []string{"dir"}},
-		{"files", files.ConduitUnaccounted, []string{"file"}},
-		{"links", links.ConduitUnaccounted, []string{"link"}},
+		{"directories", dirs.Unaccounted, []string{"dir"}},
+		{"files", files.Unaccounted, []string{"file"}},
+		{"links", links.Unaccounted, []string{"link"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := tc.enumerate(DefaultContext)
@@ -44,7 +44,7 @@ func TestUnaccountedEnumerationKindsAndMembership(t *testing.T) {
 	if err := dirs.Put("dir", &struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := dirs.ConduitUnaccounted(DefaultContext)
+	got, err := dirs.Unaccounted(DefaultContext)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("cached entry: %v, %v", got, err)
 	}
@@ -62,7 +62,7 @@ func TestUnaccountedUnreadableRootIsNotMissing(t *testing.T) {
 		t.Fatalf("unexpected probe error: %v", err)
 	}
 	slot := NewSlot[struct{}](NewDir(root))
-	if _, err := slot.ConduitUnaccounted(DefaultContext); !errors.Is(err, os.ErrPermission) {
+	if _, err := slot.Unaccounted(DefaultContext); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("unreadable directory: %v", err)
 	}
 }
@@ -70,7 +70,7 @@ func TestUnaccountedUnreadableRootIsNotMissing(t *testing.T) {
 func TestUnaccountedMissingAndWrongKindRoot(t *testing.T) {
 	root := t.TempDir()
 	missing := NewSlot[struct{}](NewDir(filepath.Join(root, "missing")))
-	if got, err := missing.ConduitUnaccounted(DefaultContext); err != nil || len(got) != 0 {
+	if got, err := missing.Unaccounted(DefaultContext); err != nil || len(got) != 0 {
 		t.Fatalf("%v, %v", got, err)
 	}
 	file := filepath.Join(root, "file")
@@ -78,7 +78,7 @@ func TestUnaccountedMissingAndWrongKindRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := NewSlot[struct{}](NewDir(file))
-	if _, err := wrong.ConduitUnaccounted(DefaultContext); err == nil {
+	if _, err := wrong.Unaccounted(DefaultContext); err == nil {
 		t.Fatal("wrong-kind root accepted")
 	}
 }

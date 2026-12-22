@@ -68,8 +68,12 @@ func (f *Format[T, C]) ClearContents() { f.Clear() }
 // IsEmpty reports whether cached content is absent.
 func (f Format[T, C]) IsEmpty() bool { return !f.HasContent() }
 
-// ConduitSeedDefault installs a typed default from the encountered outer subject.
-func (f *Format[T, C]) ConduitSeedDefault(subject any) bool {
+func (f *Format[T, C]) hasDefault(subject any) bool {
+	_, ok := subject.(DefaultProvider[T])
+	return ok
+}
+
+func (f *Format[T, C]) seedDefault(subject any) bool {
 	if !f.HasContent() {
 		if provider, ok := subject.(DefaultProvider[T]); ok {
 			return f.SetDefault(provider.Default())

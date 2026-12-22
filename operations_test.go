@@ -59,7 +59,7 @@ type reportingValidator struct{ layout.File }
 
 func (v *reportingValidator) Validate(opts layout.ValidateOptions) error {
 	if opts.Reporter != nil {
-		opts.Reporter.Record(layout.Entry{Op: layout.OpValidate, Path: v.Path(), Result: layout.ValidateNotApplicable})
+		opts.Reporter.Record(layout.Entry{Op: layout.OpValidate, Path: v.Path(), Result: layout.EffectApplied})
 	}
 	return nil
 }

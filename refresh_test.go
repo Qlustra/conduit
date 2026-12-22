@@ -161,19 +161,20 @@ func TestRefreshContentPolicies(t *testing.T) {
 }
 
 type ensureBare struct {
-	path   string
-	member *layout.File
+	layout.Slot[layout.File]
 }
 
-func (c *ensureBare) Path() string { return c.path }
-func (c *ensureBare) ConduitCachedMembers(visit func(string, any) error) error {
-	return visit("child", c.member)
-}
+// Shadow EnsureWithResult with an incompatible signature so the collection has
+// no root EnsurerWithResult capability while keeping sealed member traversal.
+func (*ensureBare) EnsureWithResult() {}
 
 func TestEnsureBareCollectionDoesNotReportApplied(t *testing.T) {
 	root := t.TempDir()
 	file := layout.NewFile(filepath.Join(root, "child"))
-	c := &ensureBare{path: root, member: &file}
+	c := &ensureBare{Slot: layout.NewSlot[layout.File](layout.NewDir(root))}
+	if err := c.Put("child", &file); err != nil {
+		t.Fatal(err)
+	}
 	report := &layout.Report{}
 	ctx := layout.DefaultContext
 	ctx.Reporter = report
@@ -270,7 +271,7 @@ func TestRefreshWrongKindRootDoesNotPrune(t *testing.T) {
 
 type panicRefreshSelector struct{ layout.FileSlot[layout.File] }
 
-func (*panicRefreshSelector) ConduitRefreshEligible(string) bool { panic("selector failure") }
+func (*panicRefreshSelector) MemberEligible(string) bool { panic("selector failure") }
 
 type policyRefreshLoader struct {
 	layout.File
@@ -340,10 +341,9 @@ func TestRefreshSelectorPanicReportsFailure(t *testing.T) {
 	}
 }
 
-type partialRefreshCollection struct{ layout.Dir }
+type partialRefreshCollection struct{ layout.Slot[layout.File] }
 
-func (*partialRefreshCollection) ConduitCachedMembers(func(string, any) error) error { return nil }
-func (*partialRefreshCollection) ConduitRefreshMembers(layout.Context) (layout.RefreshMembersResult, error) {
+func (*partialRefreshCollection) RefreshMembers(layout.Context) (layout.RefreshMembersResult, error) {
 	return layout.RefreshMembersResult{Enumerated: true, Members: []layout.RefreshMemberResult{
 		{Name: "adopted", Action: layout.RefreshMemberAdopted, Evidence: layout.MemberEvidence{State: layout.DiskPresent}},
 		{Name: "failed", Action: layout.RefreshMemberFailed, Err: opFailure},
@@ -352,7 +352,7 @@ func (*partialRefreshCollection) ConduitRefreshMembers(layout.Context) (layout.R
 
 func TestRefreshPartialMembershipReportsErrorOnce(t *testing.T) {
 	dir := layout.NewDir(t.TempDir())
-	collection := &partialRefreshCollection{Dir: dir}
+	collection := &partialRefreshCollection{Slot: layout.NewSlot[layout.File](dir)}
 	report := &layout.Report{}
 	ctx := layout.DefaultContext
 	ctx.Reporter = report

@@ -298,8 +298,8 @@ func (e *Engine) handle(at sail.Encounter, token grammar.Carrier, v live, hooks 
 			return fmt.Errorf("populate source: %w", err)
 		}
 	}
-	return invoke(v, "ConduitCachedMembers", func(c carrier.Collection) error {
-		return c.ConduitCachedMembers(func(name string, member any) error {
+	return invoke(v, "WalkMembers", func(c carrier.Collection) error {
+		return carrier.WalkMembers(c, func(name string, member any) error {
 			if hooks.member != nil {
 				selected, err := hooks.member.selectMember(v, name)
 				if err != nil {

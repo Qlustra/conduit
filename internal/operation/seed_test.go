@@ -165,18 +165,18 @@ func TestCacheCallbackUnlockedAndNestedMember(t *testing.T) {
 	if err := s.Put("x", &defaultFile{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConduitCachedMembers(func(_ string, _ any) error { _ = s.Len(); return nil }); err != nil {
+	if err := carrier.WalkMembers(&s, func(_ string, _ any) error { _ = s.Len(); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var nested layout.Slot[nestedChild]
-	if err := nested.ConduitCachedMembers(func(string, any) error { t.Fatal("unexpected callback"); return nil }); err != nil {
+	if err := carrier.WalkMembers(&nested, func(string, any) error { t.Fatal("unexpected callback"); return nil }); err != nil {
 		t.Fatalf("empty source: %v", err)
 	}
 	member := &nestedChild{}
 	if err := nested.Put("entry", member); err != nil {
 		t.Fatal(err)
 	}
-	if err := nested.ConduitCachedMembers(func(_ string, got any) error {
+	if err := carrier.WalkMembers(&nested, func(_ string, got any) error {
 		if got != member {
 			t.Fatal("identity changed")
 		}
@@ -313,7 +313,7 @@ func TestLinkSlotPointerMutationOnFailure(t *testing.T) {
 	if err := s.Put("link", &original); err != nil {
 		t.Fatal(err)
 	}
-	err := s.ConduitCachedMembers(func(_ string, member any) error {
+	err := carrier.WalkMembers(&s, func(_ string, member any) error {
 		member.(*layout.Link).SetTarget("target")
 		return failure
 	})

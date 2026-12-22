@@ -12,12 +12,12 @@ import (
 
 type refreshCollection interface {
 	Observe(layout.Context) (layout.Observation, error)
-	ConduitRefreshMembers(layout.Context) (layout.RefreshMembersResult, error)
+	RefreshMembers(layout.Context) (layout.RefreshMembersResult, error)
 	Path() string
 }
 
 type refreshSelector interface {
-	ConduitRefreshEligible(string) bool
+	MemberEligible(string) bool
 	Path() string
 }
 
@@ -109,7 +109,7 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 		if _, err := v.Value.Observe(ctx); err != nil {
 			return err
 		}
-		result, err := v.Value.ConduitRefreshMembers(ctx)
+		result, err := v.Value.RefreshMembers(ctx)
 		for _, member := range result.Members {
 			if member.Err != nil {
 				memberFailure = true
@@ -131,8 +131,8 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 			}
 		}
 	})
-	hooks.OnMember[refreshSelector]("RefreshEligible", func(c refreshSelector, name string) (bool, error) {
-		return c.ConduitRefreshEligible(name), nil
+	hooks.OnMember[refreshSelector]("MemberEligible", func(c refreshSelector, name string) (bool, error) {
+		return c.MemberEligible(name), nil
 	}).Outcome(func(c refreshSelector, name string, err error) {
 		if err != nil {
 			complete = layout.CompletionIncomplete

@@ -32,26 +32,6 @@ func TestLinkSlotAtCachesComposedItems(t *testing.T) {
 	}
 }
 
-func TestLinkSlotAddEnsuresOnlySlotRoot(t *testing.T) {
-	var slot LinkSlot[Link]
-	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
-
-	added, err := slot.Add("README", DefaultContext)
-	if err != nil {
-		t.Fatalf("Add() error = %v", err)
-	}
-
-	if _, err := os.Stat(slot.Path()); err != nil {
-		t.Fatalf("os.Stat(slot root) error = %v", err)
-	}
-	if _, err := os.Lstat(added.Path()); !os.IsNotExist(err) {
-		t.Fatalf("os.Lstat(item path) err = %v, want not-exist", err)
-	}
-	if cached, ok := slot.Get("README"); !ok || cached != added {
-		t.Fatalf("Get(\"README\") did not return the cached item")
-	}
-}
-
 func TestLinkSlotDeleteRemovesSymlinkAndCache(t *testing.T) {
 	var slot LinkSlot[Link]
 	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
@@ -238,9 +218,6 @@ func TestLinkSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 		}
 		if _, err := slot.At(name); err == nil {
 			t.Fatalf("At(%q) error = nil, want non-nil", name)
-		}
-		if _, err := slot.Add(name, DefaultContext); err == nil {
-			t.Fatalf("Add(%q) error = nil, want non-nil", name)
 		}
 		if _, err := slot.Require(name); err == nil {
 			t.Fatalf("Require(%q) error = nil, want non-nil", name)

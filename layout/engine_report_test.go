@@ -34,7 +34,7 @@ func TestReportRenderTreeNestedSiblings(t *testing.T) {
 	report.Record(Entry{
 		Op:     OpLoad,
 		Path:   filepath.Join("workspace", "services", "api", "config.json"),
-		Result: LoadLoaded,
+		Result: EffectApplied,
 	})
 	report.Record(Entry{
 		Op:     OpLoad,
@@ -46,7 +46,7 @@ func TestReportRenderTreeNestedSiblings(t *testing.T) {
 		"`- workspace [ensure:ensured]",
 		"   `- services [load:traversed]",
 		"      |- api [ensure:ensured]",
-		"      |  `- config.json [load:loaded]",
+		"      |  `- config.json [load:applied]",
 		"      `- worker",
 		"         `- config.json [load:missing]",
 	}, "\n")
@@ -63,7 +63,7 @@ func TestReportRenderTreeMultipleEntriesSamePath(t *testing.T) {
 	report.Record(Entry{
 		Op:     OpLoad,
 		Path:   path,
-		Result: LoadLoaded,
+		Result: EffectApplied,
 	})
 	report.Record(Entry{
 		Op:     OpSave,
@@ -73,7 +73,7 @@ func TestReportRenderTreeMultipleEntriesSamePath(t *testing.T) {
 
 	want := strings.Join([]string{
 		"`- workspace",
-		"   `- config.json [load:loaded] [save:applied]",
+		"   `- config.json [load:applied] [save:applied]",
 	}, "\n")
 
 	if got := report.RenderTree(); got != want {
@@ -143,5 +143,43 @@ func TestReportRenderTreeTrimsSharedAbsolutePrefix(t *testing.T) {
 
 	if got := report.RenderTree(); got != want {
 		t.Fatalf("RenderTree() =\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestResultCodeIsIncomplete(t *testing.T) {
+	complete := []ResultCode{
+		EffectApplied,
+		EffectAlreadySatisfied,
+		EnsureEnsured,
+		EnsureSkippedPolicy,
+		LoadMissing,
+		LoadTraversed,
+		RefreshRetained,
+		RefreshMarked,
+		RefreshPruned,
+		RefreshAdopted,
+		ValidateOK,
+	}
+	for _, code := range complete {
+		if code.IsIncomplete() {
+			t.Errorf("ResultCode(%d).IsIncomplete() = true, want false", code)
+		}
+	}
+
+	incomplete := []ResultCode{
+		EffectFailed,
+		EnsureFailed,
+		ValidateFailed,
+		RefreshMemberFailure,
+		EffectPreserved,
+		EffectPreservedPolicy,
+		EffectPreservedConflict,
+		EffectPreservedUnverifiable,
+		LoadPreservedMissing,
+	}
+	for _, code := range incomplete {
+		if !code.IsIncomplete() {
+			t.Errorf("ResultCode(%d).IsIncomplete() = false, want true", code)
+		}
 	}
 }

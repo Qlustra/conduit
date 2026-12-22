@@ -113,26 +113,29 @@ func TestNoHandlerMatchStillDescendsCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events []string
-	root := &bothCollection{bareCollection: bareCollection{member: &file{}, events: &events}}
+	root := &bothCollection{}
+	initBareCollection(&root.bareCollection, &file{}, &events)
 	var hooks Hooks
 	hooks.OnHandler().Match[marker]("unmatched", func(HandlerVisit[marker]) error { t.Fatal("unexpected match"); return nil })
 	hooks.OnCollection[carrier.Collection]("prepare", func(HandlerVisit[carrier.Collection]) error { events = append(events, "prepare"); return nil })
 	if err := e.Run(root, hooks); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(events, []string{"prepare", "descent"}) {
+	if !reflect.DeepEqual(events, []string{"prepare"}) {
 		t.Fatalf("events %v", events)
 	}
 }
 
 type bareCollection struct {
-	member *file
+	carrier.MemberStore[file]
 	events *[]string
 }
 
-func (c *bareCollection) ConduitCachedMembers(visit func(string, any) error) error {
-	*c.events = append(*c.events, "descent")
-	return visit("member", c.member)
+func initBareCollection(c *bareCollection, member *file, events *[]string) {
+	c.events = events
+	carrier.StoreMutate(&c.MemberStore, func(items *map[string]*file) {
+		*items = map[string]*file{"member": member}
+	})
 }
 
 type bothCollection struct {
@@ -158,23 +161,26 @@ func TestIndependentRuntimeMembership(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			var events []string
 			member := &file{}
-			bare := bareCollection{member: member, events: &events}
-			both := bothCollection{bareCollection: bare}
-			marker := &markerSlot{}
 			var root any
 			switch kind {
 			case "handler":
 				root = member
 			case "bare":
-				root = &bare
+				bare := &bareCollection{}
+				initBareCollection(bare, member, &events)
+				root = bare
 			case "both":
-				root = &both
+				both := &bothCollection{}
+				initBareCollection(&both.bareCollection, member, &events)
+				root = both
 			case "declared-both":
-				root = &struct {
+				declared := &struct {
 					Slot bothCollection `conduit:"dir-slot" path:"slot"`
-				}{Slot: both}
+				}{}
+				initBareCollection(&declared.Slot.bareCollection, member, &events)
+				root = declared
 			case "marker":
-				root = marker
+				root = &markerSlot{}
 			}
 			var hooks Hooks
 			hooks.OnHandler().Match[any]("handler", func(v HandlerVisit[any]) error {
@@ -199,9 +205,10 @@ func TestIndependentRuntimeMembership(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := map[string][]string{
-				"handler": {"member"}, "bare": {"collection", "descent", "member"},
-				"both":          {"handler", "default", "collection", "descent", "member"},
-				"declared-both": {"handler", "default", "collection", "descent", "member"},
+				"handler":       {"member"},
+				"bare":          {"collection", "member"},
+				"both":          {"handler", "default", "collection", "member"},
+				"declared-both": {"handler", "default", "collection", "member"},
 				"marker":        {"marker"},
 			}[kind]
 			if !reflect.DeepEqual(events, want) {

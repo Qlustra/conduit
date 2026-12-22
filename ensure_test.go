@@ -64,11 +64,18 @@ func TestEnsureCreationCollisionDoesNotSync(t *testing.T) {
 
 type ensureFileCollection struct {
 	layout.File
+	layout.FileSlot[layout.File]
 	calls int
 }
 
-func (s *ensureFileCollection) Seed(layout.Context) error                        { s.calls++; return nil }
-func (*ensureFileCollection) ConduitCachedMembers(func(string, any) error) error { return nil }
+func (s *ensureFileCollection) Path() string { return s.File.Path() }
+func (s *ensureFileCollection) Observe(ctx layout.Context) (layout.Observation, error) {
+	return s.File.Observe(ctx)
+}
+func (s *ensureFileCollection) EnsureWithResult(ctx layout.Context) (layout.ResultCode, error) {
+	return s.File.EnsureWithResult(ctx)
+}
+func (s *ensureFileCollection) Seed(layout.Context) error { s.calls++; return nil }
 
 type ensureOverride struct{ layout.File }
 

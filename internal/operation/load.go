@@ -19,7 +19,7 @@ type loader interface {
 }
 
 type loadCollection interface {
-	ConduitUnaccounted(layout.Context) ([]string, error)
+	Unaccounted(layout.Context) ([]string, error)
 	Path() string
 }
 
@@ -51,8 +51,8 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 			report(ctx, layout.OpLoad, v, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
 		}
 	})
-	preflight.OnCollection[loadCollection]("ConduitUnaccounted", func(v traversal.HandlerVisit[loadCollection]) error {
-		names, err := v.Value.ConduitUnaccounted(ctx)
+	preflight.OnCollection[loadCollection]("Unaccounted", func(v traversal.HandlerVisit[loadCollection]) error {
+		names, err := v.Value.Unaccounted(ctx)
 		if err == nil && len(names) != 0 && ctx.LoadUnaccountedPolicy == policy.LoadUnaccountedFail {
 			return fmt.Errorf("%s: %q: %w", v.Value.Path(), names[0], layout.ErrLoadUnaccounted)
 		}

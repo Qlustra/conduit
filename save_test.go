@@ -39,51 +39,6 @@ type panicSaveMember struct {
 	Later  layout.Format[string, saveCodec] `conduit:"format" path:"later"`
 }
 
-type panicSaveCollection struct {
-	layout.FileSlot[layout.Format[string, saveCodec]]
-}
-
-func (*panicSaveCollection) ConduitCachedMembers(func(string, any) error) error {
-	panic("cached collection panic")
-}
-
-type panicCollectionMember struct {
-	First  layout.Format[string, saveCodec] `conduit:"format" path:"first"`
-	Broken panicSaveCollection              `conduit:"file-slot" path:"broken"`
-	Later  layout.Format[string, saveCodec] `conduit:"format" path:"later"`
-}
-
-func TestSaveCachedCollectionPanicStopsTraversal(t *testing.T) {
-	root := t.TempDir()
-	var child panicCollectionMember
-	if err := conduit.ComposeLayout(filepath.Join(root, "member"), &child); err != nil {
-		t.Fatal(err)
-	}
-	child.First.Set("first")
-	child.Later.Set("later")
-	slot := layout.NewSlot[panicCollectionMember](layout.NewDir(root))
-	if err := slot.Put("member", &child); err != nil {
-		t.Fatal(err)
-	}
-	report := &layout.Report{}
-	ctx := layout.DefaultContext
-	ctx.Reporter = report
-	completion, err := conduit.Save(&slot, ctx)
-	if completion != layout.CompletionIncomplete || err == nil || !strings.Contains(err.Error(), "cached collection panic") {
-		t.Fatalf("%v %v", completion, err)
-	}
-	entries := report.Entries()
-	if len(entries) != 1 || entries[0].Path != child.First.Path() || entries[0].Result != layout.EffectApplied {
-		t.Fatalf("%+v", entries)
-	}
-	if child.First.Baseline().DiskState() != layout.DiskPresent {
-		t.Fatal("earlier success not retained")
-	}
-	if _, err := os.Stat(child.Later.Path()); !os.IsNotExist(err) {
-		t.Fatalf("later subject visited: %v", err)
-	}
-}
-
 func TestSaveHandlerPanicInCachedCollection(t *testing.T) {
 	root := t.TempDir()
 	var child panicSaveMember

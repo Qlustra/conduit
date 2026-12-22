@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/qlustra/conduit/internal/carrier"
 )
 
 func testSlotPointers[T any](t *testing.T, slot interface {
@@ -13,7 +15,7 @@ func testSlotPointers[T any](t *testing.T, slot interface {
 	Len() int
 	At(string) (*T, error)
 	All() iter.Seq2[string, *T]
-	ConduitCachedMembers(func(string, any) error) error
+	carrier.Collection
 }, item *T, entries func()) {
 	t.Helper()
 	if got, ok := slot.Get("missing"); ok || got != nil {
@@ -45,7 +47,7 @@ func testSlotPointers[T any](t *testing.T, slot interface {
 		t.Fatalf("All() visited %d members", count)
 	}
 	count = 0
-	if err := slot.ConduitCachedMembers(func(key string, got any) error {
+	if err := carrier.WalkMembers(slot, func(key string, got any) error {
 		if key != "existing" || got != item {
 			t.Fatalf("visit = %q, %v; want existing, %p", key, got, item)
 		}

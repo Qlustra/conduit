@@ -195,3 +195,41 @@ func TestSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 		}
 	}
 }
+
+func TestSlotHasAndRequireRejectSymlinksAndFiles(t *testing.T) {
+	var slot Slot[struct{}]
+	base := t.TempDir()
+	composeTest(t, filepath.Join(base, "services"), &slot)
+
+	if err := os.MkdirAll(slot.Path(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realDir := filepath.Join(base, "real-service")
+	if err := os.Mkdir(realDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realDir, filepath.Join(slot.Path(), "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(slot.Path(), "plain"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(slot.Path(), "valid"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, bad := range []string{"missing", "linked", "plain"} {
+		if slot.Has(bad) {
+			t.Errorf("Has(%q) = true, want false", bad)
+		}
+		if _, err := slot.Require(bad); err == nil {
+			t.Errorf("Require(%q) error = nil, want error", bad)
+		}
+	}
+	if !slot.Has("valid") {
+		t.Fatal("Has(valid) = false, want true")
+	}
+	if _, err := slot.Require("valid"); err != nil {
+		t.Fatalf("Require(valid) error = %v", err)
+	}
+}

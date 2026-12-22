@@ -123,9 +123,13 @@ func (s *seededSlot) Seed(layout.Context) error {
 }
 
 type bareSeed struct {
+	layout.Slot[struct{}]
 	calls     int
 	panicSeed bool
 }
+
+// Shadow EnsureWithResult so bareSeed acts as a Collection + Seeder without root Ensure.
+func (*bareSeed) EnsureWithResult() {}
 
 func (b *bareSeed) Seed(layout.Context) error {
 	b.calls++
@@ -134,7 +138,6 @@ func (b *bareSeed) Seed(layout.Context) error {
 	}
 	return nil
 }
-func (*bareSeed) ConduitCachedMembers(func(string, any) error) error { return nil }
 
 func TestCacheDefaultsAndTemplate(t *testing.T) {
 	var tree struct {
@@ -299,7 +302,7 @@ func TestResetFailureLeavesClearedContent(t *testing.T) {
 }
 
 type clearingCollection struct {
-	path                string
+	layout.FileSlot[cacheDefault]
 	child               *cacheDefault
 	content             bool
 	clears, seeds       int
@@ -307,7 +310,16 @@ type clearingCollection struct {
 	seedSawChildContent bool
 }
 
-func (c *clearingCollection) Path() string { return c.path }
+func initClearingCollection(c *clearingCollection, path string, child *cacheDefault, content, panicClear bool) {
+	c.FileSlot = layout.NewFileSlot[cacheDefault](layout.NewDir(path))
+	c.child = child
+	c.content = content
+	c.panicClear = panicClear
+	if err := c.Put("child", child); err != nil {
+		panic(err)
+	}
+}
+
 func (c *clearingCollection) ClearContents() {
 	c.clears++
 	if c.panicClear {
@@ -321,9 +333,6 @@ func (c *clearingCollection) Seed(layout.Context) error {
 	c.content = true
 	c.child.Set(77)
 	return nil
-}
-func (c *clearingCollection) ConduitCachedMembers(visit func(string, any) error) error {
-	return visit("child", c.child)
 }
 
 type overlappingClearingCollection struct {
@@ -343,16 +352,16 @@ func TestCollectionClearAndResetDelivery(t *testing.T) {
 			child := &cacheDefault{}
 			child.ComposePath(filepath.Join(t.TempDir(), "child"))
 			child.Set(1)
-			base := clearingCollection{path: filepath.Join(t.TempDir(), "parent"), child: child, content: true}
-			var subject any = &base
+			parentPath := filepath.Join(t.TempDir(), "parent")
 			if overlap {
-				wrapped := &overlappingClearingCollection{clearingCollection: base}
-				subject = wrapped
-				baseRef := &wrapped.clearingCollection
-				verifyCollectionClearReset(t, subject, baseRef)
+				wrapped := &overlappingClearingCollection{}
+				initClearingCollection(&wrapped.clearingCollection, parentPath, child, true, false)
+				verifyCollectionClearReset(t, wrapped, &wrapped.clearingCollection)
 				return
 			}
-			verifyCollectionClearReset(t, subject, &base)
+			base := &clearingCollection{}
+			initClearingCollection(base, parentPath, child, true, false)
+			verifyCollectionClearReset(t, base, base)
 		})
 	}
 }
@@ -386,10 +395,15 @@ func TestCollectionClearPanicReportsOnce(t *testing.T) {
 	for _, overlap := range []bool{false, true} {
 		child := &cacheDefault{}
 		child.Set(1)
-		c := clearingCollection{path: "parent", child: child, panicClear: true}
-		var subject any = &c
+		var subject any
 		if overlap {
-			subject = &overlappingClearingCollection{clearingCollection: c}
+			wrapped := &overlappingClearingCollection{}
+			initClearingCollection(&wrapped.clearingCollection, "parent", child, false, true)
+			subject = wrapped
+		} else {
+			c := &clearingCollection{}
+			initClearingCollection(c, "parent", child, false, true)
+			subject = c
 		}
 		for _, reset := range []bool{false, true} {
 			report := &layout.Report{}

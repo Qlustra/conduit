@@ -81,8 +81,12 @@ func (f *TextTemplate[C]) ClearContents() { f.Format.Clear(); f.ClearContext() }
 // IsEmpty reports whether both template caches are absent.
 func (f TextTemplate[C]) IsEmpty() bool { return !f.HasContent() && !f.HasContext() }
 
-// ConduitSeedDefault defaults the render context, not the rendered text.
-func (f *TextTemplate[C]) ConduitSeedDefault(subject any) bool {
+func (f *TextTemplate[C]) hasDefault(subject any) bool {
+	_, ok := subject.(DefaultProvider[C])
+	return ok
+}
+
+func (f *TextTemplate[C]) seedDefault(subject any) bool {
 	if !f.HasContext() {
 		if provider, ok := subject.(DefaultProvider[C]); ok {
 			return f.SetDefaultContext(provider.Default())

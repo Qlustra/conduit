@@ -9,6 +9,8 @@ import (
 	"github.com/qlustra/conduit/policy"
 )
 
+func (Link) ensureKind() policy.Ensure { return policy.EnsureStateful }
+
 // Ensure creates a missing link from its cached target without invoking Seed.
 func (l *Link) Ensure(ctx Context) error {
 	_, err := l.EnsureWithResult(ctx)
@@ -20,7 +22,7 @@ func (l *Link) EnsureWithResult(ctx Context) (ResultCode, error) {
 	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.EnsurePolicy.Has(policy.EnsureStateful) {
+	if !ctx.EnsurePolicy.Has(l.ensureKind()) {
 		return EnsureSkippedPolicy, nil
 	}
 	o, err := l.Observe(ctx)

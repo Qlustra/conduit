@@ -40,4 +40,4 @@ func saveConflict(path string, conflict policy.Conflict, alignment Alignment) (R
 	}
 }
 
-func validateLocalSave(ctx Context) error { return ctx.validateSavePolicies() }
+func validateLocalSave(ctx Context) error { return ctx.ValidateFor(OpSave) }

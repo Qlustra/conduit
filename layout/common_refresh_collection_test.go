@@ -6,12 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/policy"
 )
 
 type refreshTestCollection interface {
-	ConduitRefreshMembers(Context) (RefreshMembersResult, error)
+	RefreshMembers(Context) (RefreshMembersResult, error)
 	MemberEvidence(string) (MemberEvidence, bool)
 	Remove(string)
 	Empty()
@@ -86,7 +87,7 @@ func TestRefreshCollectionKindsAndEvidence(t *testing.T) {
 			} else if err := os.Mkdir(filepath.Join(root, "wrong"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			result, err := slot.ConduitRefreshMembers(DefaultContext)
+			result, err := slot.RefreshMembers(DefaultContext)
 			if err != nil || !result.Enumerated || len(result.Members) != 3 {
 				t.Fatalf("result %#v error %v", result, err)
 			}
@@ -120,7 +121,7 @@ func TestRefreshCollectionKindsAndEvidence(t *testing.T) {
 			}
 			ctx := DefaultContext
 			ctx.RefreshStalePolicy = policy.RefreshStalePrune
-			result, err = slot.ConduitRefreshMembers(ctx)
+			result, err = slot.RefreshMembers(ctx)
 			if err != nil || slot.Len() != 1 {
 				t.Fatalf("prune %#v %v len %d", result, err, slot.Len())
 			}
@@ -146,7 +147,7 @@ func TestRefreshCollectionMissingRootAndFailurePreserveEvidence(t *testing.T) {
 	if err := s.Put("cached", item); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConduitRefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := s.MemberEvidence("cached")
@@ -158,7 +159,7 @@ func TestRefreshCollectionMissingRootAndFailurePreserveEvidence(t *testing.T) {
 	}
 	ctx := DefaultContext
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
-	result, err := s.ConduitRefreshMembers(ctx)
+	result, err := s.RefreshMembers(ctx)
 	if err == nil || result.Enumerated {
 		t.Fatalf("wrong root: %#v %v", result, err)
 	}
@@ -184,7 +185,7 @@ func TestRefreshCollectionPartialAdoptionAndRetry(t *testing.T) {
 	}
 	s := &FileSlot[File]{}
 	composeTest(t, root, s)
-	result, err := s.ConduitRefreshMembers(DefaultContext)
+	result, err := s.RefreshMembers(DefaultContext)
 	if err == nil || !result.Enumerated || len(result.Members) != 2 || result.Members[0].Action != RefreshMemberAdopted || result.Members[1].Action != RefreshMemberFailed || result.Members[1].Err == nil {
 		t.Fatalf("partial %#v %v", result, err)
 	}
@@ -195,7 +196,7 @@ func TestRefreshCollectionPartialAdoptionAndRetry(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, `z\bad`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConduitRefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	again, _ := s.Get("a")
@@ -226,7 +227,7 @@ func TestRefreshCollectionCompositionFailureKeepsEarlierInsertion(t *testing.T) 
 			return composer(path, base, target)
 		},
 	})
-	result, err := s.ConduitRefreshMembers(DefaultContext)
+	result, err := s.RefreshMembers(DefaultContext)
 	if !errors.Is(err, sentinel) || len(result.Members) != 2 || !errors.Is(result.Members[1].Err, sentinel) {
 		t.Fatalf("result %#v error %v", result, err)
 	}
@@ -260,7 +261,7 @@ func TestRefreshCollectionCompositionPanicRetainsOutcomes(t *testing.T) {
 			return composer(path, base, target)
 		},
 	})
-	result, err := s.ConduitRefreshMembers(DefaultContext)
+	result, err := s.RefreshMembers(DefaultContext)
 	if !errors.Is(err, sentinel) || len(result.Members) != 2 || result.Members[0].Action != RefreshMemberAdopted || !errors.Is(result.Members[1].Err, sentinel) {
 		t.Fatalf("result %#v error %v", result, err)
 	}
@@ -272,7 +273,7 @@ func TestRefreshCollectionUnreadableRoot(t *testing.T) {
 	if err := s.Put("x", &struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConduitRefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(root, 0); err != nil {
@@ -284,7 +285,7 @@ func TestRefreshCollectionUnreadableRoot(t *testing.T) {
 	}
 	ctx := DefaultContext
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
-	result, err := s.ConduitRefreshMembers(ctx)
+	result, err := s.RefreshMembers(ctx)
 	if !errors.Is(err, os.ErrPermission) || result.Enumerated || s.Len() != 1 {
 		t.Fatalf("%#v %v", result, err)
 	}
@@ -304,11 +305,11 @@ func TestRefreshMarkAndPrunePreserveDirtyLinkAndCachedTraversal(t *testing.T) {
 	link.SetTarget("unsaved")
 	before := link.Observation()
 	baseline := link.Baseline()
-	if _, err := s.ConduitRefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	visited := false
-	if err := s.ConduitCachedMembers(func(name string, value any) error {
+	if err := carrier.WalkMembers(s, func(name string, value any) error {
 		visited = name == "missing" && value == link
 		return nil
 	}); err != nil || !visited {
@@ -322,7 +323,7 @@ func TestRefreshMarkAndPrunePreserveDirtyLinkAndCachedTraversal(t *testing.T) {
 	}
 	ctx := DefaultContext
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
-	if _, err := s.ConduitRefreshMembers(ctx); err != nil {
+	if _, err := s.RefreshMembers(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if s.Len() != 0 || link.MustTarget() != "unsaved" {
@@ -337,7 +338,7 @@ func TestRefreshEvidenceResetOnDeleteAndRebind(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "file"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConduitRefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete("file", DefaultContext); err != nil {
@@ -349,7 +350,7 @@ func TestRefreshEvidenceResetOnDeleteAndRebind(t *testing.T) {
 	if err := s.Put("x", &File{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConduitRefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext); err != nil {
 		t.Fatal(err)
 	}
 	s.ComposePath(root)

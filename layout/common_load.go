@@ -33,13 +33,7 @@ func loadConflict(ctx Context, path string) (ResultCode, error) {
 }
 
 func validateLocalLoad(ctx Context) error {
-	if err := ctx.ObservationPolicy.Validate(); err != nil {
-		return err
-	}
-	if err := ctx.LoadStalePolicy.Validate(); err != nil {
-		return err
-	}
-	return ctx.ConflictPolicy.Validate()
+	return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.LoadStalePolicy, ctx.ConflictPolicy)
 }
 
 // readFileContent delegates safe regular-file reading to internal/fsys.

@@ -120,8 +120,12 @@ func (l *Link) ClearContents() { l.ClearTarget() }
 // IsEmpty reports whether a target is absent.
 func (l Link) IsEmpty() bool { return !l.HasTarget() }
 
-// ConduitSeedDefault installs a target from the encountered outer subject.
-func (l *Link) ConduitSeedDefault(subject any) bool {
+func (l *Link) hasDefault(subject any) bool {
+	_, ok := subject.(DefaultProvider[string])
+	return ok
+}
+
+func (l *Link) seedDefault(subject any) bool {
 	if !l.HasTarget() {
 		if provider, ok := subject.(DefaultProvider[string]); ok {
 			return l.SetDefaultTarget(provider.Default())
@@ -309,24 +313,6 @@ func (l Link) isSymlink() (bool, error) {
 		return false, err
 	}
 	return info.Mode()&os.ModeSymlink != 0, nil
-}
-
-func (l *Link) readTarget() (string, DiskState, error) {
-	info, err := os.Lstat(l.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", DiskMissing, nil
-		}
-		return "", DiskUnknown, err
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return "", DiskUnknown, fmt.Errorf("path %s is not a symlink", l.Path())
-	}
-	target, err := os.Readlink(l.Path())
-	if err != nil {
-		return "", DiskUnknown, err
-	}
-	return target, DiskPresent, nil
 }
 
 func (l Link) replace(target string) error {

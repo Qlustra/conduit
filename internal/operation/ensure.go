@@ -39,8 +39,7 @@ func seedable(subject any) bool {
 	if _, ok := subject.(layout.Seeder); ok {
 		return true
 	}
-	_, ok := subject.(carrier.DefaultSeed)
-	return ok
+	return layout.HasDefault(subject)
 }
 
 func ensureLeaf(node ensureNode, ctx layout.Context, kind policy.Ensure) (layout.ResultCode, error) {

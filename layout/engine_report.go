@@ -34,7 +34,7 @@ func (e Entry) IsError() bool {
 // outcome.
 func (e Entry) IsSkipped() bool {
 	switch e.Result {
-	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EffectPreservedUnverifiable, EnsureSkippedPolicy, LoadPreservedMissing, LoadNotApplicable, ValidateNotApplicable:
+	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EffectPreservedUnverifiable, EnsureSkippedPolicy, LoadPreservedMissing:
 		return true
 	default:
 		return false
@@ -77,16 +77,10 @@ func (e Entry) ResultName() string {
 		}
 	case OpLoad:
 		switch e.Result {
-		case LoadLoaded:
-			return "loaded"
 		case LoadMissing:
 			return "missing"
 		case LoadTraversed:
 			return "traversed"
-		case LoadNotApplicable:
-			return "not_applicable"
-		case LoadFailed:
-			return "failed"
 		case LoadPreservedMissing:
 			return "preserved_missing"
 		}
@@ -94,25 +88,15 @@ func (e Entry) ResultName() string {
 		switch e.Result {
 		case ValidateOK:
 			return "ok"
-		case ValidateTraversed:
-			return "traversed"
-		case ValidateNotApplicable:
-			return "not_applicable"
 		case ValidateFailed:
 			return "failed"
 		}
 	case OpRefresh:
 		switch e.Result {
-		case LoadLoaded:
-			return "loaded"
 		case LoadMissing:
 			return "missing"
 		case LoadTraversed:
 			return "traversed"
-		case LoadNotApplicable:
-			return "not_applicable"
-		case LoadFailed:
-			return "failed"
 		case LoadPreservedMissing:
 			return "preserved_missing"
 		case RefreshRetained:

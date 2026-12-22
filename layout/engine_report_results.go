@@ -6,6 +6,19 @@ package layout
 // Interpret a ResultCode together with the Operation that produced it.
 type ResultCode uint8
 
+// IsIncomplete reports whether r represents a failed or policy-preserved
+// outcome that leaves an operation's intended effect incomplete.
+func (r ResultCode) IsIncomplete() bool {
+	switch r {
+	case EffectFailed, EnsureFailed, ValidateFailed, RefreshMemberFailure,
+		EffectPreserved, EffectPreservedPolicy, EffectPreservedConflict,
+		EffectPreservedUnverifiable, LoadPreservedMissing:
+		return true
+	default:
+		return false
+	}
+}
+
 // Completion describes effect fulfillment separately from execution error.
 // A completion accompanying a non-nil error is not a successful outcome.
 type Completion uint8
@@ -40,23 +53,14 @@ const (
 )
 
 const (
-	// LoadLoaded reports that content was loaded from disk.
-	LoadLoaded ResultCode = iota + 16
-
 	// LoadMissing reports that the target was observed missing on disk.
-	LoadMissing
+	LoadMissing ResultCode = 17
 
 	// LoadTraversed reports that traversal continued through a container node.
-	LoadTraversed
-
-	// LoadNotApplicable reports that load does not apply to the visited node.
-	LoadNotApplicable
-
-	// LoadFailed reports that load failed.
-	LoadFailed
+	LoadTraversed ResultCode = 18
 
 	// LoadPreservedMissing reports that a local Load retained a missing source's content.
-	LoadPreservedMissing
+	LoadPreservedMissing ResultCode = 21
 )
 
 const (
@@ -70,16 +74,8 @@ const (
 const (
 	// ValidateOK reports that validation completed successfully for the visited
 	// node.
-	ValidateOK ResultCode = iota + 80
-
-	// ValidateTraversed reports that validation continued through a container
-	// node.
-	ValidateTraversed
-
-	// ValidateNotApplicable reports that validation does not apply to the
-	// visited node.
-	ValidateNotApplicable
+	ValidateOK ResultCode = 80
 
 	// ValidateFailed reports that validation failed.
-	ValidateFailed
+	ValidateFailed ResultCode = 83
 )
