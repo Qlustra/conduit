@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 // Ensure creates a missing link from its cached target without invoking Seed.
@@ -15,10 +17,10 @@ func (l *Link) Ensure(ctx Context) error {
 
 // EnsureWithResult preserves an existing link and never creates its referent.
 func (l *Link) EnsureWithResult(ctx Context) (ResultCode, error) {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.EnsurePolicy.allowsStateful() {
+	if !ctx.EnsurePolicy.Has(policy.EnsureStateful) {
 		return EnsureSkippedPolicy, nil
 	}
 	o, err := l.Observe(ctx)

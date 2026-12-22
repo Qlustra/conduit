@@ -1,9 +1,13 @@
 package layout
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/qlustra/conduit/policy"
+)
 
 func saveMutationAllowed(ctx Context, path string, baseline, fresh Observation) (ResultCode, error) {
-	if fresh.disk == DiskPresent && ctx.SaveExistingPolicy == SaveExistingPreserve {
+	if fresh.disk == DiskPresent && ctx.SaveExistingPolicy == policy.SaveExistingPreserve {
 		return EffectPreservedPolicy, nil
 	}
 	if baseline.disk == DiskUnknown {
@@ -19,11 +23,11 @@ func saveMutationAllowed(ctx Context, path string, baseline, fresh Observation) 
 	return saveConflict(path, ctx.ConflictPolicy, alignment)
 }
 
-func saveConflict(path string, policy ConflictPolicy, alignment Alignment) (ResultCode, error) {
-	switch policy {
-	case ConflictPreferMemoryState:
+func saveConflict(path string, conflict policy.Conflict, alignment Alignment) (ResultCode, error) {
+	switch conflict {
+	case policy.ConflictPreferMemoryState:
 		return EffectApplied, nil
-	case ConflictPreferDiskState:
+	case policy.ConflictPreferDiskState:
 		if alignment == Unverifiable {
 			return EffectPreservedUnverifiable, nil
 		}

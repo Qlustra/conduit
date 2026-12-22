@@ -9,7 +9,7 @@ import (
 // unaccountedEntries never composes or changes members. Enumeration via
 // internal/fsys prevents symlinks from being mistaken for target kinds.
 func unaccountedEntries(root string, keys []string, kind expectedNodeKind, ctx Context) ([]string, error) {
-	facts, present, err := fsys.EnumerateDir(root, ctx.PathSafetyPolicy.toFSYS())
+	facts, present, err := fsys.EnumerateDir(root, ctx.PathSafetyPolicy)
 	if err != nil || !present {
 		return nil, err
 	}

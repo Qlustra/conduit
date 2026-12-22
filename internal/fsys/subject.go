@@ -1,4 +1,4 @@
-// Package fsys provides stdlib-only filesystem primitives enforcing Conduit's
+// Package fsys provides low-level filesystem primitives enforcing Conduit's
 // subject-kind truth, parent-symlink safety, safe reads, raw measurement,
 // directory enumeration, and atomic/create-only file writing.
 package fsys
@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 // Kind identifies an expected filesystem entry kind without following symlinks.
@@ -34,22 +36,6 @@ func (k Kind) Matches(mode os.FileMode) bool {
 	}
 }
 
-// Safety controls whether filesystem primitives reject symlink parent segments.
-type Safety uint8
-
-const (
-	RejectSymlinkParents Safety = iota + 1
-	FollowSymlinks
-)
-
-// Validate rejects unspecified and unknown safety modes.
-func (s Safety) Validate() error {
-	if s != RejectSymlinkParents && s != FollowSymlinks {
-		return fmt.Errorf("invalid PathSafetyPolicy %d", s)
-	}
-	return nil
-}
-
 // Entry records the result of a single Lstat-based subject inspection.
 type Entry struct {
 	Present bool
@@ -57,11 +43,11 @@ type Entry struct {
 }
 
 // GuardParents checks every existing parent directory of path against safety.
-func GuardParents(path string, safety Safety) error {
+func GuardParents(path string, safety policy.PathSafety) error {
 	if err := safety.Validate(); err != nil {
 		return err
 	}
-	if safety == FollowSymlinks {
+	if safety == policy.FollowSymlinks {
 		return nil
 	}
 	current := filepath.Clean(filepath.Dir(path))
@@ -91,7 +77,7 @@ func GuardKind(path string, kind Kind) error {
 // Inspect checks parent path safety and performs one Lstat on path, verifying
 // that any existing entry matches kind. Missing entries return Present=false
 // with a nil error.
-func Inspect(path string, kind Kind, safety Safety) (Entry, error) {
+func Inspect(path string, kind Kind, safety policy.PathSafety) (Entry, error) {
 	if err := GuardParents(path, safety); err != nil {
 		return Entry{}, err
 	}

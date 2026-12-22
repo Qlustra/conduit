@@ -1,12 +1,16 @@
 package layout
 
-import "os"
+import (
+	"os"
+
+	"github.com/qlustra/conduit/policy"
+)
 
 func ensureExecutable(e Exec, ctx Context) (ResultCode, error) {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.EnsurePolicy.allowsExec() {
+	if !ctx.EnsurePolicy.Has(policy.EnsureExecs) {
 		return EnsureSkippedPolicy, nil
 	}
 	ctx.FileMode = e.executableMode(ctx)

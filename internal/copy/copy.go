@@ -9,30 +9,14 @@ import (
 	"path/filepath"
 
 	"github.com/qlustra/conduit/internal/fsys"
-)
-
-// SymlinkPolicy controls how symlinks encountered in the source tree are handled.
-type SymlinkPolicy uint8
-
-const (
-	SymlinkPreserve SymlinkPolicy = iota
-	SymlinkFollow
-	SymlinkReject
-)
-
-// OverwritePolicy controls behavior when the destination path already exists.
-type OverwritePolicy uint8
-
-const (
-	OverwriteFail OverwritePolicy = iota
-	OverwriteReplace
+	"github.com/qlustra/conduit/policy"
 )
 
 // Options configures file and directory copy execution.
 type Options struct {
-	Overwrite       OverwritePolicy
-	Symlinks        SymlinkPolicy
-	Safety          fsys.Safety
+	Overwrite       policy.CopyOverwrite
+	Symlinks        policy.CopySymlink
+	Safety          policy.PathSafety
 	PreserveMode    bool
 	FileMode        os.FileMode
 	DirMode         os.FileMode
@@ -40,17 +24,15 @@ type Options struct {
 	DefaultDirMode  os.FileMode
 }
 
-// Validate rejects invalid safety or symlink policies.
+// Validate rejects invalid safety, overwrite, or symlink policies.
 func (opts Options) Validate() error {
 	if err := opts.Safety.Validate(); err != nil {
 		return err
 	}
-	switch opts.Symlinks {
-	case SymlinkPreserve, SymlinkFollow, SymlinkReject:
-		return nil
-	default:
-		return fmt.Errorf("unsupported symlink policy %d", opts.Symlinks)
+	if err := opts.Symlinks.Validate(); err != nil {
+		return err
 	}
+	return opts.Overwrite.Validate()
 }
 
 // File copies a single file (or symlink per policy) from src onto dst.
@@ -135,7 +117,7 @@ func (c copier) copyDir(src, dst string) error {
 
 func (c copier) copySymlink(src, dst string, kind sourceKind) error {
 	switch c.opts.Symlinks {
-	case SymlinkPreserve:
+	case policy.CopySymlinkPreserve:
 		target, err := os.Readlink(src)
 		if err != nil {
 			return err
@@ -151,7 +133,7 @@ func (c copier) copySymlink(src, dst string, kind sourceKind) error {
 		}
 		return os.Symlink(target, dst)
 
-	case SymlinkFollow:
+	case policy.CopySymlinkFollow:
 		info, err := os.Stat(src)
 		if err != nil {
 			return err
@@ -167,11 +149,11 @@ func (c copier) copySymlink(src, dst string, kind sourceKind) error {
 		}
 		return c.copyDirectoryTree(src, dst, info)
 
-	case SymlinkReject:
+	case policy.CopySymlinkReject:
 		return fmt.Errorf("source path %s contains a symlink", src)
 
 	default:
-		return fmt.Errorf("unsupported symlink policy %d", c.opts.Symlinks)
+		return c.opts.Symlinks.Validate()
 	}
 }
 
@@ -250,7 +232,7 @@ func (c copier) copyDirectoryTree(src, dst string, info os.FileInfo) error {
 		switch {
 		case fsys.KindLink.Matches(childInfo.Mode()):
 			childKind := fileKind
-			if c.opts.Symlinks == SymlinkFollow {
+			if c.opts.Symlinks == policy.CopySymlinkFollow {
 				targetInfo, err := os.Stat(childSrc)
 				if err != nil {
 					return err
@@ -284,15 +266,15 @@ func (c copier) prepareDestination(dst string) error {
 		return err
 	}
 	switch c.opts.Overwrite {
-	case OverwriteFail:
+	case policy.CopyOverwriteFail:
 		return fmt.Errorf("destination path %s already exists", dst)
-	case OverwriteReplace:
+	case policy.CopyOverwriteReplace:
 		if info.IsDir() && !fsys.KindLink.Matches(info.Mode()) {
 			return os.RemoveAll(dst)
 		}
 		return os.Remove(dst)
 	default:
-		return fmt.Errorf("unsupported overwrite policy %d", c.opts.Overwrite)
+		return c.opts.Overwrite.Validate()
 	}
 }
 

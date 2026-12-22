@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // Ensure materializes cached content without invoking Seed.
@@ -14,10 +15,10 @@ func (f *Format[T, C]) Ensure(ctx Context) error {
 
 // EnsureWithResult creates a missing backing file and accepts its observed baseline.
 func (f *Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.EnsurePolicy.allowsStateful() {
+	if !ctx.EnsurePolicy.Has(policy.EnsureStateful) {
 		return EnsureSkippedPolicy, nil
 	}
 	o, err := f.Observe(ctx)

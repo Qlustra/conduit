@@ -6,12 +6,13 @@ import (
 	"sync"
 
 	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // refreshEntries obtains all direct entry kinds via internal/fsys before any
 // membership changes.
 func refreshEntries(root string, ctx Context) (map[string]MemberEvidence, error) {
-	modes, present, err := fsys.EnumerateDir(root, ctx.PathSafetyPolicy.toFSYS())
+	modes, present, err := fsys.EnumerateDir(root, ctx.PathSafetyPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +85,7 @@ func refreshMembers[T any](
 		action := RefreshMemberRetained
 		if !refreshEligible(fact, kind) {
 			action = RefreshMemberMarked
-			if ctx.RefreshStalePolicy == RefreshStalePrune {
+			if ctx.RefreshStalePolicy == policy.RefreshStalePrune {
 				action = RefreshMemberPruned
 				delete(*items, name)
 				delete(*evidence, name)

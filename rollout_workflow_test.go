@@ -9,6 +9,7 @@ import (
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/formats"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type workflowSlot struct {
@@ -71,7 +72,7 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 	if c != layout.CompletionIncomplete || !errors.Is(err, layout.ErrSaveConflict) || tree.Main.Baseline() != baseline {
 		t.Fatalf("failed guarded Save: %v %v", c, err)
 	}
-	ctx.ConflictPolicy = layout.ConflictPreferDiskState
+	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	for i := 0; i < 2; i++ {
 		c, err = conduit.Save(&tree.Main, ctx)
 		if err != nil || c != layout.CompletionIncomplete || tree.Main.Baseline() != baseline {
@@ -91,7 +92,7 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 	if err := os.WriteFile(memberPath, []byte("7\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx.RefreshContentPolicy = layout.RefreshContentOn
+	ctx.RefreshContentPolicy = policy.RefreshContentOn
 	c, err = conduit.Refresh(&tree, ctx)
 	check("Refresh adopt", c, err)
 	member, ok := tree.Members.Get("external.json")
@@ -99,7 +100,7 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 		t.Fatal("Refresh did not adopt/load")
 	}
 	member.Set(8)
-	ctx.ConflictPolicy = layout.ConflictPreferMemoryState
+	ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 	c, err = conduit.Refresh(&tree, ctx)
 	if err != nil || c != layout.CompletionIncomplete || member.MustGet() != 8 {
 		t.Fatalf("Refresh conflict %v %v", c, err)
@@ -118,13 +119,13 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 	if err != nil || c != layout.CompletionIncomplete || member.MustGet() != 8 {
 		t.Fatalf("Load ignore %v %v", c, err)
 	}
-	ctx.LoadStalePolicy = layout.LoadStaleClear
+	ctx.LoadStalePolicy = policy.LoadStaleClear
 	c, err = conduit.Load(&tree, ctx)
 	check("Load clear", c, err)
 	if member.HasContent() || member.Baseline() != memberBaseline {
 		t.Fatal("Load clear changed baseline or retained content")
 	}
-	ctx.RefreshStalePolicy = layout.RefreshStalePrune
+	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	c, err = conduit.Refresh(&tree, ctx)
 	check("Refresh prune", c, err)
 	if _, ok := tree.Members.Get("external.json"); ok {

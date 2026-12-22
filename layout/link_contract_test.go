@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestLinkTypedConversionsAndTargets(t *testing.T) {
@@ -31,11 +33,11 @@ func TestLinkTypedConversionsAndTargets(t *testing.T) {
 			link := NewLink(filepath.Join(base, "link"))
 			link.SetTarget(tc.target)
 			if tc.wantFile {
-				typed, err := link.AsFileLink(PathSafetyRejectSymlinkParents)
+				typed, err := link.AsFileLink(policy.RejectSymlinkParents)
 				if err != nil {
 					t.Fatalf("AsFileLink() error = %v", err)
 				}
-				got, err := typed.TargetFile(PathSafetyRejectSymlinkParents)
+				got, err := typed.TargetFile(policy.RejectSymlinkParents)
 				if err != nil {
 					t.Fatalf("TargetFile() error = %v", err)
 				}
@@ -44,11 +46,11 @@ func TestLinkTypedConversionsAndTargets(t *testing.T) {
 				}
 				return
 			}
-			typed, err := link.AsDirLink(PathSafetyRejectSymlinkParents)
+			typed, err := link.AsDirLink(policy.RejectSymlinkParents)
 			if err != nil {
 				t.Fatalf("AsDirLink() error = %v", err)
 			}
-			got, err := typed.TargetDir(PathSafetyRejectSymlinkParents)
+			got, err := typed.TargetDir(policy.RejectSymlinkParents)
 			if err != nil {
 				t.Fatalf("TargetDir() error = %v", err)
 			}
@@ -75,8 +77,8 @@ func TestLinkTypedConversionsRejectMismatchedTargets(t *testing.T) {
 		target  string
 		convert func(Link) error
 	}{
-		{name: "directory as file", target: "dir", convert: func(link Link) error { _, err := link.AsFileLink(PathSafetyRejectSymlinkParents); return err }},
-		{name: "file as directory", target: "file", convert: func(link Link) error { _, err := link.AsDirLink(PathSafetyRejectSymlinkParents); return err }},
+		{name: "directory as file", target: "dir", convert: func(link Link) error { _, err := link.AsFileLink(policy.RejectSymlinkParents); return err }},
+		{name: "file as directory", target: "file", convert: func(link Link) error { _, err := link.AsDirLink(policy.RejectSymlinkParents); return err }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			link := NewLink(filepath.Join(base, "link"))
@@ -91,24 +93,24 @@ func TestLinkTypedConversionsRejectMismatchedTargets(t *testing.T) {
 func TestLinkTypedTargetMissingTargetErrorsAndPreservesCache(t *testing.T) {
 	linkPath := filepath.Join(t.TempDir(), "link")
 	link := NewLink(linkPath)
-	typed, err := link.AsFileLink(PathSafetyRejectSymlinkParents)
+	typed, err := link.AsFileLink(policy.RejectSymlinkParents)
 	if err != nil {
 		t.Fatalf("AsFileLink() without cached target error = %v", err)
 	}
 	if link.HasTarget() {
 		t.Fatal("conversion without target changed cache")
 	}
-	if _, err := typed.TargetFile(PathSafetyRejectSymlinkParents); err == nil {
+	if _, err := typed.TargetFile(policy.RejectSymlinkParents); err == nil {
 		t.Fatal("TargetFile() without cached target error = nil, want error")
 	}
 
 	link.SetTarget("missing.txt")
 	before, _ := link.Target()
-	typed, err = link.AsFileLink(PathSafetyRejectSymlinkParents)
+	typed, err = link.AsFileLink(policy.RejectSymlinkParents)
 	if err != nil {
 		t.Fatalf("AsFileLink() for missing filesystem target error = %v", err)
 	}
-	got, targetErr := typed.TargetFile(PathSafetyRejectSymlinkParents)
+	got, targetErr := typed.TargetFile(policy.RejectSymlinkParents)
 	if targetErr != nil {
 		t.Fatalf("TargetFile() for missing filesystem target error = %v", targetErr)
 	}
@@ -125,7 +127,7 @@ func TestLinkTypedTargetMissingTargetErrorsAndPreservesCache(t *testing.T) {
 
 func TestLinkConversionAllowsMissingLinkWithoutCachedTarget(t *testing.T) {
 	link := NewLink(filepath.Join(t.TempDir(), "missing-link"))
-	if _, err := link.AsFileLink(PathSafetyRejectSymlinkParents); err != nil {
+	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err != nil {
 		t.Fatalf("AsFileLink() for missing link without cached target error = %v", err)
 	}
 	if link.Exists() {
@@ -135,26 +137,26 @@ func TestLinkConversionAllowsMissingLinkWithoutCachedTarget(t *testing.T) {
 
 func TestLinkValidationRequiresPathPolicyEvenWithoutTarget(t *testing.T) {
 	for _, link := range []Link{{}, NewLink(filepath.Join(t.TempDir(), "missing"))} {
-		for _, policy := range []PathSafetyPolicy{0, 99} {
-			if err := link.Validate(ValidateOptions{PathSafetyPolicy: policy}); err == nil {
-				t.Errorf("Validate accepted policy %d", policy)
+		for _, safety := range []policy.PathSafety{0, 99} {
+			if err := link.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
+				t.Errorf("Validate accepted policy %d", safety)
 			}
-			if _, err := link.AsFileLink(policy); err == nil {
-				t.Errorf("AsFileLink accepted policy %d", policy)
+			if _, err := link.AsFileLink(safety); err == nil {
+				t.Errorf("AsFileLink accepted policy %d", safety)
 			}
-			if _, err := link.AsDirLink(policy); err == nil {
-				t.Errorf("AsDirLink accepted policy %d", policy)
+			if _, err := link.AsDirLink(safety); err == nil {
+				t.Errorf("AsDirLink accepted policy %d", safety)
 			}
 		}
-		for _, policy := range []PathSafetyPolicy{PathSafetyRejectSymlinkParents, PathSafetyFollowSymlinks} {
-			if err := link.Validate(ValidateOptions{PathSafetyPolicy: policy}); err != nil {
-				t.Errorf("Validate(%d): %v", policy, err)
+		for _, safety := range []policy.PathSafety{policy.RejectSymlinkParents, policy.FollowSymlinks} {
+			if err := link.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
+				t.Errorf("Validate(%d): %v", safety, err)
 			}
-			if _, err := link.AsFileLink(policy); err != nil {
-				t.Errorf("AsFileLink(%d): %v", policy, err)
+			if _, err := link.AsFileLink(safety); err != nil {
+				t.Errorf("AsFileLink(%d): %v", safety, err)
 			}
-			if _, err := link.AsDirLink(policy); err != nil {
-				t.Errorf("AsDirLink(%d): %v", policy, err)
+			if _, err := link.AsDirLink(safety); err != nil {
+				t.Errorf("AsDirLink(%d): %v", safety, err)
 			}
 		}
 	}
@@ -163,7 +165,7 @@ func TestLinkValidationRequiresPathPolicyEvenWithoutTarget(t *testing.T) {
 func TestLinkTypedConversionAllowsMissingCachedTarget(t *testing.T) {
 	link := NewLink(filepath.Join(t.TempDir(), "link"))
 	link.SetTarget("missing.txt")
-	if _, err := link.AsFileLink(PathSafetyRejectSymlinkParents); err != nil {
+	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err != nil {
 		t.Fatalf("AsFileLink() for cached missing target error = %v", err)
 	}
 	if got, ok := link.Target(); !ok || got != "missing.txt" {
@@ -178,7 +180,7 @@ func TestLinkTypedConversionRejectsWrongLinkEntry(t *testing.T) {
 	}
 	link := NewLink(path)
 	link.SetTarget("target")
-	if _, err := link.AsFileLink(PathSafetyRejectSymlinkParents); err == nil {
+	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err == nil {
 		t.Fatal("AsFileLink() for existing non-link entry error = nil, want error")
 	}
 }
@@ -195,7 +197,7 @@ func TestTypedLinkRejectsSymlinkTargetLeaf(t *testing.T) {
 	}
 	link := NewLink(filepath.Join(base, "link"))
 	link.SetTarget("alias")
-	if _, err := link.AsFileLink(PathSafetyRejectSymlinkParents); err == nil {
+	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err == nil {
 		t.Fatal("AsFileLink() for symlink target leaf error = nil, want error")
 	}
 }
@@ -217,10 +219,10 @@ func TestTypedLinkOptionsRejectSymlinkParentsByDefault(t *testing.T) {
 	link := NewLink(filepath.Join(base, "link"))
 	link.SetTarget(filepath.Join("alias", "target"))
 
-	if _, err := link.AsFileLink(PathSafetyRejectSymlinkParents); err == nil {
+	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err == nil {
 		t.Fatal("AsFileLink() with symlink parent under default policy error = nil, want error")
 	}
-	opts := PathSafetyFollowSymlinks
+	opts := policy.FollowSymlinks
 	if _, err := link.AsFileLink(opts); err != nil {
 		t.Fatalf("AsFileLink() with follow-symlinks policy error = %v", err)
 	}
@@ -231,7 +233,7 @@ func TestTypedLinkOptionsRejectSymlinkParentsByDefault(t *testing.T) {
 	}
 	dirLink := NewLink(filepath.Join(base, "dir-link"))
 	dirLink.SetTarget(filepath.Join("alias", "subdir"))
-	if _, err := dirLink.AsDirLink(PathSafetyRejectSymlinkParents); err == nil {
+	if _, err := dirLink.AsDirLink(policy.RejectSymlinkParents); err == nil {
 		t.Fatal("AsDirLink() with symlink parent under default policy error = nil, want error")
 	}
 	if _, err := dirLink.AsDirLink(opts); err != nil {
@@ -277,10 +279,10 @@ func TestTypedLinkStatUsesBoundLinkPath(t *testing.T) {
 		typed func(Link) (interface{ Stat() (os.FileInfo, error) }, error)
 	}{
 		{name: "file", typed: func(link Link) (interface{ Stat() (os.FileInfo, error) }, error) {
-			return link.AsFileLink(PathSafetyRejectSymlinkParents)
+			return link.AsFileLink(policy.RejectSymlinkParents)
 		}},
 		{name: "directory", typed: func(link Link) (interface{ Stat() (os.FileInfo, error) }, error) {
-			return link.AsDirLink(PathSafetyRejectSymlinkParents)
+			return link.AsDirLink(policy.RejectSymlinkParents)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

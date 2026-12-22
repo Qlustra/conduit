@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/policy"
 )
 
 // FileLink is a Link that exposes the resolved target as a File handle.
@@ -13,20 +14,20 @@ type FileLink struct {
 }
 
 // TargetFile returns a checked handle for the cached target, even if it is missing.
-func (l FileLink) TargetFile(policy PathSafetyPolicy) (File, error) {
+func (l FileLink) TargetFile(safety policy.PathSafety) (File, error) {
 	path, ok := l.ResolvedTargetPath()
 	if !ok {
 		return File{}, fmt.Errorf("link target is not loaded")
 	}
-	if err := l.validateTarget(policy, expectFile); err != nil {
+	if err := l.validateTarget(safety, expectFile); err != nil {
 		return File{}, err
 	}
 	return NewFile(path), nil
 }
 
 // MustTargetFile returns the checked target or panics on error.
-func (l FileLink) MustTargetFile(policy PathSafetyPolicy) File {
-	target, err := l.TargetFile(policy)
+func (l FileLink) MustTargetFile(safety policy.PathSafety) File {
+	target, err := l.TargetFile(safety)
 	if err != nil {
 		panic(err)
 	}

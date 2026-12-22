@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestLinkSlotAtCachesComposedItems(t *testing.T) {
@@ -216,7 +218,7 @@ func TestLinkSlotSupportsTypedLinkVariants(t *testing.T) {
 		t.Fatalf("MemoryState() = %v, want %v", got, MemorySynced)
 	}
 
-	got, err := files.MustAt("README").TargetFile(PathSafetyRejectSymlinkParents)
+	got, err := files.MustAt("README").TargetFile(policy.RejectSymlinkParents)
 	if err != nil {
 		t.Fatalf("TargetFile() error = %v", err)
 	}

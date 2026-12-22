@@ -5,7 +5,7 @@ import "github.com/qlustra/conduit/internal/fsys"
 // ensurePresence checks path safety and kind in a single Lstat pass without
 // publishing an observation.
 func ensurePresence(path string, kind expectedNodeKind, ctx Context) (bool, error) {
-	entry, err := fsys.Inspect(path, kind, ctx.PathSafetyPolicy.toFSYS())
+	entry, err := fsys.Inspect(path, kind, ctx.PathSafetyPolicy)
 	if err != nil {
 		return false, err
 	}

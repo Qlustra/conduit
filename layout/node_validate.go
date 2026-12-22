@@ -1,5 +1,7 @@
 package layout
 
+import "github.com/qlustra/conduit/policy"
+
 // ValidateOptions carries options for local validation.
 type ValidateOptions struct {
 	// Reporter, when non-nil, receives path-level results explicitly recorded
@@ -7,8 +9,8 @@ type ValidateOptions struct {
 	Reporter Reporter
 
 	// PathSafetyPolicy controls whether validation rejects symlink parents for
-	// typed filesystem nodes. Zero is unspecified and is rejected by those nodes.
-	PathSafetyPolicy PathSafetyPolicy
+	// typed filesystem handlers. Zero is unspecified and is rejected.
+	PathSafetyPolicy policy.PathSafety
 }
 
 // Validator is implemented by values that can validate their current state

@@ -4,15 +4,16 @@ import (
 	"fmt"
 
 	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 func loadMissing(ctx Context, path string, clear func()) (ResultCode, error) {
 	switch ctx.LoadStalePolicy {
-	case LoadStaleFail:
+	case policy.LoadStaleFail:
 		return EffectFailed, fmt.Errorf("%s: %w", path, ErrLoadStale)
-	case LoadStaleIgnore:
+	case policy.LoadStaleIgnore:
 		return LoadPreservedMissing, nil
-	case LoadStaleClear:
+	case policy.LoadStaleClear:
 		clear()
 		return EffectApplied, nil
 	default:
@@ -22,9 +23,9 @@ func loadMissing(ctx Context, path string, clear func()) (ResultCode, error) {
 
 func loadConflict(ctx Context, path string) (ResultCode, error) {
 	switch ctx.ConflictPolicy {
-	case ConflictFail:
+	case policy.ConflictFail:
 		return EffectFailed, fmt.Errorf("%s: %w", path, ErrLoadConflict)
-	case ConflictPreferMemoryState:
+	case policy.ConflictPreferMemoryState:
 		return EffectPreservedConflict, nil
 	default:
 		return EffectApplied, nil

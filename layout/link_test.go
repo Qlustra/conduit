@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestLinkComposeAndTypedTargets(t *testing.T) {
@@ -31,7 +33,7 @@ func TestLinkComposeAndTypedTargets(t *testing.T) {
 		t.Fatalf("Assets.ComposedRelativePath() = (%q, %t), want (%q, true)", got, ok, "assets.link")
 	}
 
-	readmeTarget, err := layout.Readme.TargetFile(PathSafetyRejectSymlinkParents)
+	readmeTarget, err := layout.Readme.TargetFile(policy.RejectSymlinkParents)
 	if err != nil {
 		t.Fatalf("Readme.TargetFile() error = %v", err)
 	}
@@ -39,7 +41,7 @@ func TestLinkComposeAndTypedTargets(t *testing.T) {
 		t.Fatalf("Readme.TargetFile().Path() = %q, want %q", got, filepath.Join(base, "docs", "README.md"))
 	}
 
-	assetsTarget, err := layout.Assets.TargetDir(PathSafetyRejectSymlinkParents)
+	assetsTarget, err := layout.Assets.TargetDir(policy.RejectSymlinkParents)
 	if err != nil {
 		t.Fatalf("Assets.TargetDir() error = %v", err)
 	}
@@ -54,7 +56,7 @@ func TestLinkLoadMissingUpdatesState(t *testing.T) {
 	link.SetTarget("stale.txt")
 
 	ctx := DefaultContext
-	ctx.LoadStalePolicy = LoadStaleClear
+	ctx.LoadStalePolicy = policy.LoadStaleClear
 	loaded, err := link.Load(ctx)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)

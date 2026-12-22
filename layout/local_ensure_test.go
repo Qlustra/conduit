@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 var errEnsureCodec = errors.New("ensure codec")
@@ -12,8 +14,8 @@ var errEnsureCodec = errors.New("ensure codec")
 func createContexts() map[string]Context {
 	direct := DefaultContext
 	atomic := DefaultContext
-	atomic.WritePolicy = WriteAtomicReplace
-	atomic.TempFilePlacement = TempFileAdjacent
+	atomic.WritePolicy = policy.WriteAtomicReplace
+	atomic.TempFilePlacement = policy.TempAdjacent
 	return map[string]Context{"direct": direct, "atomic": atomic}
 }
 
@@ -179,7 +181,7 @@ func TestLocalEnsureLink(t *testing.T) {
 
 func TestLocalEnsureExclusionsAndRawExisting(t *testing.T) {
 	dir := t.TempDir()
-	ctx := Context{EnsurePolicy: EnsureNone, PathSafetyPolicy: 99, ObservationPolicy: 0, WritePolicy: 99}
+	ctx := Context{EnsurePolicy: policy.EnsureNone, PathSafetyPolicy: 99, ObservationPolicy: 0, WritePolicy: 99}
 	var f Format[string, stringCodec]
 	f.ComposePath(filepath.Join(dir, "format"))
 	l := NewLink(filepath.Join(dir, "link"))

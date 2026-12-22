@@ -6,6 +6,7 @@ import (
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/traversal"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type ensureNode interface {
@@ -42,8 +43,8 @@ func seedable(subject any) bool {
 	return ok
 }
 
-func ensureLeaf(node ensureNode, ctx layout.Context, policy layout.EnsurePolicy) (layout.ResultCode, error) {
-	if !ctx.EnsurePolicy.Has(policy) {
+func ensureLeaf(node ensureNode, ctx layout.Context, kind policy.Ensure) (layout.ResultCode, error) {
+	if !ctx.EnsurePolicy.Has(kind) {
 		return layout.EnsureSkippedPolicy, nil
 	}
 	if seedable(node) {
@@ -87,12 +88,12 @@ func ensureIncomplete(result layout.ResultCode) bool {
 	}
 }
 
-func ensureRoute[C ensureNode](hooks *traversal.Hooks, ctx layout.Context, policy layout.EnsurePolicy, complete *layout.Completion) {
+func ensureRoute[C ensureNode](hooks *traversal.Hooks, ctx layout.Context, kind policy.Ensure, complete *layout.Completion) {
 	var result layout.ResultCode
 	hooks.OnHandler().Match[C]("Ensure", func(v traversal.HandlerVisit[C]) error {
 		result = layout.EnsureFailed
 		var err error
-		result, err = ensureLeaf(v.Value, ctx, policy)
+		result, err = ensureLeaf(v.Value, ctx, kind)
 		return err
 	}).Outcome(func(v C, err error) {
 		if err != nil || ensureIncomplete(result) {
@@ -107,17 +108,17 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return layout.CompletionIncomplete, fmt.Errorf("ensure: %w", err)
 	}
-	if ctx.EnsurePolicy == layout.EnsureNone {
+	if ctx.EnsurePolicy == policy.EnsureNone {
 		return layout.CompletionComplete, nil
 	}
 	complete := layout.CompletionComplete
 	var hooks traversal.Hooks
 	hooks.OnHandler().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error { return nil })
-	ensureRoute[ensureFormat](&hooks, ctx, layout.EnsureStateful, &complete)
-	ensureRoute[ensureLink](&hooks, ctx, layout.EnsureStateful, &complete)
-	ensureRoute[ensureExec](&hooks, ctx, layout.EnsureExecs, &complete)
-	ensureRoute[ensureFile](&hooks, ctx, layout.EnsureFiles, &complete)
-	ensureRoute[ensureDir](&hooks, ctx, layout.EnsureDirs, &complete)
+	ensureRoute[ensureFormat](&hooks, ctx, policy.EnsureStateful, &complete)
+	ensureRoute[ensureLink](&hooks, ctx, policy.EnsureStateful, &complete)
+	ensureRoute[ensureExec](&hooks, ctx, policy.EnsureExecs, &complete)
+	ensureRoute[ensureFile](&hooks, ctx, policy.EnsureFiles, &complete)
+	ensureRoute[ensureDir](&hooks, ctx, policy.EnsureDirs, &complete)
 	var result layout.ResultCode
 	var performed bool
 	hooks.OnCollection[carrier.Collection]("Ensure", func(v traversal.HandlerVisit[carrier.Collection]) error {

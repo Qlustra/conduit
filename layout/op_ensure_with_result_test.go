@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 var (
@@ -15,7 +17,7 @@ var (
 func TestEnsureWithResultDirectCalls(t *testing.T) {
 	t.Run("exec policy denied", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "exec")
-		result, err := NewExec(path).EnsureWithResult(Context{EnsurePolicy: EnsureFiles})
+		result, err := NewExec(path).EnsureWithResult(Context{EnsurePolicy: policy.EnsureFiles})
 		if err != nil || result != EnsureSkippedPolicy {
 			t.Fatalf("EnsureWithResult() = %v, %v; want skipped, nil", result, err)
 		}
@@ -27,7 +29,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 	t.Run("exec only", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "exec")
 		ctx := DefaultContext
-		ctx.EnsurePolicy = EnsureExecs
+		ctx.EnsurePolicy = policy.EnsureExecs
 		result, err := NewExec(path).EnsureWithResult(ctx)
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
@@ -39,7 +41,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 
 	t.Run("ensure none", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "exec")
-		result, err := NewExec(path).EnsureWithResult(Context{EnsurePolicy: EnsureNone})
+		result, err := NewExec(path).EnsureWithResult(Context{EnsurePolicy: policy.EnsureNone})
 		if err != nil || result != EnsureSkippedPolicy {
 			t.Fatalf("EnsureWithResult() = %v, %v; want skipped, nil", result, err)
 		}
@@ -75,7 +77,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"kept": "value"})
 		f.applyObservation(Observation{kind: expectFile, disk: DiskPresent})
-		result, err := f.EnsureWithResult(Context{EnsurePolicy: EnsureFiles})
+		result, err := f.EnsureWithResult(Context{EnsurePolicy: policy.EnsureFiles})
 		if err != nil || result != EnsureSkippedPolicy {
 			t.Fatalf("EnsureWithResult() = %v, %v; want skipped, nil", result, err)
 		}
@@ -92,7 +94,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"keep": "value"})
 		ctx := DefaultContext
-		ctx.EnsurePolicy = EnsureStateful
+		ctx.EnsurePolicy = policy.EnsureStateful
 		result, err := f.EnsureWithResult(ctx)
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)

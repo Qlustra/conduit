@@ -14,6 +14,7 @@ import (
 
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type partialWriteCodec struct{}
@@ -41,7 +42,7 @@ func TestEnsureDirectPartialWrite(t *testing.T) {
 		file.Set(strings.Repeat("x", 64))
 		var report layout.Report
 		ctx := layout.DefaultContext
-		ctx.WritePolicy = layout.WriteDirect
+		ctx.WritePolicy = policy.WriteDirect
 		ctx.Reporter = &report
 		completion, err := conduit.Ensure(&file, ctx)
 		if completion != layout.CompletionIncomplete || !errors.Is(err, syscall.EFBIG) {

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 var errCodec = errors.New("codec failed")
@@ -30,7 +32,7 @@ func TestLoadCodecFailuresRetainCacheAndIdentity(t *testing.T) {
 	decode.ComposePath(path)
 	decode.Set("memory")
 	ctx := DefaultContext
-	ctx.ConflictPolicy = ConflictPreferDiskState
+	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	if _, err := decode.Load(ctx); !errors.Is(err, errCodec) {
 		t.Fatalf("decode: %v", err)
 	}
@@ -65,11 +67,11 @@ func TestLinkLoadPoliciesAndObservation(t *testing.T) {
 		t.Fatalf("conflict: %v", err)
 	}
 	ctx := DefaultContext
-	ctx.ConflictPolicy = ConflictPreferMemoryState
+	ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 	if result, err := l.Load(ctx); err != nil || result != EffectPreservedConflict || l.MustTarget() != "memory" {
 		t.Fatalf("preserve: %v %v", result, err)
 	}
-	ctx.ConflictPolicy = ConflictPreferDiskState
+	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	if result, err := l.Load(ctx); err != nil || result != EffectApplied || l.MustTarget() != "missing-target" {
 		t.Fatalf("disk: %v %v", result, err)
 	}
@@ -81,8 +83,8 @@ func TestLinkLoadPoliciesAndObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.SetTarget("dirty")
-	ctx.LoadStalePolicy = LoadStaleClear
-	ctx.ConflictPolicy = ConflictPreferMemoryState
+	ctx.LoadStalePolicy = policy.LoadStaleClear
+	ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 	if _, err := l.Load(ctx); err != nil || l.HasTarget() || l.Observation().DiskState() != DiskMissing {
 		t.Fatalf("clear: %v", err)
 	}

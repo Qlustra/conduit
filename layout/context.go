@@ -1,98 +1,56 @@
 package layout
 
-import "os"
+import (
+	"os"
 
-// Context carries per-operation filesystem modes, node-operation policies, write
-// behavior, and optional reporting hooks.
+	"github.com/qlustra/conduit/policy"
+)
+
+// Context carries per-operation filesystem modes, intent policies, and optional
+// reporting hooks.
 type Context struct {
-	// ObservationPolicy controls Observe, Status, Refresh, Load, Save and baseline acceptance.
-	// Load and Refresh use their own presence and membership policies.
-	ObservationPolicy     ObservationPolicy
-	ConflictPolicy        ConflictPolicy
-	RefreshStalePolicy    RefreshStalePolicy
-	RefreshContentPolicy  RefreshContentPolicy
-	LoadStalePolicy       LoadStalePolicy
-	LoadUnaccountedPolicy LoadUnaccountedPolicy
-	SaveExistingPolicy    SaveExistingPolicy
-	// DirMode is used when creating directories.
-	DirMode os.FileMode
-
-	// FileMode is used when creating regular files.
-	FileMode os.FileMode
-
-	// ExecMode is used when creating Exec files. When zero, Exec falls back to
-	// FileMode and adds execute bits automatically.
-	ExecMode os.FileMode
-
-	// EnsurePolicy controls which node kinds node-level Ensure may materialize.
-	// Zero is unspecified.
-	EnsurePolicy EnsurePolicy
-
-	// PathSafetyPolicy controls whether mutating filesystem operations reject
-	// symlink parents during path resolution.
-	PathSafetyPolicy PathSafetyPolicy
-
-	// WritePolicy controls how File.WriteBytes replaces destination content.
-	WritePolicy WritePolicy
-
-	// TempFilePlacement controls where atomic writes create their temporary file.
-	TempFilePlacement TempFilePlacement
-
-	// TempDir is used by atomic writes when TempFilePlacement is TempFileDir.
-	TempDir Dir
-
-	// Reporter is an optional sink for path-level results. Deep Render and Validate
-	// record their outcomes; node operations do not invoke it automatically.
-	Reporter Reporter
+	ObservationPolicy     policy.Observation
+	ConflictPolicy        policy.Conflict
+	RefreshStalePolicy    policy.RefreshStale
+	RefreshContentPolicy  policy.RefreshContent
+	LoadStalePolicy       policy.LoadStale
+	LoadUnaccountedPolicy policy.LoadUnaccounted
+	SaveExistingPolicy    policy.SaveExisting
+	DirMode               os.FileMode
+	FileMode              os.FileMode
+	ExecMode              os.FileMode
+	EnsurePolicy          policy.Ensure
+	PathSafetyPolicy      policy.PathSafety
+	WritePolicy           policy.Write
+	TempFilePlacement     policy.TempPlacement
+	TempDir               Dir
+	Reporter              Reporter
 }
 
-// DefaultContext is an explicitly selected profile for current local operations
-// and the policies of the deep operations.
-//
-// It creates directories with mode 0o755, regular files with 0o644,
-// executables with 0o755, uses EnsureAll behavior,
-// rejects symlink parents during mutating path resolution, and rewrites files
-// directly through WriteDirect. Atomic writes use system temporary storage.
+// DefaultContext is an explicitly selected profile for local and deep operations.
 var DefaultContext = Context{
-	ObservationPolicy:     ObserveAll,
-	ConflictPolicy:        ConflictFail,
-	RefreshStalePolicy:    RefreshStaleMark,
-	RefreshContentPolicy:  RefreshContentOff,
-	LoadStalePolicy:       LoadStaleIgnore,
-	LoadUnaccountedPolicy: LoadUnaccountedIgnore,
-	SaveExistingPolicy:    SaveExistingOverwrite,
+	ObservationPolicy:     policy.ObserveAll,
+	ConflictPolicy:        policy.ConflictFail,
+	RefreshStalePolicy:    policy.RefreshStaleMark,
+	RefreshContentPolicy:  policy.RefreshContentOff,
+	LoadStalePolicy:       policy.LoadStaleIgnore,
+	LoadUnaccountedPolicy: policy.LoadUnaccountedIgnore,
+	SaveExistingPolicy:    policy.SaveExistingOverwrite,
 	DirMode:               0o755,
 	FileMode:              0o644,
 	ExecMode:              0o755,
-	EnsurePolicy:          EnsureAll,
-	PathSafetyPolicy:      PathSafetyRejectSymlinkParents,
-	WritePolicy:           WriteDirect,
-	TempFilePlacement:     TempFileSystem,
+	EnsurePolicy:          policy.EnsureAll,
+	PathSafetyPolicy:      policy.RejectSymlinkParents,
+	WritePolicy:           policy.WriteDirect,
+	TempFilePlacement:     policy.TempSystem,
 }
 
-func (ctx Context) ensurePolicy() EnsurePolicy {
-	return ctx.EnsurePolicy
-}
+func (ctx Context) ensurePolicy() policy.Ensure              { return ctx.EnsurePolicy }
+func (ctx Context) withEnsurePolicy(p policy.Ensure) Context { ctx.EnsurePolicy = p; return ctx }
+func (ctx Context) pathSafetyPolicy() policy.PathSafety      { return ctx.PathSafetyPolicy }
+func (ctx Context) writePolicy() policy.Write                { return ctx.WritePolicy }
+func (ctx Context) tempFilePlacement() policy.TempPlacement  { return ctx.TempFilePlacement }
 
-func (ctx Context) withEnsurePolicy(policy EnsurePolicy) Context {
-	ctx.EnsurePolicy = policy
-	return ctx
-}
-
-func (ctx Context) pathSafetyPolicy() PathSafetyPolicy {
-	return ctx.PathSafetyPolicy
-}
-
-func (ctx Context) writePolicy() WritePolicy {
-	return ctx.WritePolicy
-}
-
-func (ctx Context) tempFilePlacement() TempFilePlacement {
-	return ctx.TempFilePlacement
-}
-
-// These helpers validate the operation-level policy contracts only. Actual
-// filesystem policy relevance depends on the selected subject and effect.
 func (ctx Context) validateStatusPolicies() error {
 	return ctx.ObservationPolicy.Validate()
 }
@@ -107,7 +65,7 @@ func (ctx Context) validateRefreshPolicies() error {
 	if err := ctx.RefreshContentPolicy.Validate(); err != nil {
 		return err
 	}
-	if ctx.RefreshContentPolicy == RefreshContentOn {
+	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
 		return ctx.ConflictPolicy.Validate()
 	}
 	return nil

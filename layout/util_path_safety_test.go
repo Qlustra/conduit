@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestDefaultContextUsesSafePathPolicy(t *testing.T) {
-	if got := DefaultContext.PathSafetyPolicy; got != PathSafetyRejectSymlinkParents {
-		t.Fatalf("DefaultContext.PathSafetyPolicy = %v, want %v", got, PathSafetyRejectSymlinkParents)
+	if got := DefaultContext.PathSafetyPolicy; got != policy.RejectSymlinkParents {
+		t.Fatalf("DefaultContext.PathSafetyPolicy = %v, want %v", got, policy.RejectSymlinkParents)
 	}
 }
 
@@ -96,7 +98,7 @@ func TestFileWriteBytesCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 	}
 
 	ctx := DefaultContext
-	ctx.PathSafetyPolicy = PathSafetyFollowSymlinks
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
 	if err := file.WriteBytes([]byte("allowed"), ctx); err != nil {
@@ -149,7 +151,7 @@ func TestFileInspectCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 	}
 
 	ctx := DefaultContext
-	ctx.PathSafetyPolicy = PathSafetyFollowSymlinks
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
 	var got string
@@ -206,7 +208,7 @@ func TestFileMatchCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 	}
 
 	ctx := DefaultContext
-	ctx.PathSafetyPolicy = PathSafetyFollowSymlinks
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
 	matched, err := file.Match(ctx, func(src io.Reader) (bool, error) {
@@ -349,7 +351,7 @@ func TestFileCopyToPathCanFollowSymlinkDestinationParentWhenEnabled(t *testing.T
 	src := NewFile(srcPath)
 	dstPath := filepath.Join(linkParent, "dest.txt")
 	opts := DefaultCopyOptions
-	opts.PathSafetyPolicy = PathSafetyFollowSymlinks
+	opts.PathSafetyPolicy = policy.FollowSymlinks
 
 	if err := src.CopyToPath(dstPath, opts); err != nil {
 		t.Fatalf("CopyToPath() error = %v", err)

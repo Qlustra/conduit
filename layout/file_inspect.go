@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 // InspectFunc inspects streamed content from src.
@@ -38,7 +40,7 @@ func (f File) Inspect(ctx Context, inspect InspectFunc) error {
 	if inspect == nil {
 		return fmt.Errorf("inspect must not be nil")
 	}
-	handle, err := f.OpenRead(ctx, OpenExisting)
+	handle, err := f.OpenRead(ctx, policy.OpenExisting)
 	if err != nil {
 		return err
 	}
@@ -55,7 +57,7 @@ func (f File) Match(ctx Context, match MatchFunc) (bool, error) {
 	if match == nil {
 		return false, fmt.Errorf("match must not be nil")
 	}
-	handle, err := f.OpenRead(ctx, OpenExisting)
+	handle, err := f.OpenRead(ctx, policy.OpenExisting)
 	if err != nil {
 		return false, err
 	}

@@ -122,7 +122,7 @@ func (d Dir) File(name string) File {
 
 // DeleteIfExists removes the directory tree when it exists.
 func (d Dir) DeleteIfExists(ctx Context) error {
-	entry, err := fsys.Inspect(d.Path(), expectDir, ctx.pathSafetyPolicy().toFSYS())
+	entry, err := fsys.Inspect(d.Path(), expectDir, ctx.pathSafetyPolicy())
 	if err != nil || !entry.Present {
 		return err
 	}
@@ -172,7 +172,7 @@ func (d Dir) Ensure(ctx Context) error {
 // The destination must differ from the source and must not be inside the
 // source tree.
 func (d Dir) CopyToPath(path string, opts CopyOptions) error {
-	return icopy.Dir(d.Path(), path, opts.toInternal())
+	return icopy.Dir(d.Path(), path, opts.toCopyOptions())
 }
 
 // CopyToDir copies the directory tree onto dst.Path().

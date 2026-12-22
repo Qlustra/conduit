@@ -10,6 +10,7 @@ import (
 	"github.com/qlustra/conduit/internal/carrier"
 	icopy "github.com/qlustra/conduit/internal/copy"
 	ihash "github.com/qlustra/conduit/internal/hash"
+	"github.com/qlustra/conduit/policy"
 )
 
 // File is a regular file handle with optional last-observed evidence.
@@ -58,7 +59,7 @@ func (f File) Fingerprint() FileFingerprint {
 
 // Hash reads the file into h and returns the digest bytes.
 func (f File) Hash(ctx Context, h hash.Hash) ([]byte, error) {
-	handle, err := f.OpenRead(ctx, OpenExisting)
+	handle, err := f.OpenRead(ctx, policy.OpenExisting)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (f File) Ensure(ctx Context) error {
 
 // CopyToPath copies the file payload onto the exact destination path.
 func (f File) CopyToPath(path string, opts CopyOptions) error {
-	return icopy.File(f.Path(), path, opts.toInternal())
+	return icopy.File(f.Path(), path, opts.toCopyOptions())
 }
 
 // CopyToFile copies the file payload onto dst.Path().

@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 // FileMeasurement captures a single raw file acquisition independent of any
@@ -25,7 +27,7 @@ type FileMeasurement struct {
 // ReadFile verifies that path is a regular file, opens it, confirms via fstat
 // that the opened descriptor matches the inspected entry, and reads its bytes.
 // When safety is non-zero, parent-symlink safety is checked first.
-func ReadFile(path string, safety Safety) ([]byte, error) {
+func ReadFile(path string, safety policy.PathSafety) ([]byte, error) {
 	if safety != 0 {
 		if err := GuardParents(path, safety); err != nil {
 			return nil, err
@@ -64,7 +66,7 @@ func ReadFile(path string, safety Safety) ([]byte, error) {
 
 // ReadLink verifies parent safety (when non-zero) and symlink kind before
 // reading the raw symlink target without following referents.
-func ReadLink(path string, safety Safety) (string, error) {
+func ReadLink(path string, safety policy.PathSafety) (string, error) {
 	if safety != 0 {
 		if err := GuardParents(path, safety); err != nil {
 			return "", err
@@ -147,7 +149,7 @@ func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeas
 // EnumerateDir checks parent safety and directory kind on root, then acquires
 // Lstat file-type bits for every direct child. Missing roots return
 // (empty map, present=false, nil). Partial facts are never returned on error.
-func EnumerateDir(root string, safety Safety) (map[string]os.FileMode, bool, error) {
+func EnumerateDir(root string, safety policy.PathSafety) (map[string]os.FileMode, bool, error) {
 	entry, err := Inspect(root, KindDir, safety)
 	if err != nil {
 		return nil, false, err

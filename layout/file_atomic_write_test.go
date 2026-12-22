@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestFileWriteBytesDirectKeepsExistingBehavior(t *testing.T) {
@@ -29,7 +31,7 @@ func TestFileWriteBytesAtomicReplace(t *testing.T) {
 	}
 
 	ctx := DefaultContext
-	ctx.WritePolicy = WriteAtomicReplace
+	ctx.WritePolicy = policy.WriteAtomicReplace
 	if err := file.WriteBytes([]byte("new"), ctx); err != nil {
 		t.Fatalf("atomic WriteBytes() error = %v", err)
 	}
@@ -46,15 +48,15 @@ func TestFileWriteBytesAtomicReplace(t *testing.T) {
 func TestFileWriteBytesAtomicRequiresTempDirWhenConfigured(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "atomic.txt"))
 	ctx := DefaultContext
-	ctx.WritePolicy = WriteAtomicReplace
-	ctx.TempFilePlacement = TempFileDir
+	ctx.WritePolicy = policy.WriteAtomicReplace
+	ctx.TempFilePlacement = policy.TempDir
 
 	err := file.WriteBytes([]byte("new"), ctx)
 	if err == nil {
 		t.Fatal("WriteBytes() error = nil, want missing temp dir error")
 	}
-	if !strings.Contains(err.Error(), "TempFileDir") {
-		t.Fatalf("WriteBytes() error = %v, want TempFileDir guidance", err)
+	if !strings.Contains(err.Error(), "TempDir") {
+		t.Fatalf("WriteBytes() error = %v, want TempDir guidance", err)
 	}
 }
 
@@ -63,8 +65,8 @@ func TestFileWriteBytesAtomicCustomTempDir(t *testing.T) {
 	file := NewFile(filepath.Join(base, "out", "atomic.txt"))
 	tempDir := NewDir(filepath.Join(base, "tmp"))
 	ctx := DefaultContext
-	ctx.WritePolicy = WriteAtomicReplace
-	ctx.TempFilePlacement = TempFileDir
+	ctx.WritePolicy = policy.WriteAtomicReplace
+	ctx.TempFilePlacement = policy.TempDir
 	ctx.TempDir = tempDir
 
 	if err := file.WriteBytes([]byte("custom-temp"), ctx); err != nil {
@@ -90,8 +92,8 @@ func TestFileWriteBytesAtomicAdjacentPlacementCleansTemp(t *testing.T) {
 	base := t.TempDir()
 	file := NewFile(filepath.Join(base, "atomic.txt"))
 	ctx := DefaultContext
-	ctx.WritePolicy = WriteAtomicReplace
-	ctx.TempFilePlacement = TempFileAdjacent
+	ctx.WritePolicy = policy.WriteAtomicReplace
+	ctx.TempFilePlacement = policy.TempAdjacent
 
 	if err := file.WriteBytes([]byte("adjacent"), ctx); err != nil {
 		t.Fatalf("WriteBytes() error = %v", err)
@@ -108,15 +110,15 @@ func TestFileWriteBytesAtomicAdjacentPlacementCleansTemp(t *testing.T) {
 func TestFileWriteBytesRejectsUnsupportedAtomicOptions(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "atomic.txt"))
 	ctx := DefaultContext
-	ctx.WritePolicy = WritePolicy(99)
+	ctx.WritePolicy = policy.Write(99)
 	err := file.WriteBytes([]byte("data"), ctx)
 	if err == nil || !strings.Contains(err.Error(), "unsupported write policy") {
 		t.Fatalf("WriteBytes() error = %v, want unsupported write policy", err)
 	}
 
 	ctx = DefaultContext
-	ctx.WritePolicy = WriteAtomicReplace
-	ctx.TempFilePlacement = TempFilePlacement(99)
+	ctx.WritePolicy = policy.WriteAtomicReplace
+	ctx.TempFilePlacement = policy.TempPlacement(99)
 	err = file.WriteBytes([]byte("data"), ctx)
 	if err == nil || !strings.Contains(err.Error(), "unsupported temp file placement") {
 		t.Fatalf("WriteBytes() error = %v, want unsupported temp file placement", err)

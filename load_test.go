@@ -11,19 +11,20 @@ import (
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/formats"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestLoadConflictPoliciesAndEvidence(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		policy   layout.ConflictPolicy
+		conflict policy.Conflict
 		want     layout.Completion
-		conflict bool
+		hasErr   bool
 		value    string
 	}{
-		{"fail", layout.ConflictFail, layout.CompletionIncomplete, true, "memory"},
-		{"memory", layout.ConflictPreferMemoryState, layout.CompletionIncomplete, false, "memory"},
-		{"disk", layout.ConflictPreferDiskState, layout.CompletionComplete, false, "disk"},
+		{"fail", policy.ConflictFail, layout.CompletionIncomplete, true, "memory"},
+		{"memory", policy.ConflictPreferMemoryState, layout.CompletionIncomplete, false, "memory"},
+		{"disk", policy.ConflictPreferDiskState, layout.CompletionComplete, false, "disk"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "f.json")
@@ -41,11 +42,11 @@ func TestLoadConflictPoliciesAndEvidence(t *testing.T) {
 			}
 			f.Set("memory")
 			ctx := layout.DefaultContext
-			ctx.ConflictPolicy = tc.policy
+			ctx.ConflictPolicy = tc.conflict
 			r := &layout.Report{}
 			ctx.Reporter = r
 			got, err := conduit.Load(&f, ctx)
-			if got != tc.want || errors.Is(err, layout.ErrLoadConflict) != tc.conflict {
+			if got != tc.want || errors.Is(err, layout.ErrLoadConflict) != tc.hasErr {
 				t.Fatalf("%v, %v", got, err)
 			}
 			if f.MustGet() != tc.value || f.Baseline() != baseline {
@@ -73,22 +74,22 @@ func TestLoadDirtyEqualAndStalePolicies(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	for _, policy := range []layout.LoadStalePolicy{layout.LoadStaleIgnore, layout.LoadStaleClear, layout.LoadStaleFail} {
+	for _, stale := range []policy.LoadStale{policy.LoadStaleIgnore, policy.LoadStaleClear, policy.LoadStaleFail} {
 		f.Set("dirty")
 		ctx := layout.DefaultContext
-		ctx.LoadStalePolicy = policy
-		ctx.ConflictPolicy = layout.ConflictPreferMemoryState
+		ctx.LoadStalePolicy = stale
+		ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 		got, err := conduit.Load(&f, ctx)
-		switch policy {
-		case layout.LoadStaleIgnore:
+		switch stale {
+		case policy.LoadStaleIgnore:
 			if err != nil || got != layout.CompletionIncomplete || f.MustGet() != "dirty" {
 				t.Fatalf("ignore %v %v", got, err)
 			}
-		case layout.LoadStaleClear:
+		case policy.LoadStaleClear:
 			if err != nil || got != layout.CompletionComplete || f.HasContent() {
 				t.Fatalf("clear %v %v", got, err)
 			}
-		case layout.LoadStaleFail:
+		case policy.LoadStaleFail:
 			if !errors.Is(err, layout.ErrLoadStale) || got != layout.CompletionIncomplete || f.MustGet() != "dirty" {
 				t.Fatalf("fail %v %v", got, err)
 			}
@@ -116,7 +117,7 @@ func TestLoadWholeViewPreflightAndNoAdoption(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := layout.DefaultContext
-	ctx.LoadUnaccountedPolicy = layout.LoadUnaccountedFail
+	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
 	report := &layout.Report{}
 	ctx.Reporter = report
 	if _, err := conduit.Load(&view, ctx); !errors.Is(err, layout.ErrLoadUnaccounted) || !errors.Is(err, layout.ErrLoadPreflight) {
@@ -129,7 +130,7 @@ func TestLoadWholeViewPreflightAndNoAdoption(t *testing.T) {
 	if view.File.HasContent() || view.Slot.Len() != 0 {
 		t.Fatal("preflight installed content or adopted member")
 	}
-	ctx.LoadUnaccountedPolicy = layout.LoadUnaccountedIgnore
+	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedIgnore
 	if result, err := conduit.Load(&view, ctx); err != nil || result != layout.CompletionComplete {
 		t.Fatalf("load: %v %v", result, err)
 	}
@@ -211,7 +212,7 @@ func TestLoadPreflightAndLaterDisappearance(t *testing.T) {
 	}
 	view.First.remove = second
 	ctx := layout.DefaultContext
-	ctx.LoadStalePolicy = layout.LoadStaleFail
+	ctx.LoadStalePolicy = policy.LoadStaleFail
 	report := &layout.Report{}
 	ctx.Reporter = report
 	if _, err := conduit.Load(&view, ctx); !errors.Is(err, layout.ErrLoadStale) ||
@@ -236,10 +237,10 @@ func TestLoadPreflightAndLaterDisappearance(t *testing.T) {
 
 func TestLoadReobservesNonContentSubjectsAfterPreflight(t *testing.T) {
 	for _, kind := range []string{"file", "dir", "slot"} {
-		for _, policy := range []layout.LoadStalePolicy{
-			layout.LoadStaleFail, layout.LoadStaleIgnore, layout.LoadStaleClear,
+		for _, stale := range []policy.LoadStale{
+			policy.LoadStaleFail, policy.LoadStaleIgnore, policy.LoadStaleClear,
 		} {
-			t.Run(fmt.Sprintf("%s/%d", kind, policy), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%d", kind, stale), func(t *testing.T) {
 				root := t.TempDir()
 				for _, name := range []string{"file", "first"} {
 					if err := os.WriteFile(filepath.Join(root, name), []byte("1"), 0600); err != nil {
@@ -269,15 +270,15 @@ func TestLoadReobservesNonContentSubjectsAfterPreflight(t *testing.T) {
 				}
 				view.First.remove = filepath.Join(root, kind)
 				ctx := layout.DefaultContext
-				ctx.LoadStalePolicy = policy
+				ctx.LoadStalePolicy = stale
 				report := &layout.Report{}
 				ctx.Reporter = report
 				completion, err := conduit.Load(&view, ctx)
-				if policy == layout.LoadStaleFail {
+				if stale == policy.LoadStaleFail {
 					if !errors.Is(err, layout.ErrLoadStale) || errors.Is(err, layout.ErrLoadPreflight) || completion != layout.CompletionIncomplete {
 						t.Fatalf("fail: %v %v", completion, err)
 					}
-				} else if err != nil || (completion == layout.CompletionIncomplete) != (policy == layout.LoadStaleIgnore) {
+				} else if err != nil || (completion == layout.CompletionIncomplete) != (stale == policy.LoadStaleIgnore) {
 					t.Fatalf("result: %v %v", completion, err)
 				}
 				var state layout.DiskState
@@ -302,16 +303,16 @@ func TestLoadReobservesNonContentSubjectsAfterPreflight(t *testing.T) {
 				if entry == nil {
 					t.Fatal("missing subject report")
 				}
-				switch policy {
-				case layout.LoadStaleFail:
+				switch stale {
+				case policy.LoadStaleFail:
 					if entry.Result != layout.EffectFailed || !errors.Is(entry.Err, layout.ErrLoadStale) || errors.Is(entry.Err, layout.ErrLoadPreflight) {
 						t.Fatalf("%+v", entry)
 					}
-				case layout.LoadStaleIgnore:
+				case policy.LoadStaleIgnore:
 					if entry.Result != layout.EffectPreservedPolicy {
 						t.Fatalf("%+v", entry)
 					}
-				case layout.LoadStaleClear:
+				case policy.LoadStaleClear:
 					if entry.Result != layout.LoadMissing {
 						t.Fatalf("%+v", entry)
 					}
@@ -362,7 +363,7 @@ func TestLoadNestedCachedCollectionPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := layout.DefaultContext
-	ctx.LoadUnaccountedPolicy = layout.LoadUnaccountedFail
+	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
 	if _, err := conduit.Load(&slot, ctx); !errors.Is(err, layout.ErrLoadUnaccounted) {
 		t.Fatalf("nested preflight: %v", err)
 	}

@@ -6,32 +6,17 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-)
 
-// WriteMode selects direct or temp-staged atomic file writing.
-type WriteMode uint8
-
-const (
-	WriteDirect WriteMode = iota + 1
-	WriteAtomicReplace
-)
-
-// TempPlacement selects where atomic writes stage temporary files.
-type TempPlacement uint8
-
-const (
-	TempSystem TempPlacement = iota + 1
-	TempDir
-	TempAdjacent
+	"github.com/qlustra/conduit/policy"
 )
 
 // WriteOptions configures direct, atomic-replace, and create-only file writes.
 type WriteOptions struct {
 	DirMode       os.FileMode
 	FileMode      os.FileMode
-	Safety        Safety
-	Mode          WriteMode
-	TempPlacement TempPlacement
+	Safety        policy.PathSafety
+	Mode          policy.Write
+	TempPlacement policy.TempPlacement
 	TempDir       string
 }
 
@@ -40,20 +25,18 @@ func ValidateWriteOptions(opts WriteOptions) error {
 	if err := opts.Safety.Validate(); err != nil {
 		return err
 	}
-	switch opts.Mode {
-	case WriteDirect:
-		return nil
-	case WriteAtomicReplace:
-		if opts.TempPlacement != TempSystem && opts.TempPlacement != TempDir && opts.TempPlacement != TempAdjacent {
-			return fmt.Errorf("unsupported temp file placement %d", opts.TempPlacement)
-		}
-		if opts.TempPlacement == TempDir && opts.TempDir == "" {
-			return fmt.Errorf("TempDir is required for TempFileDir")
-		}
-		return nil
-	default:
-		return fmt.Errorf("unsupported write policy %d", opts.Mode)
+	if err := opts.Mode.Validate(); err != nil {
+		return err
 	}
+	if opts.Mode == policy.WriteAtomicReplace {
+		if err := opts.TempPlacement.Validate(); err != nil {
+			return err
+		}
+		if opts.TempPlacement == policy.TempDir && opts.TempDir == "" {
+			return fmt.Errorf("TempDir is required for TempDir placement")
+		}
+	}
+	return nil
 }
 
 // WriteFile creates parent directories and writes data to path either directly
@@ -68,7 +51,7 @@ func WriteFile(path string, data []byte, opts WriteOptions) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), opts.DirMode); err != nil {
 		return err
 	}
-	if opts.Mode == WriteDirect {
+	if opts.Mode == policy.WriteDirect {
 		return os.WriteFile(path, data, opts.FileMode)
 	}
 
@@ -101,7 +84,7 @@ func CreateFileOnly(path string, data []byte, opts WriteOptions) (created bool, 
 	if err := os.MkdirAll(filepath.Dir(path), opts.DirMode); err != nil {
 		return false, err
 	}
-	if opts.Mode == WriteDirect {
+	if opts.Mode == policy.WriteDirect {
 		file, openErr := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, opts.FileMode)
 		if openErr != nil {
 			return checkCreateCollision(path, openErr)
@@ -161,11 +144,11 @@ func stageAtomicTemp(destPath string, data []byte, opts WriteOptions) (string, e
 func createAtomicTemp(destPath string, opts WriteOptions) (*os.File, error) {
 	prefix := "conduit-" + filepath.Base(destPath) + "-"
 	switch opts.TempPlacement {
-	case TempSystem:
+	case policy.TempSystem:
 		return os.CreateTemp("", prefix)
-	case TempDir:
+	case policy.TempDir:
 		if opts.TempDir == "" {
-			return nil, fmt.Errorf("atomic write temp directory is required when TempFilePlacement is TempFileDir")
+			return nil, fmt.Errorf("atomic write temp directory is required when TempFilePlacement is TempDir")
 		}
 		if _, err := Inspect(opts.TempDir, KindDir, opts.Safety); err != nil {
 			return nil, err
@@ -174,10 +157,10 @@ func createAtomicTemp(destPath string, opts WriteOptions) (*os.File, error) {
 			return nil, err
 		}
 		return os.CreateTemp(opts.TempDir, prefix)
-	case TempAdjacent:
+	case policy.TempAdjacent:
 		return os.CreateTemp(filepath.Dir(destPath), "."+prefix)
 	default:
-		return nil, fmt.Errorf("unsupported temp file placement %d", opts.TempPlacement)
+		return nil, opts.TempPlacement.Validate()
 	}
 }
 
@@ -210,5 +193,5 @@ func atomicReplaceError(dest, temp string, err error) error {
 	if isCrossDeviceError(err) {
 		reason = "temp file is not on the same filesystem as destination"
 	}
-	return fmt.Errorf("atomic replace failed for %s: %s: %w\ncorrective actions:\n- set Context.TempFilePlacement = TempFileAdjacent if watcher noise is acceptable\n- set Context.TempFilePlacement = TempFileDir and Context.TempDir to a directory on the same filesystem\n- set Context.WritePolicy = WriteDirect if atomic replacement is not required\ntemp file: %s", dest, reason, err, temp)
+	return fmt.Errorf("atomic replace failed for %s: %s: %w\ncorrective actions:\n- set Context.TempFilePlacement = policy.TempAdjacent if watcher noise is acceptable\n- set Context.TempFilePlacement = policy.TempDir and Context.TempDir to a directory on the same filesystem\n- set Context.WritePolicy = policy.WriteDirect if atomic replacement is not required\ntemp file: %s", dest, reason, err, temp)
 }

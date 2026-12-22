@@ -10,6 +10,7 @@ import (
 
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 var opFailure = errors.New("operation failure")
@@ -300,7 +301,7 @@ func TestValidateForwardsPathSafety(t *testing.T) {
 		t.Fatalf("reject: %v %v", result, err)
 	}
 	ctx := layout.DefaultContext
-	ctx.PathSafetyPolicy = layout.PathSafetyFollowSymlinks
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
 	result, err = conduit.Validate(&file, ctx)
 	if result != layout.CompletionComplete || err != nil {
 		t.Fatalf("follow: %v %v", result, err)

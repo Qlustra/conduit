@@ -9,6 +9,7 @@ import (
 
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type saveCodec struct{}
@@ -249,7 +250,7 @@ func TestSaveTraversesAndReportsPreservation(t *testing.T) {
 	tree.First.Set("C")
 	tree.Second.Set("D")
 	ctx := layout.DefaultContext
-	ctx.ConflictPolicy = layout.ConflictPreferDiskState
+	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	report := &layout.Report{}
 	ctx.Reporter = report
 	completion, err := conduit.Save(&tree, ctx)
@@ -290,7 +291,7 @@ func TestSaveAndAcceptBaseline(t *testing.T) {
 	if completion != layout.CompletionIncomplete || !errors.Is(err, layout.ErrSaveConflict) {
 		t.Fatalf("%v %v", completion, err)
 	}
-	ctx.ConflictPolicy = layout.ConflictPreferDiskState
+	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	completion, err = conduit.Save(&f, ctx)
 	if completion != layout.CompletionIncomplete || err != nil {
 		t.Fatalf("%v %v", completion, err)

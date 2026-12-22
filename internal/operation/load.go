@@ -5,6 +5,7 @@ import (
 
 	"github.com/qlustra/conduit/internal/traversal"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type loadObserver interface {
@@ -41,7 +42,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 	var preflight traversal.Hooks
 	preflight.OnHandler().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
 		o, err := v.Value.Observe(ctx)
-		if err == nil && o.DiskState() == layout.DiskMissing && ctx.LoadStalePolicy == layout.LoadStaleFail {
+		if err == nil && o.DiskState() == layout.DiskMissing && ctx.LoadStalePolicy == policy.LoadStaleFail {
 			return fmt.Errorf("%s: %w", v.Value.Path(), layout.ErrLoadStale)
 		}
 		return err
@@ -52,7 +53,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 	})
 	preflight.OnCollection[loadCollection]("ConduitUnaccounted", func(v traversal.HandlerVisit[loadCollection]) error {
 		names, err := v.Value.ConduitUnaccounted(ctx)
-		if err == nil && len(names) != 0 && ctx.LoadUnaccountedPolicy == layout.LoadUnaccountedFail {
+		if err == nil && len(names) != 0 && ctx.LoadUnaccountedPolicy == policy.LoadUnaccountedFail {
 			return fmt.Errorf("%s: %q: %w", v.Value.Path(), names[0], layout.ErrLoadUnaccounted)
 		}
 		return err
@@ -94,11 +95,11 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		}
 		if o.DiskState() == layout.DiskMissing {
 			switch ctx.LoadStalePolicy {
-			case layout.LoadStaleFail:
+			case policy.LoadStaleFail:
 				return fmt.Errorf("%s: %w", v.Value.Path(), layout.ErrLoadStale)
-			case layout.LoadStaleIgnore:
+			case policy.LoadStaleIgnore:
 				result = layout.EffectPreservedPolicy
-			case layout.LoadStaleClear:
+			case policy.LoadStaleClear:
 				result = layout.LoadMissing
 			}
 		} else {

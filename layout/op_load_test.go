@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestFormatLoadMissingUpdatesState(t *testing.T) {
@@ -13,7 +15,7 @@ func TestFormatLoadMissingUpdatesState(t *testing.T) {
 	f.Set(map[string]string{"stale": "value"})
 
 	ctx := DefaultContext
-	ctx.LoadStalePolicy = LoadStaleClear
+	ctx.LoadStalePolicy = policy.LoadStaleClear
 	loaded, err := f.Load(ctx)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -33,7 +35,7 @@ func TestFormatLoadMissingUpdatesState(t *testing.T) {
 }
 
 func TestLoadOrInitMissingHonorsStalePolicy(t *testing.T) {
-	for _, policy := range []LoadStalePolicy{LoadStaleIgnore, LoadStaleClear, LoadStaleFail} {
+	for _, stale := range []policy.LoadStale{policy.LoadStaleIgnore, policy.LoadStaleClear, policy.LoadStaleFail} {
 		for _, cached := range []bool{false, true} {
 			var f testMapFile
 			f.ComposePath(filepath.Join(t.TempDir(), "missing"))
@@ -41,24 +43,24 @@ func TestLoadOrInitMissingHonorsStalePolicy(t *testing.T) {
 				f.Set(map[string]string{"name": "existing"})
 			}
 			ctx := DefaultContext
-			ctx.LoadStalePolicy = policy
+			ctx.LoadStalePolicy = stale
 			result, err := f.LoadOrInit(map[string]string{"name": "default"}, ctx)
-			switch policy {
-			case LoadStaleFail:
+			switch stale {
+			case policy.LoadStaleFail:
 				if result != EffectFailed || !errors.Is(err, ErrLoadStale) {
 					t.Fatalf("fail: %v %v", result, err)
 				}
 				if f.HasContent() != cached {
 					t.Fatal("fail changed cache")
 				}
-			case LoadStaleIgnore:
+			case policy.LoadStaleIgnore:
 				if result != LoadPreservedMissing || err != nil || f.HasContent() != cached {
 					t.Fatalf("ignore: %v %v", result, err)
 				}
 				if cached && f.MustGet()["name"] != "existing" {
 					t.Fatal("ignore replaced cache")
 				}
-			case LoadStaleClear:
+			case policy.LoadStaleClear:
 				if result != EffectApplied || err != nil || f.MustGet()["name"] != "default" {
 					t.Fatalf("clear: %v %v", result, err)
 				}
@@ -104,7 +106,7 @@ func TestFormatLoadOrInitUsesDefaultOnlyWhenMissing(t *testing.T) {
 		f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 
 		ctx := DefaultContext
-		ctx.LoadStalePolicy = LoadStaleClear
+		ctx.LoadStalePolicy = policy.LoadStaleClear
 		if _, err := f.LoadOrInit(map[string]string{"name": "default"}, ctx); err != nil {
 			t.Fatalf("LoadOrInit() error = %v", err)
 		}

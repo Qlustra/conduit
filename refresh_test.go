@@ -10,6 +10,7 @@ import (
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/formats"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type refreshNested struct {
@@ -91,8 +92,8 @@ func TestRefreshPopulationAndStaleSubtree(t *testing.T) {
 	if !marked {
 		t.Fatalf("missing marked report: %#v", report.Entries())
 	}
-	ctx.RefreshContentPolicy = layout.RefreshContentOn
-	ctx.ConflictPolicy = layout.ConflictFail
+	ctx.RefreshContentPolicy = policy.RefreshContentOn
+	ctx.ConflictPolicy = policy.ConflictFail
 	if completion, err := conduit.Refresh(&tree, ctx); err != nil || completion != layout.CompletionComplete {
 		t.Fatalf("content refresh: %v %v", completion, err)
 	}
@@ -102,7 +103,7 @@ func TestRefreshPopulationAndStaleSubtree(t *testing.T) {
 	if existing, _ := tree.Dirs.Get("new"); existing != child {
 		t.Fatal("content refresh replaced member")
 	}
-	ctx.RefreshStalePolicy = layout.RefreshStalePrune
+	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	if _, err := conduit.Refresh(&tree, ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -116,16 +117,16 @@ func TestRefreshPopulationAndStaleSubtree(t *testing.T) {
 
 func TestRefreshContentPolicies(t *testing.T) {
 	for _, tc := range []struct {
-		policy   layout.ConflictPolicy
+		conflict policy.Conflict
 		want     string
 		complete layout.Completion
-		conflict bool
+		hasErr   bool
 	}{
-		{layout.ConflictFail, "memory", layout.CompletionIncomplete, true},
-		{layout.ConflictPreferMemoryState, "memory", layout.CompletionIncomplete, false},
-		{layout.ConflictPreferDiskState, "disk", layout.CompletionComplete, false},
+		{policy.ConflictFail, "memory", layout.CompletionIncomplete, true},
+		{policy.ConflictPreferMemoryState, "memory", layout.CompletionIncomplete, false},
+		{policy.ConflictPreferDiskState, "disk", layout.CompletionComplete, false},
 	} {
-		t.Run(fmt.Sprint(tc.policy), func(t *testing.T) {
+		t.Run(fmt.Sprint(tc.conflict), func(t *testing.T) {
 			root := t.TempDir()
 			path := filepath.Join(root, "value.json")
 			if err := os.WriteFile(path, []byte(`"disk"`), 0600); err != nil {
@@ -141,12 +142,12 @@ func TestRefreshContentPolicies(t *testing.T) {
 			f.Set("memory")
 			baseline := f.Baseline()
 			ctx := layout.DefaultContext
-			ctx.RefreshContentPolicy = layout.RefreshContentOn
-			ctx.ConflictPolicy = tc.policy
+			ctx.RefreshContentPolicy = policy.RefreshContentOn
+			ctx.ConflictPolicy = tc.conflict
 			ctx.LoadStalePolicy = 0
 			ctx.LoadUnaccountedPolicy = 0
 			complete, err := conduit.Refresh(&f, ctx)
-			if complete != tc.complete || errors.Is(err, layout.ErrLoadConflict) != tc.conflict {
+			if complete != tc.complete || errors.Is(err, layout.ErrLoadConflict) != tc.hasErr {
 				t.Fatalf("%v %v", complete, err)
 			}
 			if got, _ := f.Get(); got != tc.want {
@@ -202,9 +203,9 @@ func TestRefreshMissingRootAndDeclarationRetainDirtyContent(t *testing.T) {
 	link.SetTarget("unsaved")
 	tree.Declared.Set("keep")
 	ctx := layout.DefaultContext
-	ctx.RefreshContentPolicy = layout.RefreshContentOn
-	ctx.LoadStalePolicy = layout.LoadStaleClear
-	ctx.LoadUnaccountedPolicy = layout.LoadUnaccountedFail
+	ctx.RefreshContentPolicy = policy.RefreshContentOn
+	ctx.LoadStalePolicy = policy.LoadStaleClear
+	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
 	complete, err := conduit.Refresh(&tree, ctx)
 	if err != nil || complete != layout.CompletionComplete {
 		t.Fatalf("%v %v", complete, err)
@@ -229,10 +230,10 @@ func TestLocalLoadPreservedMissingFacade(t *testing.T) {
 	link.SetTarget("dirty")
 	for _, load := range []func(layout.Context) (layout.ResultCode, error){file.Load, link.Load} {
 		result, err := load(layout.DefaultContext)
-		if err != nil || result != conduit.LoadPreservedMissing {
+		if err != nil || result != layout.LoadPreservedMissing {
 			t.Fatalf("local Load: %v %v", result, err)
 		}
-		entry := conduit.Entry{Op: conduit.OpLoad, Result: result}
+		entry := layout.Entry{Op: layout.OpLoad, Result: result}
 		if !entry.IsSkipped() || entry.ResultName() != "preserved_missing" {
 			t.Fatalf("result name: %#v", entry)
 		}
@@ -257,7 +258,7 @@ func TestRefreshWrongKindRootDoesNotPrune(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := layout.DefaultContext
-	ctx.RefreshStalePolicy = layout.RefreshStalePrune
+	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	completion, err := conduit.Refresh(&slot, ctx)
 	if err == nil || completion != layout.CompletionIncomplete {
 		t.Fatalf("%v %v", completion, err)
@@ -300,7 +301,7 @@ func TestRefreshCustomPreservationIsIncomplete(t *testing.T) {
 		f := &policyRefreshLoader{File: layout.NewFile(path), result: result}
 		report := &layout.Report{}
 		ctx := layout.DefaultContext
-		ctx.RefreshContentPolicy = layout.RefreshContentOn
+		ctx.RefreshContentPolicy = policy.RefreshContentOn
 		ctx.Reporter = report
 		complete, err := conduit.Refresh(f, ctx)
 		if complete != layout.CompletionIncomplete || err != nil || len(report.Entries()) != 1 || report.Entries()[0].Result != result {
@@ -309,7 +310,7 @@ func TestRefreshCustomPreservationIsIncomplete(t *testing.T) {
 	}
 	f := &unobservedRefreshLoader{File: layout.NewFile(path)}
 	ctx := layout.DefaultContext
-	ctx.RefreshContentPolicy = layout.RefreshContentOn
+	ctx.RefreshContentPolicy = policy.RefreshContentOn
 	complete, err := conduit.Refresh(f, ctx)
 	if complete != layout.CompletionIncomplete || err != nil {
 		t.Fatalf("unobserved preservation: %v %v", complete, err)

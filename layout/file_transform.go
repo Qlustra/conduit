@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 // TransformFunc transforms data from src into dst.
@@ -63,7 +65,7 @@ func transformReader(src io.Reader, transform TransformFunc) ([]byte, error) {
 }
 
 func readFileForProcessing(ctx Context, src File) ([]byte, error) {
-	handle, err := src.OpenRead(ctx, OpenExisting)
+	handle, err := src.OpenRead(ctx, policy.OpenExisting)
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // Link models a symlink entry with explicit disk and memory state.
@@ -180,7 +181,7 @@ func (l Link) IsDangling() (bool, error) {
 // Validate reports an error when Path exists but is not a symlink, or when
 // validation policy rejects any symlink parent in the path.
 func (l Link) Validate(opts ValidateOptions) error {
-	if err := validatePathSafetyPolicy(opts.PathSafetyPolicy); err != nil {
+	if err := opts.PathSafetyPolicy.Validate(); err != nil {
 		return err
 	}
 	if l.Path() == "" {
@@ -190,29 +191,29 @@ func (l Link) Validate(opts ValidateOptions) error {
 }
 
 // AsFileLink validates and narrows the link without loading or changing its state.
-func (l Link) AsFileLink(policy PathSafetyPolicy) (FileLink, error) {
+func (l Link) AsFileLink(safety policy.PathSafety) (FileLink, error) {
 	typed := FileLink{Link: l}
-	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: policy}); err != nil {
+	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
 		return FileLink{}, err
 	}
 	return typed, nil
 }
 
 // AsDirLink validates and narrows the link without loading or changing its state.
-func (l Link) AsDirLink(policy PathSafetyPolicy) (DirLink, error) {
+func (l Link) AsDirLink(safety policy.PathSafety) (DirLink, error) {
 	typed := DirLink{Link: l}
-	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: policy}); err != nil {
+	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
 		return DirLink{}, err
 	}
 	return typed, nil
 }
 
-func (l Link) validateTarget(policy PathSafetyPolicy, kind expectedNodeKind) error {
+func (l Link) validateTarget(safety policy.PathSafety, kind expectedNodeKind) error {
 	path, ok := l.ResolvedTargetPath()
 	if !ok {
 		return nil
 	}
-	return guardPathMutation(path, policy, kind)
+	return guardPathMutation(path, safety, kind)
 }
 
 // Delete removes the symlink when it exists, clears cached target state, and
@@ -220,7 +221,7 @@ func (l Link) validateTarget(policy PathSafetyPolicy, kind expectedNodeKind) err
 //
 // Delete fails if Path exists but is not a symlink.
 func (l *Link) Delete(ctx Context) error {
-	entry, err := fsys.Inspect(l.Path(), expectLink, ctx.pathSafetyPolicy().toFSYS())
+	entry, err := fsys.Inspect(l.Path(), expectLink, ctx.pathSafetyPolicy())
 	if err != nil {
 		return err
 	}

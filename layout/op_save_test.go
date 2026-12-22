@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 type stringCodec struct{}
@@ -15,15 +17,15 @@ func (stringCodec) Unmarshal(b []byte) (string, error) { return string(b), nil }
 func TestSaveGuardAndConvergence(t *testing.T) {
 	for _, tc := range []struct {
 		name, disk, intent string
-		policy             ConflictPolicy
+		conflict           policy.Conflict
 		want               ResultCode
-		conflict           bool
+		hasErr             bool
 	}{
-		{"normal", "A", "B", ConflictFail, EffectApplied, false},
-		{"conflict", "X", "B", ConflictFail, EffectFailed, true},
-		{"converged", "X", "X", ConflictFail, EffectAlreadySatisfied, false},
-		{"prefer disk", "X", "B", ConflictPreferDiskState, EffectPreservedConflict, false},
-		{"prefer memory", "X", "B", ConflictPreferMemoryState, EffectApplied, false},
+		{"normal", "A", "B", policy.ConflictFail, EffectApplied, false},
+		{"conflict", "X", "B", policy.ConflictFail, EffectFailed, true},
+		{"converged", "X", "X", policy.ConflictFail, EffectAlreadySatisfied, false},
+		{"prefer disk", "X", "B", policy.ConflictPreferDiskState, EffectPreservedConflict, false},
+		{"prefer memory", "X", "B", policy.ConflictPreferMemoryState, EffectApplied, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state")
@@ -46,20 +48,20 @@ func TestSaveGuardAndConvergence(t *testing.T) {
 			}
 			f.Set(tc.intent)
 			ctx := DefaultContext
-			ctx.ConflictPolicy = tc.policy
+			ctx.ConflictPolicy = tc.conflict
 			result, err := f.Save(ctx)
-			if result != tc.want || errors.Is(err, ErrSaveConflict) != tc.conflict {
+			if result != tc.want || errors.Is(err, ErrSaveConflict) != tc.hasErr {
 				t.Fatalf("got %v, %v", result, err)
 			}
-			if !tc.conflict && err != nil {
+			if !tc.hasErr && err != nil {
 				t.Fatal(err)
 			}
-			if tc.conflict || result == EffectPreservedConflict {
+			if tc.hasErr || result == EffectPreservedConflict {
 				if f.Baseline() != old {
 					t.Fatal("decline changed baseline")
 				}
 				result2, err2 := f.Save(ctx)
-				if result2 != result || errors.Is(err2, ErrSaveConflict) != tc.conflict {
+				if result2 != result || errors.Is(err2, ErrSaveConflict) != tc.hasErr {
 					t.Fatal("retry changed outcome")
 				}
 			} else if f.Baseline().DiskState() != DiskPresent {
@@ -99,7 +101,7 @@ func TestSaveEmptyAndCriteria(t *testing.T) {
 	}
 
 	weak := DefaultContext
-	weak.ObservationPolicy = ObserveSize
+	weak.ObservationPolicy = policy.ObserveSize
 	o, err := f.Observe(weak)
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +114,7 @@ func TestSaveEmptyAndCriteria(t *testing.T) {
 		t.Fatalf("strengthened criteria: %v", err)
 	}
 	preferDisk := DefaultContext
-	preferDisk.ConflictPolicy = ConflictPreferDiskState
+	preferDisk.ConflictPolicy = policy.ConflictPreferDiskState
 	if result, err := f.Save(preferDisk); err != nil || result != EffectPreservedUnverifiable {
 		t.Fatalf("unverifiable preservation: %v %v", result, err)
 	}
@@ -156,14 +158,14 @@ func TestSavePreserveAndFirstFailure(t *testing.T) {
 	f.ComposePath(path)
 	f.Set("y")
 	ctx := DefaultContext
-	ctx.SaveExistingPolicy = SaveExistingPreserve
+	ctx.SaveExistingPolicy = policy.SaveExistingPreserve
 	if result, err := f.Save(ctx); err != nil || result != EffectPreservedPolicy {
 		t.Fatalf("%v %v", result, err)
 	}
 	if f.Baseline().DiskState() != DiskUnknown {
 		t.Fatal("preserve initialized baseline")
 	}
-	ctx.SaveExistingPolicy = SaveExistingOverwrite
+	ctx.SaveExistingPolicy = policy.SaveExistingOverwrite
 	ctx.WritePolicy = 0
 	if _, err := f.Save(ctx); err == nil {
 		t.Fatal("invalid write policy accepted")
@@ -184,11 +186,11 @@ func TestSaveAbsentContentDeclineAndFailurePreserveMemory(t *testing.T) {
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
 	ctx := DefaultContext
-	ctx.SaveExistingPolicy = SaveExistingPreserve
+	ctx.SaveExistingPolicy = policy.SaveExistingPreserve
 	if result, err := f.Save(ctx); err != nil || result != EffectPreservedPolicy {
 		t.Fatalf("%v %v", result, err)
 	}
-	ctx.SaveExistingPolicy = SaveExistingOverwrite
+	ctx.SaveExistingPolicy = policy.SaveExistingOverwrite
 	ctx.WritePolicy = 0
 	if result, err := f.Save(ctx); err == nil || result != EffectFailed {
 		t.Fatalf("%v %v", result, err)
@@ -229,7 +231,7 @@ func TestSaveInvalidWritePoliciesPublishFreshObservation(t *testing.T) {
 		configure func(*Context)
 	}{
 		{"write", func(ctx *Context) { ctx.WritePolicy = 0 }},
-		{"staging", func(ctx *Context) { ctx.WritePolicy = WriteAtomicReplace; ctx.TempFilePlacement = 0 }},
+		{"staging", func(ctx *Context) { ctx.WritePolicy = policy.WriteAtomicReplace; ctx.TempFilePlacement = 0 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state")
@@ -250,7 +252,7 @@ func TestSaveInvalidWritePoliciesPublishFreshObservation(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx := DefaultContext
-			ctx.ConflictPolicy = ConflictPreferMemoryState
+			ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 			tc.configure(&ctx)
 			result, err := f.Save(ctx)
 			if result != EffectFailed || err == nil {
@@ -288,7 +290,7 @@ func TestSaveIgnoresIrrelevantWritePolicy(t *testing.T) {
 			}
 			ctx := DefaultContext
 			ctx.WritePolicy = 0
-			ctx.SaveExistingPolicy = SaveExistingPreserve
+			ctx.SaveExistingPolicy = policy.SaveExistingPreserve
 			want := EffectPreservedPolicy
 			if converged {
 				want = EffectAlreadySatisfied
@@ -321,8 +323,8 @@ func TestSaveAtomicStagingFailureRetainsBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := DefaultContext
-	ctx.WritePolicy = WriteAtomicReplace
-	ctx.TempFilePlacement = TempFileDir
+	ctx.WritePolicy = policy.WriteAtomicReplace
+	ctx.TempFilePlacement = policy.TempDir
 	ctx.TempDir = NewDir(block)
 	if result, err := f.Save(ctx); result != EffectFailed || err == nil {
 		t.Fatalf("%v %v", result, err)
@@ -352,7 +354,7 @@ func TestLinkSaveFailureRetainsFreshObservation(t *testing.T) {
 	}
 	l.SetTarget("invalid\x00target")
 	ctx := DefaultContext
-	ctx.ConflictPolicy = ConflictPreferMemoryState
+	ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 	result, err := l.Save(ctx)
 	if result != EffectFailed || err == nil {
 		t.Fatalf("%v %v", result, err)

@@ -7,6 +7,7 @@ import (
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/traversal"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type refreshCollection interface {
@@ -69,7 +70,7 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 		ctx.ObservationPolicy.Validate, ctx.PathSafetyPolicy.Validate,
 		ctx.RefreshStalePolicy.Validate, ctx.RefreshContentPolicy.Validate,
 	}
-	if ctx.RefreshContentPolicy == layout.RefreshContentOn {
+	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
 		checks = append(checks, ctx.ConflictPolicy.Validate)
 	}
 	for _, check := range checks {
@@ -82,9 +83,9 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 	hooks.OnHandler().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
 		return nil
 	})
-	if ctx.RefreshContentPolicy == layout.RefreshContentOn {
+	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
 		loadCtx := ctx
-		loadCtx.LoadStalePolicy = layout.LoadStaleIgnore
+		loadCtx.LoadStalePolicy = policy.LoadStaleIgnore
 		refreshLoadRoute[loader](&hooks, ctx, &complete, func(v loader) (layout.ResultCode, error) {
 			result, err := v.Load(loadCtx)
 			if err == nil && result == layout.LoadPreservedMissing {

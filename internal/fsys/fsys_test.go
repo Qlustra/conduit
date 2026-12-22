@@ -9,19 +9,21 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func testWriteOptions() map[string]WriteOptions {
 	direct := WriteOptions{
 		DirMode:       0o755,
 		FileMode:      0o644,
-		Safety:        RejectSymlinkParents,
-		Mode:          WriteDirect,
-		TempPlacement: TempSystem,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteDirect,
+		TempPlacement: policy.TempSystem,
 	}
 	atomic := direct
-	atomic.Mode = WriteAtomicReplace
-	atomic.TempPlacement = TempAdjacent
+	atomic.Mode = policy.WriteAtomicReplace
+	atomic.TempPlacement = policy.TempAdjacent
 	return map[string]WriteOptions{"direct": direct, "atomic": atomic}
 }
 
@@ -63,9 +65,9 @@ func TestCreateFileOnlyPreservesEmptyAndCleansExplicitTemp(t *testing.T) {
 	opts := WriteOptions{
 		DirMode:       0o755,
 		FileMode:      0o644,
-		Safety:        RejectSymlinkParents,
-		Mode:          WriteAtomicReplace,
-		TempPlacement: TempDir,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteAtomicReplace,
+		TempPlacement: policy.TempDir,
 		TempDir:       filepath.Join(dir, "temp"),
 	}
 	created, err := CreateFileOnly(path, []byte("not empty"), opts)
@@ -217,12 +219,12 @@ func TestCreateFileOnlyCrossDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(tempDir) })
-	for _, placement := range []TempPlacement{TempDir, TempSystem} {
+	for _, placement := range []policy.TempPlacement{policy.TempDir, policy.TempSystem} {
 		opts := WriteOptions{
 			DirMode:       0o755,
 			FileMode:      0o644,
-			Safety:        RejectSymlinkParents,
-			Mode:          WriteAtomicReplace,
+			Safety:        policy.RejectSymlinkParents,
+			Mode:          policy.WriteAtomicReplace,
 			TempPlacement: placement,
 			TempDir:       tempDir,
 		}
@@ -247,8 +249,8 @@ func TestAtomicReplaceErrorIncludesCorrectiveActions(t *testing.T) {
 	text := err.Error()
 	for _, want := range []string{
 		"atomic replace failed",
-		"TempFileAdjacent",
-		"TempFileDir",
+		"TempAdjacent",
+		"TempDir",
 		"WriteDirect",
 	} {
 		if !strings.Contains(text, want) {
@@ -303,19 +305,19 @@ func TestInspectAndEnumerateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if entry, err := Inspect(filePath, KindFile, RejectSymlinkParents); err != nil || !entry.Present {
+	if entry, err := Inspect(filePath, KindFile, policy.RejectSymlinkParents); err != nil || !entry.Present {
 		t.Fatalf("Inspect file = %+v, %v", entry, err)
 	}
-	if _, err := Inspect(linkPath, KindFile, RejectSymlinkParents); err == nil {
+	if _, err := Inspect(linkPath, KindFile, policy.RejectSymlinkParents); err == nil {
 		t.Fatal("Inspect link as file succeeded, want error")
 	}
-	if entry, err := Inspect(filepath.Join(dir, "missing"), KindFile, RejectSymlinkParents); err != nil || entry.Present {
+	if entry, err := Inspect(filepath.Join(dir, "missing"), KindFile, policy.RejectSymlinkParents); err != nil || entry.Present {
 		t.Fatalf("Inspect missing = %+v, %v", entry, err)
 	}
-	if target, err := ReadLink(linkPath, RejectSymlinkParents); err != nil || target != "a.txt" {
+	if target, err := ReadLink(linkPath, policy.RejectSymlinkParents); err != nil || target != "a.txt" {
 		t.Fatalf("ReadLink = %q, %v", target, err)
 	}
-	entries, present, err := EnumerateDir(dir, RejectSymlinkParents)
+	entries, present, err := EnumerateDir(dir, policy.RejectSymlinkParents)
 	if err != nil || !present || len(entries) != 3 {
 		t.Fatalf("EnumerateDir = %+v, %v, %v", entries, present, err)
 	}

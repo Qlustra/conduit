@@ -180,7 +180,7 @@ func (e Exec) Validate(opts ValidateOptions) error {
 	if e.Path() == "" {
 		return nil
 	}
-	entry, err := fsys.Inspect(e.Path(), expectFile, opts.PathSafetyPolicy.toFSYS())
+	entry, err := fsys.Inspect(e.Path(), expectFile, opts.PathSafetyPolicy)
 	if err != nil || !entry.Present {
 		return err
 	}

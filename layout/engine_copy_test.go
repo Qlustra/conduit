@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestFileCopyIntoDirPreservesContentAndMode(t *testing.T) {
@@ -70,7 +72,7 @@ func TestFileCopyToFileCanReplaceDestination(t *testing.T) {
 	}
 
 	opts := DefaultCopyOptions
-	opts.Overwrite = CopyOverwriteReplace
+	opts.Overwrite = policy.CopyOverwriteReplace
 
 	if err := src.CopyToFile(dst, opts); err != nil {
 		t.Fatalf("CopyToFile() error = %v", err)
@@ -139,7 +141,7 @@ func TestDirCopyToDirCanFollowSymlinks(t *testing.T) {
 	}
 
 	opts := DefaultCopyOptions
-	opts.Symlinks = CopySymlinkFollow
+	opts.Symlinks = policy.CopySymlinkFollow
 
 	if err := src.CopyToDir(dst, opts); err != nil {
 		t.Fatalf("CopyToDir() error = %v", err)
@@ -174,7 +176,7 @@ func TestDirCopyToPathRejectsSymlinksWhenConfigured(t *testing.T) {
 	}
 
 	opts := DefaultCopyOptions
-	opts.Symlinks = CopySymlinkReject
+	opts.Symlinks = policy.CopySymlinkReject
 
 	err := src.CopyToPath(filepath.Join(base, "snapshot"), opts)
 	if err == nil {
@@ -202,7 +204,7 @@ func TestDirCopyToPathCanReplaceExistingTree(t *testing.T) {
 	}
 
 	opts := DefaultCopyOptions
-	opts.Overwrite = CopyOverwriteReplace
+	opts.Overwrite = policy.CopyOverwriteReplace
 
 	if err := src.CopyToPath(dst, opts); err != nil {
 		t.Fatalf("CopyToPath() error = %v", err)

@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestDirListReturnsSortedEntries(t *testing.T) {
@@ -304,7 +306,7 @@ func TestDirChownCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 	}
 
 	ctx := DefaultContext
-	ctx.PathSafetyPolicy = PathSafetyFollowSymlinks
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	if err := dir.Chown(-1, -1, ctx); err != nil {
 		t.Fatalf("Dir.Chown() error = %v", err)

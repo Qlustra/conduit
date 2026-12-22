@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestFileOpenReadReadsExistingFile(t *testing.T) {
@@ -15,7 +17,7 @@ func TestFileOpenReadReadsExistingFile(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	handle, err := file.OpenRead(DefaultContext, OpenExisting)
+	handle, err := file.OpenRead(DefaultContext, policy.OpenExisting)
 	if err != nil {
 		t.Fatalf("OpenRead() error = %v", err)
 	}
@@ -33,7 +35,7 @@ func TestFileOpenReadReadsExistingFile(t *testing.T) {
 func TestFileOpenReadCanCreateMissingFile(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "nested", "payload.txt"))
 
-	handle, err := file.OpenRead(DefaultContext, OpenOrCreate)
+	handle, err := file.OpenRead(DefaultContext, policy.OpenOrCreate)
 	if err != nil {
 		t.Fatalf("OpenRead(OpenOrCreate) error = %v", err)
 	}
@@ -59,7 +61,7 @@ func TestFileOpenRewriteCreatesParentsAndTruncates(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	handle, err := file.OpenRewrite(DefaultContext, OpenOrCreate)
+	handle, err := file.OpenRewrite(DefaultContext, policy.OpenOrCreate)
 	if err != nil {
 		t.Fatalf("OpenRewrite() error = %v", err)
 	}
@@ -85,13 +87,13 @@ func TestFileOpenExclusiveFailsWhenFileExists(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	handle, err := file.OpenWrite(DefaultContext, OpenOrCreateExclusive)
+	handle, err := file.OpenWrite(DefaultContext, policy.OpenOrCreateExclusive)
 	if err == nil {
 		handle.Close()
-		t.Fatal("OpenWrite(OpenOrCreateExclusive) error = nil, want non-nil")
+		t.Fatal("OpenWrite(policy.OpenOrCreateExclusive) error = nil, want non-nil")
 	}
 	if !errors.Is(err, os.ErrExist) {
-		t.Fatalf("OpenWrite(OpenOrCreateExclusive) error = %v, want os.ErrExist", err)
+		t.Fatalf("OpenWrite(policy.OpenOrCreateExclusive) error = %v, want os.ErrExist", err)
 	}
 }
 
@@ -101,7 +103,7 @@ func TestFileOpenAppendAlwaysAppends(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	handle, err := file.OpenAppend(DefaultContext, OpenExisting)
+	handle, err := file.OpenAppend(DefaultContext, policy.OpenExisting)
 	if err != nil {
 		t.Fatalf("OpenAppend() error = %v", err)
 	}
@@ -130,7 +132,7 @@ func TestFileOpenRewriteAppendTruncatesThenAppends(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	handle, err := file.OpenRewriteAppend(DefaultContext, OpenExisting)
+	handle, err := file.OpenRewriteAppend(DefaultContext, policy.OpenExisting)
 	if err != nil {
 		t.Fatalf("OpenRewriteAppend() error = %v", err)
 	}
@@ -162,7 +164,7 @@ func TestFileOpenReadWriteSupportsReadAndWrite(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	handle, err := file.OpenReadWrite(DefaultContext, OpenExisting)
+	handle, err := file.OpenReadWrite(DefaultContext, policy.OpenExisting)
 	if err != nil {
 		t.Fatalf("OpenReadWrite() error = %v", err)
 	}
@@ -186,7 +188,7 @@ func TestFileOpenReadWriteSupportsReadAndWrite(t *testing.T) {
 func TestFileOpenRejectsUnsupportedPolicy(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "payload.txt"))
 
-	_, err := file.OpenRead(DefaultContext, OpenPolicy(99))
+	_, err := file.OpenRead(DefaultContext, policy.Open(99))
 	if err == nil {
 		t.Fatal("OpenRead(unsupported policy) error = nil, want non-nil")
 	}
@@ -207,7 +209,7 @@ func TestFileOpenRejectsSymlinkLeaf(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if handle, err := link.OpenRead(DefaultContext, OpenExisting); err == nil {
+	if handle, err := link.OpenRead(DefaultContext, policy.OpenExisting); err == nil {
 		handle.Close()
 		t.Fatal("OpenRead() error = nil, want non-nil for symlink leaf")
 	}
@@ -226,7 +228,7 @@ func TestFileOpenRejectsSymlinkParentByDefault(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if handle, err := file.OpenWrite(DefaultContext, OpenOrCreate); err == nil {
+	if handle, err := file.OpenWrite(DefaultContext, policy.OpenOrCreate); err == nil {
 		handle.Close()
 		t.Fatal("OpenWrite() error = nil, want non-nil for symlink parent")
 	}
@@ -249,8 +251,8 @@ func TestFileOpenCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 	}
 
 	ctx := DefaultContext
-	ctx.PathSafetyPolicy = PathSafetyFollowSymlinks
-	handle, err := file.OpenWrite(ctx, OpenOrCreate)
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
+	handle, err := file.OpenWrite(ctx, policy.OpenOrCreate)
 	if err != nil {
 		t.Fatalf("OpenWrite() error = %v", err)
 	}

@@ -4,14 +4,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 // EnsureWithResult ensures the directory without reporting it.
 func (d Dir) EnsureWithResult(ctx Context) (ResultCode, error) {
-	if err := ctx.EnsurePolicy.validate(); err != nil {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
 		return EnsureFailed, err
 	}
-	if !ctx.EnsurePolicy.allowsDir() {
+	if !ctx.EnsurePolicy.Has(policy.EnsureDirs) {
 		return EnsureSkippedPolicy, nil
 	}
 	present, err := ensurePresence(d.Path(), expectDir, ctx)

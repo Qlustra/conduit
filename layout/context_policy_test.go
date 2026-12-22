@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestFuturePolicyContractsAndDefaults(t *testing.T) {
@@ -14,14 +16,14 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 		name                 string
 		valid, zero, invalid error
 	}{
-		{"observation", c.ObservationPolicy.Validate(), ObservationPolicy(0).Validate(), ObservationPolicy(128).Validate()},
-		{"conflict", c.ConflictPolicy.Validate(), ConflictPolicy(0).Validate(), ConflictPolicy(99).Validate()},
-		{"refresh stale", c.RefreshStalePolicy.Validate(), RefreshStalePolicy(0).Validate(), RefreshStalePolicy(99).Validate()},
-		{"refresh content", c.RefreshContentPolicy.Validate(), RefreshContentPolicy(0).Validate(), RefreshContentPolicy(99).Validate()},
-		{"load stale", c.LoadStalePolicy.Validate(), LoadStalePolicy(0).Validate(), LoadStalePolicy(99).Validate()},
-		{"load unaccounted", c.LoadUnaccountedPolicy.Validate(), LoadUnaccountedPolicy(0).Validate(), LoadUnaccountedPolicy(99).Validate()},
-		{"save existing", c.SaveExistingPolicy.Validate(), SaveExistingPolicy(0).Validate(), SaveExistingPolicy(99).Validate()},
-		{"ensure", c.EnsurePolicy.validate(), EnsurePolicy(0).validate(), (EnsureNone | EnsureFiles).validate()},
+		{"observation", c.ObservationPolicy.Validate(), policy.Observation(0).Validate(), policy.Observation(128).Validate()},
+		{"conflict", c.ConflictPolicy.Validate(), policy.Conflict(0).Validate(), policy.Conflict(99).Validate()},
+		{"refresh stale", c.RefreshStalePolicy.Validate(), policy.RefreshStale(0).Validate(), policy.RefreshStale(99).Validate()},
+		{"refresh content", c.RefreshContentPolicy.Validate(), policy.RefreshContent(0).Validate(), policy.RefreshContent(99).Validate()},
+		{"load stale", c.LoadStalePolicy.Validate(), policy.LoadStale(0).Validate(), policy.LoadStale(99).Validate()},
+		{"load unaccounted", c.LoadUnaccountedPolicy.Validate(), policy.LoadUnaccounted(0).Validate(), policy.LoadUnaccounted(99).Validate()},
+		{"save existing", c.SaveExistingPolicy.Validate(), policy.SaveExisting(0).Validate(), policy.SaveExisting(99).Validate()},
+		{"ensure", c.EnsurePolicy.Validate(), policy.Ensure(0).Validate(), (policy.EnsureNone | policy.EnsureFiles).Validate()},
 	}
 	for _, tc := range checks {
 		t.Run(tc.name, func(t *testing.T) {
@@ -30,7 +32,7 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 			}
 		})
 	}
-	if c.ObservationPolicy != ObserveAll || c.ConflictPolicy != ConflictFail || c.RefreshStalePolicy != RefreshStaleMark || c.RefreshContentPolicy != RefreshContentOff || c.LoadStalePolicy != LoadStaleIgnore || c.LoadUnaccountedPolicy != LoadUnaccountedIgnore || c.SaveExistingPolicy != SaveExistingOverwrite || c.TempFilePlacement != TempFileSystem {
+	if c.ObservationPolicy != policy.ObserveAll || c.ConflictPolicy != policy.ConflictFail || c.RefreshStalePolicy != policy.RefreshStaleMark || c.RefreshContentPolicy != policy.RefreshContentOff || c.LoadStalePolicy != policy.LoadStaleIgnore || c.LoadUnaccountedPolicy != policy.LoadUnaccountedIgnore || c.SaveExistingPolicy != policy.SaveExistingOverwrite || c.TempFilePlacement != policy.TempSystem {
 		t.Fatal("incorrect default profile")
 	}
 	for name, validate := range map[string]func() error{"status": c.validateStatusPolicies, "refresh": c.validateRefreshPolicies, "load": c.validateLoadPolicies, "save": c.validateSavePolicies} {
@@ -42,7 +44,7 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 	if err := c.validateRefreshPolicies(); err != nil {
 		t.Fatalf("content-off refresh: %v", err)
 	}
-	c.RefreshContentPolicy = RefreshContentOn
+	c.RefreshContentPolicy = policy.RefreshContentOn
 	if err := c.validateRefreshPolicies(); err == nil {
 		t.Fatal("content-on refresh accepted unspecified conflict policy")
 	}
@@ -55,27 +57,27 @@ func TestRelevantPoliciesBeforeEffects(t *testing.T) {
 	base := t.TempDir()
 	path := filepath.Join(base, "nested", "file")
 	f := NewFile(path)
-	for _, p := range []EnsurePolicy{0, EnsureNone | EnsureFiles, 128} {
+	for _, p := range []policy.Ensure{0, policy.EnsureNone | policy.EnsureFiles, 128} {
 		c := DefaultContext
 		c.EnsurePolicy = p
 		if err := f.Ensure(c); err == nil {
 			t.Fatalf("ensure policy %d accepted", p)
 		}
 	}
-	c := Context{EnsurePolicy: EnsureNone, WritePolicy: 99, PathSafetyPolicy: 99, TempFilePlacement: 99}
+	c := Context{EnsurePolicy: policy.EnsureNone, WritePolicy: 99, PathSafetyPolicy: 99, TempFilePlacement: 99}
 	if err := f.Ensure(c); err != nil {
 		t.Fatalf("irrelevant policies: %v", err)
 	}
-	for _, policy := range []PathSafetyPolicy{0, 99} {
+	for _, safety := range []policy.PathSafety{0, 99} {
 		c = DefaultContext
-		c.PathSafetyPolicy = policy
+		c.PathSafetyPolicy = safety
 		if err := f.Ensure(c); err == nil {
-			t.Fatalf("path policy %d accepted", policy)
+			t.Fatalf("path policy %d accepted", safety)
 		}
 	}
-	for _, placement := range []TempFilePlacement{0, 99} {
+	for _, placement := range []policy.TempPlacement{0, 99} {
 		c = DefaultContext
-		c.WritePolicy = WriteAtomicReplace
+		c.WritePolicy = policy.WriteAtomicReplace
 		c.TempFilePlacement = placement
 		if err := f.WriteBytes(nil, c); err == nil {
 			t.Fatalf("placement %d accepted", placement)
@@ -98,7 +100,7 @@ func TestRelevantPoliciesBeforeEffects(t *testing.T) {
 
 func TestEnsureNoneSkipsAllKindsWithoutIO(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "not-created")
-	c := Context{EnsurePolicy: EnsureNone, PathSafetyPolicy: 99, WritePolicy: 99, TempFilePlacement: 99}
+	c := Context{EnsurePolicy: policy.EnsureNone, PathSafetyPolicy: 99, WritePolicy: 99, TempFilePlacement: 99}
 	format := testMapFile{}
 	format.ComposePath(filepath.Join(base, "format"))
 	operations := []struct {
@@ -156,7 +158,7 @@ func TestCopyAndAppendValidateBeforeSourceIO(t *testing.T) {
 	badPath := DefaultCopyOptions
 	badPath.PathSafetyPolicy = 0
 	badSymlinks := DefaultCopyOptions
-	badSymlinks.Symlinks = CopySymlinkPolicy(99)
+	badSymlinks.Symlinks = policy.CopySymlink(99)
 	for _, tc := range []struct {
 		name string
 		run  func() error
@@ -196,7 +198,7 @@ func TestCopyInvalidSymlinkPolicyDoesNotMutateDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := DefaultCopyOptions
-	opts.Overwrite = CopyOverwriteReplace
+	opts.Overwrite = policy.CopyOverwriteReplace
 	opts.Symlinks = 99
 	if err := NewDir(src).CopyToPath(dst, opts); err == nil {
 		t.Fatal("invalid symlink policy accepted")

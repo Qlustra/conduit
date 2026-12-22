@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestObservationCoverageAndBaseline(t *testing.T) {
@@ -14,26 +16,26 @@ func TestObservationCoverageAndBaseline(t *testing.T) {
 	var f testMapFile
 	f.ComposePath(path)
 	ctx := DefaultContext
-	ctx.ObservationPolicy = ObserveSize
+	ctx.ObservationPolicy = policy.ObserveSize
 	first, err := f.Observe(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Coverage()&ObserveChecksum != 0 {
+	if first.Coverage()&policy.ObserveChecksum != 0 {
 		t.Fatal("unexpected checksum")
 	}
 	if err := f.AcceptBaseline(first); err != nil {
 		t.Fatal(err)
 	}
-	ctx.ObservationPolicy = ObserveChecksum
+	ctx.ObservationPolicy = policy.ObserveChecksum
 	second, err := f.Observe(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := CompareObservations(first, second, ObserveChecksum); err != nil || got != Unverifiable {
+	if got, err := CompareObservations(first, second, policy.ObserveChecksum); err != nil || got != Unverifiable {
 		t.Fatalf("strengthened relation = %v, %v", got, err)
 	}
-	if got, err := CompareObservations(first, second, ObserveSize); err != nil || got != Aligned {
+	if got, err := CompareObservations(first, second, policy.ObserveSize); err != nil || got != Aligned {
 		t.Fatalf("size relation = %v, %v", got, err)
 	}
 	f.ClearContents()
@@ -126,7 +128,7 @@ func TestObservationChangesAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := CompareObservations(first, second, ObserveChecksum); err != nil || got != Diverged {
+	if got, err := CompareObservations(first, second, policy.ObserveChecksum); err != nil || got != Diverged {
 		t.Fatalf("checksum relation = %v, %v", got, err)
 	}
 	if err := os.Chmod(path, 0o640); err != nil {
@@ -136,7 +138,7 @@ func TestObservationChangesAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := CompareObservations(second, third, ObservePermissions); err != nil || got != Diverged {
+	if got, err := CompareObservations(second, third, policy.ObservePermissions); err != nil || got != Diverged {
 		t.Fatalf("permissions relation = %v, %v", got, err)
 	}
 	ctx := DefaultContext
@@ -167,24 +169,24 @@ func TestObservationChangesAndErrors(t *testing.T) {
 }
 
 func TestObservationRelationBoundaries(t *testing.T) {
-	a := Observation{kind: expectFile, disk: DiskPresent, coverage: ObserveSize, size: 1}
-	b := Observation{kind: expectFile, disk: DiskPresent, coverage: ObserveSize, size: 2}
-	got, err := CompareObservations(a, b, ObserveSize|ObserveChecksum)
+	a := Observation{kind: expectFile, disk: DiskPresent, coverage: policy.ObserveSize, size: 1}
+	b := Observation{kind: expectFile, disk: DiskPresent, coverage: policy.ObserveSize, size: 2}
+	got, err := CompareObservations(a, b, policy.ObserveSize|policy.ObserveChecksum)
 	if err != nil || got != Diverged {
 		t.Fatalf("mismatch with missing coverage: %v, %v", got, err)
 	}
 	b.kind = expectLink
-	if _, err := CompareObservations(a, b, ObserveSize); err == nil {
+	if _, err := CompareObservations(a, b, policy.ObserveSize); err == nil {
 		t.Fatal("accepted different kinds")
 	}
 	b = Observation{kind: expectFile, disk: DiskMissing}
-	if got, _ := CompareObservations(a, b, ObserveAll); got != Diverged {
+	if got, _ := CompareObservations(a, b, policy.ObserveAll); got != Diverged {
 		t.Fatal("presence mismatch")
 	}
-	if got, _ := CompareObservations(b, b, ObserveAll); got != Aligned {
+	if got, _ := CompareObservations(b, b, policy.ObserveAll); got != Aligned {
 		t.Fatal("known absence")
 	}
-	if got, _ := CompareObservations(Observation{}, b, ObserveAll); got != Unverifiable {
+	if got, _ := CompareObservations(Observation{}, b, policy.ObserveAll); got != Unverifiable {
 		t.Fatal("unknown presence")
 	}
 }
@@ -207,7 +209,7 @@ func TestObservationParentPolicyAndCopies(t *testing.T) {
 		t.Fatal("accepted symlink parent")
 	}
 	ctx := DefaultContext
-	ctx.PathSafetyPolicy = PathSafetyFollowSymlinks
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
 	old, err := f.Observe(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +262,7 @@ func TestLinkReferentAndRebind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := CompareObservations(first, second, ObserveAll); err != nil || got != Aligned {
+	if got, err := CompareObservations(first, second, policy.ObserveAll); err != nil || got != Aligned {
 		t.Fatalf("referent affected link evidence: %v, %v", got, err)
 	}
 	l.ClearContents()

@@ -9,6 +9,7 @@ import (
 	"github.com/qlustra/conduit"
 	"github.com/qlustra/conduit/formats"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/policy"
 )
 
 type ensureNestedGroup struct {
@@ -271,7 +272,7 @@ func TestEnsureCollectionSeedAndPolicy(t *testing.T) {
 	s.ComposePath(dir)
 	s.child.ComposePath(filepath.Join(dir, "child"))
 	ctx := layout.DefaultContext
-	ctx.EnsurePolicy = layout.EnsureStateful
+	ctx.EnsurePolicy = policy.EnsureStateful
 	completion, err := conduit.Ensure(s, ctx)
 	if completion != layout.CompletionComplete || err != nil || s.calls != 1 {
 		t.Fatalf("ensure = %v, %v, seeds=%d", completion, err, s.calls)
@@ -290,7 +291,7 @@ func TestEnsureCollectionSeedAndPolicy(t *testing.T) {
 }
 
 func TestEnsureNoneAndKindExclusion(t *testing.T) {
-	ctx := layout.Context{EnsurePolicy: layout.EnsureNone, PathSafetyPolicy: 99, WritePolicy: 99}
+	ctx := layout.Context{EnsurePolicy: policy.EnsureNone, PathSafetyPolicy: 99, WritePolicy: 99}
 	completion, err := conduit.Ensure(nil, ctx)
 	if completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("none = %v, %v", completion, err)
@@ -298,7 +299,7 @@ func TestEnsureNoneAndKindExclusion(t *testing.T) {
 	var f cacheDefault
 	f.ComposePath(filepath.Join(t.TempDir(), "file"))
 	ctx = layout.DefaultContext
-	ctx.EnsurePolicy = layout.EnsureFiles
+	ctx.EnsurePolicy = policy.EnsureFiles
 	var report layout.Report
 	ctx.Reporter = &report
 	completion, err = conduit.Ensure(&f, ctx)

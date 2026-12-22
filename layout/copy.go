@@ -4,44 +4,14 @@ import (
 	"os"
 
 	icopy "github.com/qlustra/conduit/internal/copy"
+	"github.com/qlustra/conduit/policy"
 )
 
-// CopySymlinkPolicy controls how copy helpers handle symlinks encountered in
-// the source tree.
-type CopySymlinkPolicy uint8
-
-const (
-	// CopySymlinkPreserve recreates symlinks as symlinks using the raw source
-	// target string.
-	CopySymlinkPreserve CopySymlinkPolicy = iota
-
-	// CopySymlinkFollow copies the payload reached through the symlink instead of
-	// preserving the symlink entry.
-	CopySymlinkFollow
-
-	// CopySymlinkReject fails when a symlink is encountered.
-	CopySymlinkReject
-)
-
-// CopyOverwritePolicy controls what copy helpers do when the destination
-// already exists.
-type CopyOverwritePolicy uint8
-
-const (
-	// CopyOverwriteFail returns an error when the destination already exists.
-	CopyOverwriteFail CopyOverwritePolicy = iota
-
-	// CopyOverwriteReplace removes the existing destination before copying.
-	CopyOverwriteReplace
-)
-
-// CopyOptions configures File and Dir copy helpers.
-//
-// Select a path safety policy explicitly, or use DefaultCopyOptions.
+// CopyOptions configures File and Dir copy operations.
 type CopyOptions struct {
-	Overwrite        CopyOverwritePolicy
-	Symlinks         CopySymlinkPolicy
-	PathSafetyPolicy PathSafetyPolicy
+	Overwrite        policy.CopyOverwrite
+	Symlinks         policy.CopySymlink
+	PathSafetyPolicy policy.PathSafety
 	PreserveMode     bool
 	FileMode         os.FileMode
 	DirMode          os.FileMode
@@ -50,17 +20,17 @@ type CopyOptions struct {
 // DefaultCopyOptions preserves source modes and symlinks and fails if the
 // destination already exists.
 var DefaultCopyOptions = CopyOptions{
-	Overwrite:        CopyOverwriteFail,
-	Symlinks:         CopySymlinkPreserve,
-	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
+	Overwrite:        policy.CopyOverwriteFail,
+	Symlinks:         policy.CopySymlinkPreserve,
+	PathSafetyPolicy: policy.RejectSymlinkParents,
 	PreserveMode:     true,
 }
 
-func (opts CopyOptions) toInternal() icopy.Options {
+func (opts CopyOptions) toCopyOptions() icopy.Options {
 	return icopy.Options{
-		Overwrite:       icopy.OverwritePolicy(opts.Overwrite),
-		Symlinks:        icopy.SymlinkPolicy(opts.Symlinks),
-		Safety:          opts.PathSafetyPolicy.toFSYS(),
+		Overwrite:       opts.Overwrite,
+		Symlinks:        opts.Symlinks,
+		Safety:          opts.PathSafetyPolicy,
 		PreserveMode:    opts.PreserveMode,
 		FileMode:        opts.FileMode,
 		DirMode:         opts.DirMode,

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 type refreshTestCollection interface {
@@ -116,7 +118,7 @@ func TestRefreshCollectionKindsAndEvidence(t *testing.T) {
 				t.Fatalf("Put did not reset evidence: %#v %v", e, ok)
 			}
 			ctx := DefaultContext
-			ctx.RefreshStalePolicy = RefreshStalePrune
+			ctx.RefreshStalePolicy = policy.RefreshStalePrune
 			result, err = slot.ConduitRefreshMembers(ctx)
 			if err != nil || slot.Len() != 1 {
 				t.Fatalf("prune %#v %v len %d", result, err, slot.Len())
@@ -154,7 +156,7 @@ func TestRefreshCollectionMissingRootAndFailurePreserveEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := DefaultContext
-	ctx.RefreshStalePolicy = RefreshStalePrune
+	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	result, err := s.ConduitRefreshMembers(ctx)
 	if err == nil || result.Enumerated {
 		t.Fatalf("wrong root: %#v %v", result, err)
@@ -270,7 +272,7 @@ func TestRefreshCollectionUnreadableRoot(t *testing.T) {
 		t.Skip("permissions not enforced")
 	}
 	ctx := DefaultContext
-	ctx.RefreshStalePolicy = RefreshStalePrune
+	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	result, err := s.ConduitRefreshMembers(ctx)
 	if !errors.Is(err, os.ErrPermission) || result.Enumerated || s.Len() != 1 {
 		t.Fatalf("%#v %v", result, err)
@@ -308,7 +310,7 @@ func TestRefreshMarkAndPrunePreserveDirtyLinkAndCachedTraversal(t *testing.T) {
 		t.Fatal("mark changed baseline")
 	}
 	ctx := DefaultContext
-	ctx.RefreshStalePolicy = RefreshStalePrune
+	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	if _, err := s.ConduitRefreshMembers(ctx); err != nil {
 		t.Fatal(err)
 	}
