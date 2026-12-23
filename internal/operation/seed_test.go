@@ -69,7 +69,7 @@ func testEngine(t *testing.T) *traversal.Engine {
 func runSeed(target any) error { _, err := Seed(target, layout.Context{}); return err }
 
 func testSeedHooks(hooks *traversal.Hooks) {
-	hooks.OnHandler().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
+	hooks.OnAny().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
 		return v.Value.Seed(layout.Context{})
 	})
 }
@@ -122,7 +122,7 @@ func TestPopulationReachesNestedSource(t *testing.T) {
 	calls = nil
 	var hooks traversal.Hooks
 	testSeedHooks(&hooks)
-	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		sources = append(sources, v.Value)
 		if v.Value == &nested.Children {
 			return nested.Children.Put("added", added)
@@ -148,10 +148,10 @@ func TestTypedPopulation(t *testing.T) {
 	}
 	added := &child{}
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
+	hooks.OnAny().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
 		return v.Value.Seed(layout.Context{})
 	})
-	hooks.OnCollection[childPopulation]("population", func(v traversal.HandlerVisit[childPopulation]) error {
+	hooks.OnCollection().Match[childPopulation]("population", func(v traversal.HandlerVisit[childPopulation]) error {
 		return v.Value.Put("new", added)
 	})
 	err = engine.Run(&c, hooks)
@@ -244,7 +244,7 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 	populations := 0
 	var hooks traversal.Hooks
 	testSeedHooks(&hooks)
-	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		populations++
 		if v.Value != &c.First {
 			t.Fatal("later population invoked")
@@ -279,7 +279,7 @@ func TestLocalFailureSuppressesLaterPopulation(t *testing.T) {
 	populations := 0
 	var hooks traversal.Hooks
 	testSeedHooks(&hooks)
-	hooks.OnCollection[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		populations++
 		if v.Value != &c.Files {
 			t.Fatal("later source populated")
@@ -357,7 +357,7 @@ func TestPopulationContrast(t *testing.T) {
 		t.Fatal("cached traversal populated")
 	}
 	var hooks traversal.Hooks
-	hooks.OnCollection[diskChildPopulation]("population", func(v traversal.HandlerVisit[diskChildPopulation]) error {
+	hooks.OnCollection().Match[diskChildPopulation]("population", func(v traversal.HandlerVisit[diskChildPopulation]) error {
 		s := v.Value
 		entries, err := os.ReadDir(s.Path())
 		if err != nil {
@@ -416,7 +416,7 @@ func TestInvalidAndPopulationError(t *testing.T) {
 	calls = nil
 	var hooks traversal.Hooks
 	testSeedHooks(&hooks)
-	hooks.OnCollection[carrier.Collection]("population", func(traversal.HandlerVisit[carrier.Collection]) error { return failure })
+	hooks.OnCollection().Match[carrier.Collection]("population", func(traversal.HandlerVisit[carrier.Collection]) error { return failure })
 	err := testEngine(t).Run(&c, hooks)
 	if !errors.Is(err, failure) || !reflect.DeepEqual(calls, []string{"", ""}) {
 		t.Fatalf("failure %v calls %v", err, calls)

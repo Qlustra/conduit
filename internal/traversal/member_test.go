@@ -18,7 +18,7 @@ func TestMemberSelectionAndEngineReuse(t *testing.T) {
 	initBareCollection(rootPtr, &file{}, &events)
 	var hooks Hooks
 	var calls, outcomes, visited int
-	hooks.OnHandler().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
+	hooks.OnAny().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
 	hooks.OnMember[carrier.Collection]("select", func(c carrier.Collection, name string) (bool, error) {
 		calls++
 		if c != rootPtr || name != "member" {
@@ -35,19 +35,19 @@ func TestMemberSelectionAndEngineReuse(t *testing.T) {
 		t.Fatalf("selection: %v calls=%d outcomes=%d visits=%d", err, calls, outcomes, visited)
 	}
 	var nonmatch Hooks
-	nonmatch.OnHandler().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
+	nonmatch.OnAny().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
 	nonmatch.OnMember[marker]("unmatched", func(marker, string) (bool, error) { t.Fatal("unmatched selector invoked"); return false, nil })
 	if err := engine.Run(rootPtr, nonmatch); err != nil || visited != 1 {
 		t.Fatalf("nonmatch descent: %v visits=%d", err, visited)
 	}
 	var selected Hooks
-	selected.OnHandler().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
+	selected.OnAny().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
 	selected.OnMember[carrier.Collection]("select", func(carrier.Collection, string) (bool, error) { return true, nil })
 	if err := engine.Run(rootPtr, selected); err != nil || visited != 2 {
 		t.Fatalf("selected descent: %v visits=%d", err, visited)
 	}
 	var plain Hooks
-	plain.OnHandler().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
+	plain.OnAny().Match[testDefaulter]("member", func(HandlerVisit[testDefaulter]) error { visited++; return nil })
 	if err := engine.Run(rootPtr, plain); err != nil || visited != 3 {
 		t.Fatalf("default descent: %v visits=%d", err, visited)
 	}

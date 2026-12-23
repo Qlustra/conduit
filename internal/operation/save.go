@@ -34,7 +34,7 @@ func Save(target any, ctx layout.Context) (layout.Completion, error) {
 	complete := layout.CompletionComplete
 	var result layout.ResultCode
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[saver]("Save", func(v traversal.HandlerVisit[saver]) error {
+	hooks.OnAny().Match[saver]("Save", func(v traversal.HandlerVisit[saver]) error {
 		result = layout.EffectFailed
 		var err error
 		result, err = v.Value.Save(ctx)
@@ -66,7 +66,7 @@ func AcceptBaseline(target any, ctx layout.Context) (layout.Completion, error) {
 		return layout.CompletionIncomplete, err
 	}
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[baselineAcceptor]("AcceptBaseline", func(v traversal.HandlerVisit[baselineAcceptor]) error {
+	hooks.OnAny().Match[baselineAcceptor]("AcceptBaseline", func(v traversal.HandlerVisit[baselineAcceptor]) error {
 		o, err := v.Value.Observe(ctx)
 		if err != nil {
 			return err

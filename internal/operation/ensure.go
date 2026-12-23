@@ -89,7 +89,7 @@ func ensureIncomplete(result layout.ResultCode) bool {
 
 func ensureRoute[C ensureNode](hooks *traversal.Hooks, ctx layout.Context, kind policy.Ensure, complete *layout.Completion) {
 	var result layout.ResultCode
-	hooks.OnHandler().Match[C]("Ensure", func(v traversal.HandlerVisit[C]) error {
+	hooks.OnAny().Match[C]("Ensure", func(v traversal.HandlerVisit[C]) error {
 		result = layout.EnsureFailed
 		var err error
 		result, err = ensureLeaf(v.Value, ctx, kind)
@@ -112,7 +112,7 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 	}
 	complete := layout.CompletionComplete
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error { return nil })
+	hooks.OnAny().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error { return nil })
 	ensureRoute[ensureFormat](&hooks, ctx, policy.EnsureStateful, &complete)
 	ensureRoute[ensureLink](&hooks, ctx, policy.EnsureStateful, &complete)
 	ensureRoute[ensureExec](&hooks, ctx, policy.EnsureExecs, &complete)
@@ -120,7 +120,7 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 	ensureRoute[ensureDir](&hooks, ctx, policy.EnsureDirs, &complete)
 	var result layout.ResultCode
 	var performed bool
-	hooks.OnCollection[carrier.Collection]("Ensure", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("Ensure", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		result = layout.EffectApplied
 		performed = false
 		if root, ok := v.Value.(layout.EnsurerWithResult); ok {

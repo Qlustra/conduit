@@ -26,7 +26,7 @@ func refreshLoadRoute[C loader](
 	load func(C) (layout.ResultCode, error),
 ) {
 	var result layout.ResultCode
-	hooks.OnHandler().Match[C]("Load", func(v traversal.HandlerVisit[C]) error {
+	hooks.OnAny().Match[C]("Load", func(v traversal.HandlerVisit[C]) error {
 		result = layout.EffectFailed
 		var err error
 		result, err = load(v.Value)
@@ -80,7 +80,7 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 	}
 	complete := layout.CompletionComplete
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnAny().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
 		return nil
 	})
 	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
@@ -94,7 +94,7 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 			return result, err
 		})
 	}
-	hooks.OnHandler().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
+	hooks.OnAny().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
 		_, err := v.Value.Observe(ctx)
 		return err
 	}).Outcome(func(v loadObserver, err error) {
@@ -104,7 +104,7 @@ func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
 		report(ctx, layout.OpRefresh, v, err)
 	})
 	var memberFailure bool
-	hooks.OnCollection[refreshCollection]("RefreshMembers", func(v traversal.HandlerVisit[refreshCollection]) error {
+	hooks.OnCollection().Match[refreshCollection]("RefreshMembers", func(v traversal.HandlerVisit[refreshCollection]) error {
 		memberFailure = false
 		if _, err := v.Value.Observe(ctx); err != nil {
 			return err

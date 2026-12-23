@@ -40,7 +40,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		return layout.CompletionIncomplete, fmt.Errorf("load: %w", err)
 	}
 	var preflight traversal.Hooks
-	preflight.OnHandler().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
+	preflight.OnAny().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
 		o, err := v.Value.Observe(ctx)
 		if err == nil && o.DiskState() == layout.DiskMissing && ctx.LoadStalePolicy == policy.LoadStaleFail {
 			return fmt.Errorf("%s: %w", v.Value.Path(), layout.ErrLoadStale)
@@ -51,7 +51,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 			report(ctx, layout.OpLoad, v, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
 		}
 	})
-	preflight.OnCollection[loadCollection]("Unaccounted", func(v traversal.HandlerVisit[loadCollection]) error {
+	preflight.OnCollection().Match[loadCollection]("Unaccounted", func(v traversal.HandlerVisit[loadCollection]) error {
 		names, err := v.Value.Unaccounted(ctx)
 		if err == nil && len(names) != 0 && ctx.LoadUnaccountedPolicy == policy.LoadUnaccountedFail {
 			return fmt.Errorf("%s: %q: %w", v.Value.Path(), names[0], layout.ErrLoadUnaccounted)
@@ -68,7 +68,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 	complete := layout.CompletionComplete
 	var result layout.ResultCode
 	var apply traversal.Hooks
-	apply.OnHandler().Match[loader]("Load", func(v traversal.HandlerVisit[loader]) error {
+	apply.OnAny().Match[loader]("Load", func(v traversal.HandlerVisit[loader]) error {
 		result = layout.EffectFailed
 		var err error
 		result, err = v.Value.Load(ctx)
@@ -87,7 +87,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 			ctx.Reporter.Record(layout.Entry{Op: layout.OpLoad, Path: v.Path(), Result: result, Err: err})
 		}
 	})
-	apply.OnHandler().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
+	apply.OnAny().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
 		result = layout.EffectFailed
 		o, err := v.Value.Observe(ctx)
 		if err != nil {

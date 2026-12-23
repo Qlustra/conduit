@@ -18,7 +18,7 @@ func Status(target any, ctx layout.Context) (layout.Completion, error) {
 		return layout.CompletionIncomplete, err
 	}
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[observer]("Observe", func(v traversal.HandlerVisit[observer]) error {
+	hooks.OnAny().Match[observer]("Observe", func(v traversal.HandlerVisit[observer]) error {
 		_, err := v.Value.Observe(ctx)
 		return err
 	}).Outcome(func(v observer, err error) {

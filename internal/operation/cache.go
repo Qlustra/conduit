@@ -27,15 +27,15 @@ func seedHooks(ctx layout.Context, op layout.Operation) traversal.Hooks {
 	var hooks traversal.Hooks
 	var applied bool
 	// Collections are delivered independently, before descent, even when they are handlers.
-	hooks.OnHandler().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnAny().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
 		return nil
 	})
-	hooks.OnHandler().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
+	hooks.OnAny().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
 		return v.Value.Seed(ctx)
 	}).Outcome(func(v layout.Seeder, err error) {
 		report(ctx, op, v, err)
 	})
-	hooks.OnHandler().Match[any]("default", func(v traversal.HandlerVisit[any]) error {
+	hooks.OnAny().Match[any]("default", func(v traversal.HandlerVisit[any]) error {
 		applied = false
 		if layout.HasDefault(v.Value) {
 			applied = true
@@ -47,7 +47,7 @@ func seedHooks(ctx layout.Context, op layout.Operation) traversal.Hooks {
 			report(ctx, op, v, err)
 		}
 	})
-	hooks.OnCollection[carrier.Collection]("Seed", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("Seed", func(v traversal.HandlerVisit[carrier.Collection]) error {
 		applied = false
 		return seedSubject(v.Value, ctx, &applied)
 	}).Outcome(func(v carrier.Collection, err error) {
@@ -60,16 +60,16 @@ func seedHooks(ctx layout.Context, op layout.Operation) traversal.Hooks {
 
 func clearHooks(ctx layout.Context, op layout.Operation) traversal.Hooks {
 	var hooks traversal.Hooks
-	hooks.OnHandler().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
+	hooks.OnAny().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
 		return nil
 	})
-	hooks.OnHandler().Match[layout.ContentClearer]("ClearContents", func(v traversal.HandlerVisit[layout.ContentClearer]) error {
+	hooks.OnAny().Match[layout.ContentClearer]("ClearContents", func(v traversal.HandlerVisit[layout.ContentClearer]) error {
 		v.Value.ClearContents()
 		return nil
 	}).Outcome(func(v layout.ContentClearer, err error) {
 		report(ctx, op, v, err)
 	})
-	hooks.OnCollection[layout.ContentClearer]("ClearContents", func(v traversal.HandlerVisit[layout.ContentClearer]) error {
+	hooks.OnCollection().Match[layout.ContentClearer]("ClearContents", func(v traversal.HandlerVisit[layout.ContentClearer]) error {
 		v.Value.ClearContents()
 		return nil
 	}).Outcome(func(v layout.ContentClearer, err error) {
@@ -86,7 +86,7 @@ func Clear(target any, ctx layout.Context) (layout.Completion, error) {
 }
 func Empty(target any, ctx layout.Context) (layout.Completion, error) {
 	var hooks traversal.Hooks
-	hooks.OnCollection[emptier]("Empty", func(v traversal.HandlerVisit[emptier]) error {
+	hooks.OnCollection().Match[emptier]("Empty", func(v traversal.HandlerVisit[emptier]) error {
 		v.Value.Empty()
 		return nil
 	}).Outcome(func(v emptier, err error) {

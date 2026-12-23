@@ -26,12 +26,12 @@ func TestHandlerAlternatives(t *testing.T) {
 	}
 	var hooks Hooks
 	var calls []string
-	hook := hooks.OnHandler()
-	hook.Match[marker]("first", func(HandlerVisit[marker]) error { calls = append(calls, "first"); return nil })
-	hook.Match[testDefaulter]("middle", func(HandlerVisit[testDefaulter]) error { calls = append(calls, "middle"); return nil })
-	hooks.OnHandler().Match[layout.Pather]("last", func(HandlerVisit[layout.Pather]) error { calls = append(calls, "last"); return nil })
-	if hooks.OnHandler() != hook {
-		t.Fatal("hook replaced")
+	lane := hooks.OnAny()
+	lane.Match[marker]("first", func(HandlerVisit[marker]) error { calls = append(calls, "first"); return nil })
+	lane.Match[testDefaulter]("middle", func(HandlerVisit[testDefaulter]) error { calls = append(calls, "middle"); return nil })
+	hooks.OnAny().Match[layout.Pather]("last", func(HandlerVisit[layout.Pather]) error { calls = append(calls, "last"); return nil })
+	if hooks.OnAny() != lane {
+		t.Fatal("lane replaced")
 	}
 	if err := e.Run(&layout.File{}, hooks); err != nil {
 		t.Fatal(err)
@@ -45,8 +45,8 @@ func TestHandlerAlternatives(t *testing.T) {
 	if !reflect.DeepEqual(calls, []string{"last", "middle"}) {
 		t.Fatalf("calls %v", calls)
 	}
-	hook.Match[int]("invalid", func(HandlerVisit[int]) error { return nil })
-	if err := e.Run(&file{}, hooks); err == nil || !strings.Contains(err.Error(), "handler configuration") || len(calls) != 2 {
+	lane.Match[int]("invalid", func(HandlerVisit[int]) error { return nil })
+	if err := e.Run(&file{}, hooks); err == nil || !strings.Contains(err.Error(), "any configuration") || len(calls) != 2 {
 		t.Fatalf("invalid matcher: %v; calls %v", err, calls)
 	}
 }
@@ -63,7 +63,7 @@ func TestHandlerSelectedOutcomeAndFailure(t *testing.T) {
 			var events []string
 			var observed error
 			subject := &file{}
-			h := hooks.OnHandler()
+			h := hooks.OnAny()
 			h.Match[marker]("unmatched", func(HandlerVisit[marker]) error { t.Fatal("unmatched callback"); return nil }).Outcome(func(marker, error) { t.Fatal("unmatched outcome") })
 			h.Match[testDefaulter]("selected", func(v HandlerVisit[testDefaulter]) error {
 				events = append(events, "callback")
@@ -107,6 +107,64 @@ func TestHandlerSelectedOutcomeAndFailure(t *testing.T) {
 	}
 }
 
+func TestMatchResultOutcomeAndPanic(t *testing.T) {
+	wantErr := errors.New("result failure")
+	for _, mode := range []string{"success", "error", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			var hooks Hooks
+			var events []string
+			var gotRes string
+			var gotErr error
+			subject := &file{}
+			lane := hooks.OnLeaf()
+			lane.Match[marker]("unmatched", func(HandlerVisit[marker]) error { t.Fatal("unmatched callback"); return nil })
+			lane.MatchResult[testDefaulter, string]("selected", func(v HandlerVisit[testDefaulter]) (string, error) {
+				events = append(events, "callback")
+				if v.Value != subject {
+					t.Fatal("wrong subject")
+				}
+				switch mode {
+				case "error":
+					return "partial", wantErr
+				case "panic":
+					panic("result panic")
+				}
+				return "applied", nil
+			}).Outcome(func(v testDefaulter, res string, err error) {
+				if v != subject {
+					t.Fatal("wrong outcome subject")
+				}
+				events = append(events, "outcome")
+				gotRes = res
+				gotErr = err
+			})
+			lane.MatchResult[layout.Pather, string]("overlap", func(HandlerVisit[layout.Pather]) (string, error) {
+				t.Fatal("fell through")
+				return "", nil
+			}).Outcome(func(layout.Pather, string, error) { t.Fatal("unselected outcome") })
+
+			err := Run(subject, hooks)
+			if !reflect.DeepEqual(events, []string{"callback", "outcome"}) {
+				t.Fatalf("events %v", events)
+			}
+			switch mode {
+			case "success":
+				if err != nil || gotErr != nil || gotRes != "applied" {
+					t.Fatalf("got res=%q err=%v / %v", gotRes, err, gotErr)
+				}
+			case "error":
+				if !errors.Is(err, wantErr) || !errors.Is(gotErr, wantErr) || gotRes != "partial" {
+					t.Fatalf("got res=%q err=%v / %v", gotRes, err, gotErr)
+				}
+			case "panic":
+				if err == nil || gotErr == nil || !strings.Contains(gotErr.Error(), "result panic") || gotRes != "" {
+					t.Fatalf("got res=%q err=%v / %v", gotRes, err, gotErr)
+				}
+			}
+		})
+	}
+}
+
 func TestNoHandlerMatchStillDescendsCollection(t *testing.T) {
 	e, err := New()
 	if err != nil {
@@ -116,8 +174,8 @@ func TestNoHandlerMatchStillDescendsCollection(t *testing.T) {
 	root := &bothCollection{}
 	initBareCollection(&root.bareCollection, &file{}, &events)
 	var hooks Hooks
-	hooks.OnHandler().Match[marker]("unmatched", func(HandlerVisit[marker]) error { t.Fatal("unexpected match"); return nil })
-	hooks.OnCollection[carrier.Collection]("prepare", func(HandlerVisit[carrier.Collection]) error { events = append(events, "prepare"); return nil })
+	hooks.OnAny().Match[marker]("unmatched", func(HandlerVisit[marker]) error { t.Fatal("unexpected match"); return nil })
+	hooks.OnCollection().Match[carrier.Collection]("prepare", func(HandlerVisit[carrier.Collection]) error { events = append(events, "prepare"); return nil })
 	if err := e.Run(root, hooks); err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +210,87 @@ type markerSlot struct {
 	carrier.DirSlotRole
 }
 
+func TestThreeLaneDispatch(t *testing.T) {
+	for _, kind := range []string{"leaf", "bare", "both", "declared-both", "marker"} {
+		t.Run(kind, func(t *testing.T) {
+			var events []string
+			member := &file{}
+			var root any
+			switch kind {
+			case "leaf":
+				root = member
+			case "bare":
+				bare := &bareCollection{}
+				initBareCollection(bare, member, &events)
+				root = bare
+			case "both":
+				both := &bothCollection{}
+				initBareCollection(&both.bareCollection, member, &events)
+				root = both
+			case "declared-both":
+				declared := &struct {
+					Slot bothCollection `conduit:"dir-slot" path:"slot"`
+				}{}
+				initBareCollection(&declared.Slot.bareCollection, member, &events)
+				root = declared
+			case "marker":
+				root = &markerSlot{}
+			}
+
+			var hooks Hooks
+			hooks.OnAny().Match[any]("any", func(v HandlerVisit[any]) error {
+				switch v.Value.(type) {
+				case *file:
+					events = append(events, "any:file")
+				case *bothCollection:
+					events = append(events, "any:both")
+				case *markerSlot:
+					events = append(events, "any:marker")
+				default:
+					t.Fatalf("unexpected OnAny subject %T", v.Value)
+				}
+				return nil
+			})
+			hooks.OnLeaf().Match[any]("leaf", func(v HandlerVisit[any]) error {
+				switch v.Value.(type) {
+				case *file:
+					events = append(events, "leaf:file")
+				case *markerSlot:
+					events = append(events, "leaf:marker")
+				default:
+					t.Fatalf("unexpected OnLeaf subject %T", v.Value)
+				}
+				return nil
+			})
+			hooks.OnCollection().Match[any]("collection", func(v HandlerVisit[any]) error {
+				switch v.Value.(type) {
+				case *bareCollection:
+					events = append(events, "collection:bare")
+				case *bothCollection:
+					events = append(events, "collection:both")
+				default:
+					t.Fatalf("unexpected OnCollection subject %T", v.Value)
+				}
+				return nil
+			})
+
+			if err := Run(root, hooks); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string][]string{
+				"leaf":          {"any:file", "leaf:file"},
+				"bare":          {"collection:bare", "any:file", "leaf:file"},
+				"both":          {"any:both", "collection:both", "any:file", "leaf:file"},
+				"declared-both": {"any:both", "collection:both", "any:file", "leaf:file"},
+				"marker":        {"any:marker", "leaf:marker"},
+			}[kind]
+			if !reflect.DeepEqual(events, want) {
+				t.Fatalf("events %v, want %v", events, want)
+			}
+		})
+	}
+}
+
 func TestIndependentRuntimeMembership(t *testing.T) {
 	e, err := New()
 	if err != nil {
@@ -183,7 +322,7 @@ func TestIndependentRuntimeMembership(t *testing.T) {
 				root = &markerSlot{}
 			}
 			var hooks Hooks
-			hooks.OnHandler().Match[any]("handler", func(v HandlerVisit[any]) error {
+			hooks.OnAny().Match[any]("handler", func(v HandlerVisit[any]) error {
 				switch x := v.Value.(type) {
 				case *file:
 					events = append(events, "member")
@@ -197,7 +336,7 @@ func TestIndependentRuntimeMembership(t *testing.T) {
 				}
 				return nil
 			})
-			hooks.OnCollection[any]("collection", func(v HandlerVisit[any]) error {
+			hooks.OnCollection().Match[any]("collection", func(v HandlerVisit[any]) error {
 				events = append(events, "collection")
 				return nil
 			})
@@ -215,6 +354,64 @@ func TestIndependentRuntimeMembership(t *testing.T) {
 				t.Fatalf("events %v, want %v", events, want)
 			}
 		})
+	}
+}
+
+func TestCollectionErrorPropagatesCleanly(t *testing.T) {
+	sentinel := errors.New("collection failed")
+	var hooks Hooks
+	hooks.OnCollection().Match[carrier.Collection]("prepare", func(HandlerVisit[carrier.Collection]) error {
+		return sentinel
+	})
+
+	var events []string
+	bare := &bareCollection{}
+	initBareCollection(bare, &file{}, &events)
+	err := Run(bare, hooks)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("direct collection error %v, want %v", err, sentinel)
+	}
+	if strings.Contains(err.Error(), "populate source") {
+		t.Fatalf("unexpected populate source wrapper: %v", err)
+	}
+
+	declared := &struct {
+		Slot bothCollection `conduit:"dir-slot" path:"slot"`
+	}{}
+	initBareCollection(&declared.Slot.bareCollection, &file{}, &events)
+	err = Run(declared, hooks)
+	if !errors.Is(err, sentinel) || !strings.Contains(err.Error(), `field path "slot"`) {
+		t.Fatalf("declared collection error %v", err)
+	}
+	if strings.Contains(err.Error(), "populate source") {
+		t.Fatalf("unexpected populate source wrapper: %v", err)
+	}
+}
+
+func TestPackageRunReusesSharedNavigator(t *testing.T) {
+	e1, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e2, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e1.nav != e2.nav {
+		t.Fatal("New did not reuse shared grammar.Navigator")
+	}
+	var root struct {
+		File file `conduit:"file" path:"leaf"`
+	}
+	var hooks Hooks
+	hooks.OnLeaf().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
+		return v.Value.Default()
+	})
+	if err := Run(&root, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if root.File.count != 1 {
+		t.Fatalf("count %d, want 1", root.File.count)
 	}
 }
 
@@ -252,7 +449,7 @@ func TestReusableEngineAndTypedEncounters(t *testing.T) {
 	}
 	var handlers, junctions, collections int
 	var hooks Hooks
-	hooks.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
+	hooks.OnAny().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
 		if v.Token == nil {
 			t.Fatal("missing handler token")
 		}
@@ -267,7 +464,7 @@ func TestReusableEngineAndTypedEncounters(t *testing.T) {
 		v.Value.Mark()
 		return nil
 	})
-	hooks.OnCollection[carrier.Collection]("population", func(v HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("population", func(v HandlerVisit[carrier.Collection]) error {
 		if _, ok := v.Token.(*grammar.Slot); !ok {
 			t.Fatalf("wrong token %T", v.Token)
 		}
@@ -305,7 +502,7 @@ func TestPanicAndErrorFailFast(t *testing.T) {
 		Later  file   `conduit:"file" path:"later"`
 	}
 	var hooks Hooks
-	hooks.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error { return v.Value.Default() })
+	hooks.OnAny().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error { return v.Value.Default() })
 	err = e.Run(&root, hooks)
 	if err == nil || !strings.Contains(err.Error(), "invoke Default") || !strings.Contains(err.Error(), "broken") || root.First.count != 1 || root.Later.count != 0 {
 		t.Fatalf("panic: %v, counts %d %d", err, root.First.count, root.Later.count)
@@ -317,14 +514,14 @@ func TestPanicAndErrorFailFast(t *testing.T) {
 		t.Fatalf("reuse after panic: %v, count %d", err, good.File.count)
 	}
 	hooks = Hooks{}
-	hooks.OnHandler().Match[testDefaulter]("callback", func(HandlerVisit[testDefaulter]) error { panic("callback panic") })
+	hooks.OnAny().Match[testDefaulter]("callback", func(HandlerVisit[testDefaulter]) error { panic("callback panic") })
 	err = e.Run(&root, hooks)
 	if err == nil || !strings.Contains(err.Error(), "callback panic") {
 		t.Fatalf("callback panic: %v", err)
 	}
 	want := errors.New("ordinary")
 	hooks = Hooks{}
-	hooks.OnHandler().Match[testDefaulter]("Default", func(HandlerVisit[testDefaulter]) error { return want })
+	hooks.OnAny().Match[testDefaulter]("Default", func(HandlerVisit[testDefaulter]) error { return want })
 	err = e.Run(&root, hooks)
 	if !errors.Is(err, want) {
 		t.Fatalf("identity: %v", err)
@@ -336,12 +533,18 @@ func TestConfigurationRequiresInterface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var handler, collection, junctionHooks Hooks
-	handler.OnHandler().Match[*file]("x", func(HandlerVisit[*file]) error { t.Fatal("called"); return nil })
-	collection.OnCollection[*file]("x", func(HandlerVisit[*file]) error { t.Fatal("called"); return nil })
+	var anyHooks, leafHooks, collectionHooks, junctionHooks, memberHooks Hooks
+	anyHooks.OnAny().Match[*file]("x", func(HandlerVisit[*file]) error { t.Fatal("called"); return nil })
+	leafHooks.OnLeaf().MatchResult[*file, int]("x", func(HandlerVisit[*file]) (int, error) { t.Fatal("called"); return 0, nil })
+	collectionHooks.OnCollection().Match[*file]("x", func(HandlerVisit[*file]) error { t.Fatal("called"); return nil })
 	junctionHooks.OnJunction[*junction]("x", func(JunctionVisit[*junction]) error { t.Fatal("called"); return nil })
+	memberHooks.OnMember[*file]("x", func(*file, string) (bool, error) { t.Fatal("called"); return false, nil })
 	for name, hooks := range map[string]Hooks{
-		"handler": handler, "collection": collection, "junction": junctionHooks,
+		"any":        anyHooks,
+		"leaf":       leafHooks,
+		"collection": collectionHooks,
+		"junction":   junctionHooks,
+		"member":     memberHooks,
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := e.Run(&struct{}{}, hooks)
@@ -363,14 +566,14 @@ func TestDirectCarrierAndCollectionEvidence(t *testing.T) {
 	}
 	var delivered, collections int
 	var hooks Hooks
-	hooks.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
+	hooks.OnAny().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error {
 		if v.Token != nil || v.Encounter != (sail.Encounter{}) {
 			t.Fatal("fabricated member evidence")
 		}
 		delivered++
 		return v.Value.Default()
 	})
-	hooks.OnCollection[carrier.Collection]("collection", func(v HandlerVisit[carrier.Collection]) error {
+	hooks.OnCollection().Match[carrier.Collection]("collection", func(v HandlerVisit[carrier.Collection]) error {
 		if v.Token != nil || v.Encounter != (sail.Encounter{}) || v.Value != &slot {
 			t.Fatal("incorrect direct collection evidence")
 		}
@@ -390,7 +593,7 @@ func TestDirectCarrierAndCollectionEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var handlerOnly Hooks
-	handlerOnly.OnHandler().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error { return v.Value.Default() })
+	handlerOnly.OnAny().Match[testDefaulter]("Default", func(v HandlerVisit[testDefaulter]) error { return v.Value.Default() })
 	if err := e.Run(&pointerSlot, handlerOnly); err != nil {
 		t.Fatal(err)
 	}

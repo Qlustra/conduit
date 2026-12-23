@@ -1,4 +1,4 @@
-// Package traversal provides experimental Sail-backed cached traversal.
+// Package traversal provides Sail-backed cached topology traversal.
 package traversal
 
 import (
@@ -19,6 +19,7 @@ type Engine struct {
 	nav *sail.Navigator[grammar.Layout]
 }
 
+// New returns an Engine backed by the shared compiled Layout navigator.
 func New() (*Engine, error) {
 	nav, err := grammar.Navigator()
 	if err != nil {
@@ -27,38 +28,127 @@ func New() (*Engine, error) {
 	return &Engine{nav: nav}, nil
 }
 
+// Run executes hooks against target using the shared compiled Layout navigator.
+func Run(target any, hooks Hooks) error {
+	e, err := New()
+	if err != nil {
+		return err
+	}
+	return e.Run(target, hooks)
+}
+
 // HandlerVisit carries a terminal subject and, for declared fields, Sail evidence.
-// Handler and collection hooks share this evidence. Direct subject roots and
-// cached members that are themselves terminal subjects have no declaration:
-// Token is nil and Encounter is zero. Value remains the actual live subject.
+// Leaf, collection, and uniform Carrier hooks share this evidence. Direct subject
+// roots and cached members that are themselves terminal subjects have no
+// declaration: Token is nil and Encounter is zero. Value remains the actual live
+// subject.
 type HandlerVisit[C any] struct {
 	Encounter sail.Encounter
 	Token     grammar.Carrier
 	Value     C
 }
+
+// JunctionVisit carries a visited junction and its Sail evidence.
 type JunctionVisit[C any] struct {
 	Encounter sail.Encounter
 	Token     *grammar.Junction
 	Value     C
 }
+
 type live struct {
 	value *capture.ValueInterrogator
 	typ   reflect.Type
 }
-type handlerHook struct {
+
+type route struct {
 	validate  func() error
 	match     func(reflect.Type) bool
 	encounter func(sail.Encounter, grammar.Carrier, live) error
 }
 
-// HandlerHook owns ordered alternatives for terminal handlers.
-type HandlerHook struct{ routes []*handlerHook }
+// Lane owns ordered first-match capability routes for one dispatch category
+// (all Carriers, non-Collection leaf Carriers, or Collections).
+type Lane struct {
+	routes []*route
+}
 
-// HandlerMatch holds the typed outcome for one alternative.
-type HandlerMatch[C any] struct{ outcome func(C, error) }
+func (l *Lane) dispatch(at sail.Encounter, token grammar.Carrier, v live) error {
+	for _, r := range l.routes {
+		if r.match(v.typ) {
+			return r.encounter(at, token, v)
+		}
+	}
+	return nil
+}
+
+// Match observes a checked invocation returning only error.
+type Match[C any] struct {
+	outcome func(C, error)
+}
+
+// Outcome observes the checked invocation only when its callback was entered,
+// including when the callback panics and Intel recovers the panic into err.
+func (m *Match[C]) Outcome(outcome func(C, error)) { m.outcome = outcome }
+
+// ResultMatch observes a checked invocation returning a structured outcome R
+// alongside error.
+type ResultMatch[C any, R any] struct {
+	outcome func(C, R, error)
+}
 
 // Outcome observes the checked invocation only when its callback was entered.
-func (m *HandlerMatch[C]) Outcome(outcome func(C, error)) { m.outcome = outcome }
+// If the callback panics, Intel recovers the panic into err and Outcome still
+// receives the entered subject, the zero value of R, and err.
+func (m *ResultMatch[C, R]) Outcome(outcome func(C, R, error)) { m.outcome = outcome }
+
+// Match appends a typed alternative returning only error. The method label is
+// diagnostic only.
+func (l *Lane) Match[C any](method string, callback func(HandlerVisit[C]) error) *Match[C] {
+	m := &Match[C]{}
+	l.routes = append(l.routes, &route{
+		validate: validate[C],
+		match:    func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() },
+		encounter: func(at sail.Encounter, token grammar.Carrier, v live) error {
+			var subject C
+			entered := false
+			err := invoke(v, method, func(c C) error {
+				subject, entered = c, true
+				return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
+			})
+			if entered && m.outcome != nil {
+				m.outcome(subject, err)
+			}
+			return err
+		},
+	})
+	return m
+}
+
+// MatchResult appends a typed alternative returning a structured outcome R
+// alongside error. The method label is diagnostic only.
+func (l *Lane) MatchResult[C any, R any](method string, callback func(HandlerVisit[C]) (R, error)) *ResultMatch[C, R] {
+	m := &ResultMatch[C, R]{}
+	l.routes = append(l.routes, &route{
+		validate: validate[C],
+		match:    func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() },
+		encounter: func(at sail.Encounter, token grammar.Carrier, v live) error {
+			var subject C
+			var result R
+			entered := false
+			err := invoke(v, method, func(c C) error {
+				subject, entered = c, true
+				var callErr error
+				result, callErr = callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
+				return callErr
+			})
+			if entered && m.outcome != nil {
+				m.outcome(subject, result, err)
+			}
+			return err
+		},
+	})
+	return m
+}
 
 type junctionHook struct {
 	validate  func() error
@@ -70,30 +160,49 @@ type memberHook struct {
 	selectMember func(live, string) (bool, error)
 }
 
-// OnHandler returns the handler hook, creating it on first access.
-func (h *Hooks) OnHandler() *HandlerHook {
-	if h.handler == nil {
-		h.handler = &HandlerHook{}
-	}
-	return h.handler
+// MemberMatch observes selection failures after checked invocation.
+type MemberMatch[C any] struct{ outcome func(C, string, error) }
+
+// Outcome observes an entered selector after checked invocation.
+func (m *MemberMatch[C]) Outcome(outcome func(C, string, error)) { m.outcome = outcome }
+
+// Hooks configures explicit dispatch lanes for one traversal Run:
+//   - OnAny dispatches all Carrier subjects (both leaves and Collections)
+//   - OnLeaf dispatches non-Collection Carrier subjects only
+//   - OnCollection dispatches Collection subjects before cached-member descent
+//   - OnMember selects which cached members of matching Collections descend
+//   - OnJunction visits declared Junctions
+type Hooks struct {
+	any        *Lane
+	leaf       *Lane
+	collection *Lane
+	junction   *junctionHook
+	member     *memberHook
 }
 
-// Match appends a typed alternative. The label is diagnostic only.
-func (h *HandlerHook) Match[C any](method string, callback func(HandlerVisit[C]) error) *HandlerMatch[C] {
-	m := &HandlerMatch[C]{}
-	h.routes = append(h.routes, &handlerHook{validate: validate[C], match: func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() }, encounter: func(at sail.Encounter, token grammar.Carrier, v live) error {
-		var subject C
-		entered := false
-		err := invoke(v, method, func(c C) error {
-			subject, entered = c, true
-			return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
-		})
-		if entered && m.outcome != nil {
-			m.outcome(subject, err)
-		}
-		return err
-	}})
-	return m
+// OnAny returns the uniform Carrier lane, creating it on first access.
+func (h *Hooks) OnAny() *Lane {
+	if h.any == nil {
+		h.any = &Lane{}
+	}
+	return h.any
+}
+
+// OnLeaf returns the non-Collection Carrier lane, creating it on first access.
+func (h *Hooks) OnLeaf() *Lane {
+	if h.leaf == nil {
+		h.leaf = &Lane{}
+	}
+	return h.leaf
+}
+
+// OnCollection returns the Collection lane (dispatched before member descent),
+// creating it on first access.
+func (h *Hooks) OnCollection() *Lane {
+	if h.collection == nil {
+		h.collection = &Lane{}
+	}
+	return h.collection
 }
 
 // OnJunction registers a typed junction callback.
@@ -102,30 +211,6 @@ func (h *Hooks) OnJunction[C any](method string, callback func(JunctionVisit[C])
 		return invoke(v, method, func(c C) error { return callback(JunctionVisit[C]{Encounter: at, Token: token, Value: c}) })
 	}}
 }
-
-// OnCollection registers a typed callback before cached-member descent.
-func (h *Hooks) OnCollection[C any](method string, callback func(HandlerVisit[C]) error) *HandlerMatch[C] {
-	m := &HandlerMatch[C]{}
-	h.collection = &handlerHook{validate: validate[C], encounter: func(at sail.Encounter, token grammar.Carrier, v live) error {
-		var subject C
-		entered := false
-		err := invoke(v, method, func(c C) error {
-			subject, entered = c, true
-			return callback(HandlerVisit[C]{Encounter: at, Token: token, Value: c})
-		})
-		if entered && m.outcome != nil {
-			m.outcome(subject, err)
-		}
-		return err
-	}}
-	return m
-}
-
-// MemberMatch observes selection failures after checked invocation.
-type MemberMatch[C any] struct{ outcome func(C, string, error) }
-
-// Outcome observes an entered selector after checked invocation.
-func (m *MemberMatch[C]) Outcome(outcome func(C, string, error)) { m.outcome = outcome }
 
 // OnMember selects cached member descent for matching collections in this run.
 // Nonmatching collections retain normal cached traversal.
@@ -157,6 +242,18 @@ func validate[C any]() error {
 	return nil
 }
 
+func validateLane(name string, l *Lane) error {
+	if l == nil {
+		return nil
+	}
+	for _, r := range l.routes {
+		if err := r.validate(); err != nil {
+			return fmt.Errorf("%s configuration: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func invoke[C any](v live, method string, callback func(C) error) error {
 	if !inspect.Satisfies[C](v.typ).OK() {
 		return nil
@@ -170,14 +267,6 @@ func invoke[C any](v live, method string, callback func(C) error) error {
 		return fmt.Errorf("invoke %s: %s", method, check.Why())
 	}
 	return err
-}
-
-// Hooks holds handler alternatives and one route each for junctions and collections.
-type Hooks struct {
-	handler    *HandlerHook
-	junction   *junctionHook
-	collection *handlerHook
-	member     *memberHook
 }
 
 type locationProvider interface {
@@ -200,22 +289,20 @@ func resolve(target any, token locationProvider) (live, error) {
 	return live{field, reflect.TypeOf(address)}, nil
 }
 
+// Run validates hook configuration and traverses target fail-fast in ChartOrder.
 func (e *Engine) Run(target any, hooks Hooks) error {
-	if hooks.handler != nil {
-		for _, route := range hooks.handler.routes {
-			if err := route.validate(); err != nil {
-				return fmt.Errorf("handler configuration: %w", err)
-			}
-		}
+	if err := validateLane("any", hooks.any); err != nil {
+		return err
+	}
+	if err := validateLane("leaf", hooks.leaf); err != nil {
+		return err
+	}
+	if err := validateLane("collection", hooks.collection); err != nil {
+		return err
 	}
 	if hooks.junction != nil {
 		if err := hooks.junction.validate(); err != nil {
 			return fmt.Errorf("junction configuration: %w", err)
-		}
-	}
-	if hooks.collection != nil {
-		if err := hooks.collection.validate(); err != nil {
-			return fmt.Errorf("collection configuration: %w", err)
 		}
 	}
 	if hooks.member != nil {
@@ -279,23 +366,27 @@ func (e *Engine) run(target any, hooks Hooks) error {
 	}
 	return nil
 }
+
 func (e *Engine) handle(at sail.Encounter, token grammar.Carrier, v live, hooks Hooks) error {
-	if carrier.IsCarrierType(v.typ) && hooks.handler != nil {
-		for _, route := range hooks.handler.routes {
-			if route.match(v.typ) {
-				if err := route.encounter(at, token, v); err != nil {
-					return err
-				}
-				break
-			}
+	isCarrier := carrier.IsCarrierType(v.typ)
+	isCollection := inspect.Satisfies[carrier.Collection](v.typ).OK()
+
+	if isCarrier && hooks.any != nil {
+		if err := hooks.any.dispatch(at, token, v); err != nil {
+			return err
 		}
 	}
-	if !inspect.Satisfies[carrier.Collection](v.typ).OK() {
+	if isCarrier && !isCollection && hooks.leaf != nil {
+		if err := hooks.leaf.dispatch(at, token, v); err != nil {
+			return err
+		}
+	}
+	if !isCollection {
 		return nil
 	}
 	if hooks.collection != nil {
-		if err := hooks.collection.encounter(at, token, v); err != nil {
-			return fmt.Errorf("populate source: %w", err)
+		if err := hooks.collection.dispatch(at, token, v); err != nil {
+			return err
 		}
 	}
 	return invoke(v, "WalkMembers", func(c carrier.Collection) error {
