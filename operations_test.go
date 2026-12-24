@@ -76,7 +76,9 @@ func TestSetterPanicAndCustomValidationDetails(t *testing.T) {
 	v := &reportingValidator{}
 	v.ComposePath(filepath.Join(root, "validator"))
 	report = &layout.Report{}
-	result, err = conduit.Validate(v, layout.Context{Reporter: report})
+	ctx := layout.DefaultContext
+	ctx.Reporter = report
+	result, err = conduit.Validate(v, ctx)
 	if result != layout.CompletionComplete || err != nil || report.Len() != 2 || report.Entries()[1].Result != layout.ValidateOK {
 		t.Fatalf("%v %v %#v", result, err, report.Entries())
 	}
@@ -164,7 +166,9 @@ func TestCachedDirectAndPathlessSubjects(t *testing.T) {
 	}
 	child.File.ComposePath(filepath.Join(t.TempDir(), "child"))
 	report = &layout.Report{}
-	result, err = conduit.Validate(&outer, layout.Context{Reporter: report})
+	ctx := layout.DefaultContext
+	ctx.Reporter = report
+	result, err = conduit.Validate(&outer, ctx)
 	if result != layout.CompletionComplete || err != nil || !child.File.ReporterSeen || report.Len() != 1 {
 		t.Fatalf("%v %v %#v", result, err, report.Entries())
 	}
@@ -252,7 +256,9 @@ func TestValidateFailFastReportingAndPolicy(t *testing.T) {
 	tree.Fail.Name, tree.Fail.Calls, tree.Fail.Fail = "fail", &calls, true
 	tree.Last.Name, tree.Last.Calls = "last", &calls
 	report := &layout.Report{}
-	result, err := conduit.Validate(&tree, layout.Context{Reporter: report})
+	ctx := layout.DefaultContext
+	ctx.Reporter = report
+	result, err := conduit.Validate(&tree, ctx)
 	if result != layout.CompletionIncomplete || !errors.Is(err, opFailure) || !reflect.DeepEqual(calls, []string{"first", "fail"}) || !tree.First.ReporterSeen {
 		t.Fatalf("%v %v calls %v", result, err, calls)
 	}
@@ -262,9 +268,16 @@ func TestValidateFailFastReportingAndPolicy(t *testing.T) {
 	}
 	tree.Fail.Panic, tree.Fail.Fail = true, false
 	report = &layout.Report{}
-	result, err = conduit.Validate(&tree, layout.Context{Reporter: report})
+	ctx.Reporter = report
+	result, err = conduit.Validate(&tree, ctx)
 	if result != layout.CompletionIncomplete || err == nil || !strings.Contains(err.Error(), "validate panic") || len(report.Entries()) != 2 || report.Entries()[1].Err == nil {
 		t.Fatalf("%v %v %#v", result, err, report.Entries())
+	}
+	calls = nil
+	report = &layout.Report{}
+	result, err = conduit.Validate(&tree, layout.Context{Reporter: report})
+	if result != layout.CompletionIncomplete || err == nil || len(calls) != 0 || report.Len() != 0 {
+		t.Fatalf("upfront invalid policy: %v %v calls=%v entries=%#v", result, err, calls, report.Entries())
 	}
 	file := layout.NewFile(filepath.Join(t.TempDir(), "file"))
 	result, err = conduit.Validate(&file, layout.Context{})

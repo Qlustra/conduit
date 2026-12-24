@@ -1,10 +1,8 @@
 package operation
 
 import (
-	"fmt"
 	"path/filepath"
 
-	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/traversal"
 	"github.com/qlustra/conduit/layout"
 	"github.com/qlustra/conduit/policy"
@@ -19,34 +17,6 @@ type refreshCollection interface {
 type refreshSelector interface {
 	MemberEligible(string) bool
 	Path() string
-}
-
-func refreshLoadRoute[C loader](
-	hooks *traversal.Hooks, ctx layout.Context, complete *layout.Completion,
-	load func(C) (layout.ResultCode, error),
-) {
-	var result layout.ResultCode
-	hooks.OnAny().Match[C]("Load", func(v traversal.HandlerVisit[C]) error {
-		result = layout.EffectFailed
-		var err error
-		result, err = load(v.Value)
-		return err
-	}).Outcome(func(v C, err error) {
-		if err != nil {
-			result = layout.EffectFailed
-		}
-		switch result {
-		case layout.EffectPreserved, layout.EffectPreservedPolicy,
-			layout.EffectPreservedConflict, layout.EffectPreservedUnverifiable:
-			*complete = layout.CompletionIncomplete
-		}
-		if err != nil {
-			*complete = layout.CompletionIncomplete
-		}
-		if ctx.Reporter != nil {
-			ctx.Reporter.Record(layout.Entry{Op: layout.OpRefresh, Path: v.Path(), Result: result, Err: err})
-		}
-	})
 }
 
 func refreshMemberCode(action layout.RefreshMemberAction) layout.ResultCode {
@@ -64,89 +34,71 @@ func refreshMemberCode(action layout.RefreshMemberAction) layout.ResultCode {
 	}
 }
 
+func refreshLeafContent(v loader, ctx layout.Context) (layout.ResultCode, error) {
+	result, err := v.Load(ctx)
+	if err == nil && result == layout.LoadPreservedMissing {
+		return layout.EffectAlreadySatisfied, nil
+	}
+	return result, err
+}
+
+func refreshCollectionMembers(v refreshCollection, ctx layout.Context, t *runTracker) (bool, error) {
+	if _, err := v.Observe(ctx); err != nil {
+		return false, err
+	}
+	result, err := v.RefreshMembers(ctx)
+	memberFailure := false
+	for _, member := range result.Members {
+		if member.Err != nil {
+			memberFailure = true
+		}
+		if t.reporter != nil {
+			t.reporter.Record(layout.Entry{
+				Op:                layout.OpRefresh,
+				Path:              filepath.Join(v.Path(), member.Name),
+				Result:            refreshMemberCode(member.Action),
+				Err:               member.Err,
+				HasMemberEvidence: true,
+				MemberEvidence:    member.Evidence,
+			})
+		}
+	}
+	return memberFailure, err
+}
+
 // Refresh reconciles membership and observations, optionally loading content.
 func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
-	checks := []func() error{
-		ctx.ObservationPolicy.Validate, ctx.PathSafetyPolicy.Validate,
-		ctx.RefreshStalePolicy.Validate, ctx.RefreshContentPolicy.Validate,
-	}
-	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
-		checks = append(checks, ctx.ConflictPolicy.Validate)
-	}
-	for _, check := range checks {
-		if err := check(); err != nil {
-			return layout.CompletionIncomplete, fmt.Errorf("refresh: %w", err)
+	return runTracked(target, layout.OpRefresh, "refresh", ctx, func(t *runTracker) traversal.Hooks {
+		var hooks traversal.Hooks
+		if ctx.RefreshContentPolicy == policy.RefreshContentOn {
+			loadCtx := ctx
+			loadCtx.LoadStalePolicy = policy.LoadStaleIgnore
+			hooks.OnLeaf().MatchResult[loader, layout.ResultCode]("Load", func(v traversal.HandlerVisit[loader]) (layout.ResultCode, error) {
+				return refreshLeafContent(v.Value, loadCtx)
+			}).Outcome(recordOutcome[loader](t))
 		}
-	}
-	complete := layout.CompletionComplete
-	var hooks traversal.Hooks
-	hooks.OnAny().Match[carrier.Collection]("collection", func(traversal.HandlerVisit[carrier.Collection]) error {
-		return nil
-	})
-	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
-		loadCtx := ctx
-		loadCtx.LoadStalePolicy = policy.LoadStaleIgnore
-		refreshLoadRoute[loader](&hooks, ctx, &complete, func(v loader) (layout.ResultCode, error) {
-			result, err := v.Load(loadCtx)
-			if err == nil && result == layout.LoadPreservedMissing {
-				return layout.EffectAlreadySatisfied, nil
-			}
-			return result, err
-		})
-	}
-	hooks.OnAny().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
-		_, err := v.Value.Observe(ctx)
-		return err
-	}).Outcome(func(v loadObserver, err error) {
-		if err != nil {
-			complete = layout.CompletionIncomplete
-		}
-		report(ctx, layout.OpRefresh, v, err)
-	})
-	var memberFailure bool
-	hooks.OnCollection().Match[refreshCollection]("RefreshMembers", func(v traversal.HandlerVisit[refreshCollection]) error {
-		memberFailure = false
-		if _, err := v.Value.Observe(ctx); err != nil {
+		hooks.OnLeaf().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
+			_, err := v.Value.Observe(ctx)
 			return err
-		}
-		result, err := v.Value.RefreshMembers(ctx)
-		for _, member := range result.Members {
-			if member.Err != nil {
-				memberFailure = true
+		}).Outcome(recordErrOutcome[loadObserver](t))
+
+		hooks.OnCollection().MatchResult[refreshCollection, bool]("RefreshMembers", func(v traversal.HandlerVisit[refreshCollection]) (bool, error) {
+			return refreshCollectionMembers(v.Value, ctx, t)
+		}).Outcome(func(v refreshCollection, memberFailure bool, err error) {
+			if err != nil {
+				t.complete = layout.CompletionIncomplete
+				if !memberFailure {
+					t.recordErr(v, err)
+				}
 			}
-			if ctx.Reporter != nil {
-				ctx.Reporter.Record(layout.Entry{
-					Op: layout.OpRefresh, Path: filepath.Join(v.Value.Path(), member.Name),
-					Result: refreshMemberCode(member.Action), Err: member.Err,
-					HasMemberEvidence: true, MemberEvidence: member.Evidence,
-				})
+		})
+		hooks.OnMember[refreshSelector]("MemberEligible", func(c refreshSelector, name string) (bool, error) {
+			return c.MemberEligible(name), nil
+		}).Outcome(func(c refreshSelector, name string, err error) {
+			if err != nil {
+				t.recordPath(filepath.Join(c.Path(), name), layout.EffectFailed, err)
 			}
-		}
-		return err
-	}).Outcome(func(v refreshCollection, err error) {
-		if err != nil {
-			complete = layout.CompletionIncomplete
-			if !memberFailure {
-				report(ctx, layout.OpRefresh, v, err)
-			}
-		}
+		})
+		return hooks
 	})
-	hooks.OnMember[refreshSelector]("MemberEligible", func(c refreshSelector, name string) (bool, error) {
-		return c.MemberEligible(name), nil
-	}).Outcome(func(c refreshSelector, name string, err error) {
-		if err != nil {
-			complete = layout.CompletionIncomplete
-			if ctx.Reporter != nil {
-				ctx.Reporter.Record(layout.Entry{Op: layout.OpRefresh, Path: filepath.Join(c.Path(), name), Result: layout.EffectFailed, Err: err})
-			}
-		}
-	})
-	engine, err := traversal.New()
-	if err == nil {
-		err = engine.Run(target, hooks)
-	}
-	if err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("refresh: %w", err)
-	}
-	return complete, nil
 }

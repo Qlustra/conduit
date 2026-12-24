@@ -23,22 +23,39 @@ type loadCollection interface {
 	Path() string
 }
 
-func Load(target any, ctx layout.Context) (layout.Completion, error) {
-	for _, validate := range []func() error{
-		ctx.ObservationPolicy.Validate,
-		ctx.PathSafetyPolicy.Validate,
-		ctx.LoadStalePolicy.Validate,
-		ctx.LoadUnaccountedPolicy.Validate,
-		ctx.ConflictPolicy.Validate,
-	} {
-		if err := validate(); err != nil {
-			return layout.CompletionIncomplete, fmt.Errorf("load: %w", err)
-		}
+func loadContentSubject(v loader, ctx layout.Context) (layout.ResultCode, error) {
+	result, err := v.Load(ctx)
+	if err == nil && result == layout.LoadPreservedMissing {
+		return layout.EffectPreservedPolicy, nil
 	}
-	engine, err := traversal.New()
+	return result, err
+}
+
+func loadObservedSubject(v loadObserver, ctx layout.Context) (layout.ResultCode, error) {
+	o, err := v.Observe(ctx)
 	if err != nil {
+		return layout.EffectFailed, err
+	}
+	if o.DiskState() != layout.DiskMissing {
+		return layout.LoadTraversed, nil
+	}
+	switch ctx.LoadStalePolicy {
+	case policy.LoadStaleFail:
+		return layout.EffectFailed, fmt.Errorf("%s: %w", v.Path(), layout.ErrLoadStale)
+	case policy.LoadStaleIgnore:
+		return layout.EffectPreservedPolicy, nil
+	default:
+		return layout.LoadMissing, nil
+	}
+}
+
+// Load reads disk state into the cached view after preflight policy checks.
+func Load(target any, ctx layout.Context) (layout.Completion, error) {
+	if err := ctx.ValidateFor(layout.OpLoad); err != nil {
 		return layout.CompletionIncomplete, fmt.Errorf("load: %w", err)
 	}
+	t := newRunTracker(layout.OpLoad, ctx)
+
 	var preflight traversal.Hooks
 	preflight.OnAny().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
 		o, err := v.Value.Observe(ctx)
@@ -48,7 +65,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		return err
 	}).Outcome(func(v loadObserver, err error) {
 		if err != nil {
-			report(ctx, layout.OpLoad, v, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
+			t.recordErr(v, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
 		}
 	})
 	preflight.OnCollection().Match[loadCollection]("Unaccounted", func(v traversal.HandlerVisit[loadCollection]) error {
@@ -59,66 +76,23 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		return err
 	}).Outcome(func(v loadCollection, err error) {
 		if err != nil {
-			report(ctx, layout.OpLoad, v, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
+			t.recordErr(v, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
 		}
 	})
-	if err := engine.Run(target, preflight); err != nil {
+	if err := traversal.Run(target, preflight); err != nil {
 		return layout.CompletionIncomplete, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err)
 	}
-	complete := layout.CompletionComplete
-	var result layout.ResultCode
+
 	var apply traversal.Hooks
-	apply.OnAny().Match[loader]("Load", func(v traversal.HandlerVisit[loader]) error {
-		result = layout.EffectFailed
-		var err error
-		result, err = v.Value.Load(ctx)
-		if result == layout.LoadPreservedMissing {
-			result = layout.EffectPreservedPolicy
-		}
-		return err
-	}).Outcome(func(v loader, err error) {
-		if err != nil {
-			result = layout.EffectFailed
-		}
-		if result == layout.EffectPreservedPolicy || result == layout.EffectPreservedConflict || err != nil {
-			complete = layout.CompletionIncomplete
-		}
-		if ctx.Reporter != nil {
-			ctx.Reporter.Record(layout.Entry{Op: layout.OpLoad, Path: v.Path(), Result: result, Err: err})
-		}
-	})
-	apply.OnAny().Match[loadObserver]("Observe", func(v traversal.HandlerVisit[loadObserver]) error {
-		result = layout.EffectFailed
-		o, err := v.Value.Observe(ctx)
-		if err != nil {
-			return err
-		}
-		if o.DiskState() == layout.DiskMissing {
-			switch ctx.LoadStalePolicy {
-			case policy.LoadStaleFail:
-				return fmt.Errorf("%s: %w", v.Value.Path(), layout.ErrLoadStale)
-			case policy.LoadStaleIgnore:
-				result = layout.EffectPreservedPolicy
-			case policy.LoadStaleClear:
-				result = layout.LoadMissing
-			}
-		} else {
-			result = layout.LoadTraversed
-		}
-		return nil
-	}).Outcome(func(v loadObserver, err error) {
-		if err != nil {
-			result = layout.EffectFailed
-		}
-		if result == layout.EffectPreservedPolicy || err != nil {
-			complete = layout.CompletionIncomplete
-		}
-		if ctx.Reporter != nil {
-			ctx.Reporter.Record(layout.Entry{Op: layout.OpLoad, Path: v.Path(), Result: result, Err: err})
-		}
-	})
-	if err := engine.Run(target, apply); err != nil {
+	apply.OnAny().MatchResult[loader, layout.ResultCode]("Load", func(v traversal.HandlerVisit[loader]) (layout.ResultCode, error) {
+		return loadContentSubject(v.Value, ctx)
+	}).Outcome(recordOutcome[loader](t))
+	apply.OnAny().MatchResult[loadObserver, layout.ResultCode]("Observe", func(v traversal.HandlerVisit[loadObserver]) (layout.ResultCode, error) {
+		return loadObservedSubject(v.Value, ctx)
+	}).Outcome(recordOutcome[loadObserver](t))
+
+	if err := traversal.Run(target, apply); err != nil {
 		return layout.CompletionIncomplete, fmt.Errorf("load: %w", err)
 	}
-	return complete, nil
+	return t.complete, nil
 }
