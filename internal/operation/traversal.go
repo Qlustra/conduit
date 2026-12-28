@@ -13,6 +13,7 @@ import (
 	"github.com/qlustra/intel/inspect"
 	"github.com/qlustra/intel/logic"
 	"github.com/qlustra/sail"
+	"github.com/qlustra/sail/live"
 )
 
 // traversal owns one deep operation's execution over a live layout tree:
@@ -101,15 +102,27 @@ func (t *traversal) emit(subject any, code layout.ResultCode, err error) {
 	t.reporter.Record(layout.Entry{Op: t.op, Path: path.Path(), Result: code, Err: err})
 }
 
-type liveNode struct {
-	value *capture.ValueInterrogator
-	typ   reflect.Type
-}
-
 type encounterRoute struct {
 	validate func() error
 	match    func(reflect.Type) bool
-	run      func(*traversal, liveNode) error
+	run      func(*traversal, *capture.ValueInterrogator) error
+	rule     func(*traversal, live.Selector[grammar.Carrier]) live.Rule[struct{}]
+}
+
+func newEncounterRoute[C any](run func(*traversal, *capture.ValueInterrogator) error) *encounterRoute {
+	return &encounterRoute{
+		validate: validateInterface[C],
+		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
+		run:      run,
+		rule: func(t *traversal, base live.Selector[grammar.Carrier]) live.Rule[struct{}] {
+			return base.Field[C]().Encounter(func(at live.Encounter, s struct{}, token grammar.Carrier, _ C) (struct{}, error) {
+				if err := run(t, at.Field()); err != nil {
+					return s, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+				}
+				return s, nil
+			})
+		},
+	}
 }
 
 // encounters holds ordered first-match capability handlers for one node
@@ -118,95 +131,93 @@ type encounters struct {
 	routes []*encounterRoute
 }
 
-func (g *encounters) dispatch(t *traversal, n liveNode) error {
+func (g *encounters) dispatchDirect(t *traversal, field *capture.ValueInterrogator, typ reflect.Type) error {
 	for _, r := range g.routes {
-		if r.match(n.typ) {
-			return r.run(t, n)
+		if r.match(typ) {
+			return r.run(t, field)
 		}
 	}
 	return nil
 }
 
+func (g *encounters) liveRule(t *traversal, base live.Selector[grammar.Carrier]) (live.Rule[struct{}], bool) {
+	if g == nil || len(g.routes) == 0 {
+		return live.Rule[struct{}]{}, false
+	}
+	if len(g.routes) == 1 {
+		return g.routes[0].rule(t, base), true
+	}
+	rules := make([]live.Rule[struct{}], len(g.routes))
+	for i, r := range g.routes {
+		rules[i] = r.rule(t, base)
+	}
+	return live.First(rules...), true
+}
+
 // Apply registers a binary action that always records okCode on nil or failCode
 // on error/panic.
 func (g *encounters) Apply[C any](label string, fn func(C) error) {
-	g.routes = append(g.routes, &encounterRoute{
-		validate: validateInterface[C],
-		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
-		run: func(t *traversal, n liveNode) error {
-			subject, entered, err := invoke[C](n, label, fn)
-			if entered {
-				t.recordErr(subject, err)
-			}
-			return err
-		},
-	})
+	g.routes = append(g.routes, newEncounterRoute[C](func(t *traversal, field *capture.ValueInterrogator) error {
+		subject, entered, err := invokeField[C](field, label, fn)
+		if entered {
+			t.recordErr(subject, err)
+		}
+		return err
+	}))
 }
 
 // ApplyIf registers a conditional action that records okCode only when applied
 // is true, or failCode on error/panic. A false/nil outcome emits no entry.
 func (g *encounters) ApplyIf[C any](label string, fn func(C) (bool, error)) {
-	g.routes = append(g.routes, &encounterRoute{
-		validate: validateInterface[C],
-		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
-		run: func(t *traversal, n liveNode) error {
-			applied := false
-			subject, entered, err := invoke[C](n, label, func(c C) error {
-				var callErr error
-				applied, callErr = fn(c)
-				return callErr
-			})
-			if entered && (applied || err != nil) {
-				t.recordErr(subject, err)
-			}
-			return err
-		},
-	})
+	g.routes = append(g.routes, newEncounterRoute[C](func(t *traversal, field *capture.ValueInterrogator) error {
+		applied := false
+		subject, entered, err := invokeField[C](field, label, func(c C) error {
+			var callErr error
+			applied, callErr = fn(c)
+			return callErr
+		})
+		if entered && (applied || err != nil) {
+			t.recordErr(subject, err)
+		}
+		return err
+	}))
 }
 
 // Record registers a capability returning its own ResultCode, folding
 // ResultCode.IsIncomplete() and errors/panics into traversal Completion.
 func (g *encounters) Record[C any](label string, fn func(C) (layout.ResultCode, error)) {
-	g.routes = append(g.routes, &encounterRoute{
-		validate: validateInterface[C],
-		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
-		run: func(t *traversal, n liveNode) error {
-			var code layout.ResultCode
-			subject, entered, err := invoke[C](n, label, func(c C) error {
-				var callErr error
-				code, callErr = fn(c)
-				return callErr
-			})
-			if entered {
-				t.record(subject, code, err)
-			}
-			return err
-		},
-	})
+	g.routes = append(g.routes, newEncounterRoute[C](func(t *traversal, field *capture.ValueInterrogator) error {
+		var code layout.ResultCode
+		subject, entered, err := invokeField[C](field, label, func(c C) error {
+			var callErr error
+			code, callErr = fn(c)
+			return callErr
+		})
+		if entered {
+			t.record(subject, code, err)
+		}
+		return err
+	}))
 }
 
 // Guard registers a handler that stays silent on success and delegates failure
 // or panic reporting to onErr.
 func (g *encounters) Guard[C any](label string, fn func(C) error, onErr func(C, error)) {
-	g.routes = append(g.routes, &encounterRoute{
-		validate: validateInterface[C],
-		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
-		run: func(t *traversal, n liveNode) error {
-			subject, entered, err := invoke[C](n, label, fn)
-			if entered && err != nil {
-				t.complete = layout.CompletionIncomplete
-				if onErr != nil {
-					onErr(subject, err)
-				}
+	g.routes = append(g.routes, newEncounterRoute[C](func(t *traversal, field *capture.ValueInterrogator) error {
+		subject, entered, err := invokeField[C](field, label, fn)
+		if entered && err != nil {
+			t.complete = layout.CompletionIncomplete
+			if onErr != nil {
+				onErr(subject, err)
 			}
-			return err
-		},
-	})
+		}
+		return err
+	}))
 }
 
 type memberGate struct {
 	validate func() error
-	allow    func(*traversal, liveNode, string) (bool, error)
+	allow    func(*traversal, *capture.ValueInterrogator, string) (bool, error)
 }
 
 // pass is a pure, passive specification of encounter handlers for one
@@ -250,9 +261,16 @@ func (p *pass) EncounterCollection() *encounters {
 func (p *pass) EncounterMember[C any](label string, allow func(C, string) (bool, error)) {
 	p.member = &memberGate{
 		validate: validateInterface[C],
-		allow: func(t *traversal, n liveNode, name string) (bool, error) {
+		allow: func(t *traversal, field *capture.ValueInterrogator, name string) (bool, error) {
+			addr, check := field.Address()
+			if !check.OK() {
+				return false, fmt.Errorf("access %s: %s", label, check.Why())
+			}
+			if _, ok := addr.(C); !ok {
+				return true, nil
+			}
 			selected := true
-			subject, entered, err := invoke[C](n, label, func(c C) error {
+			subject, entered, err := invokeField[C](field, label, func(c C) error {
 				var callErr error
 				selected, callErr = allow(c, name)
 				return callErr
@@ -277,7 +295,7 @@ func (t *traversal) Run(target any, p pass) (layout.Completion, error) {
 	return t.complete, nil
 }
 
-// RunRaw validates encounter configuration on p and traverses target fail-fast
+// RunRaw validates encounter configuration on p and explores target fail-fast
 // in ChartOrder without wrapping the returned error.
 func (t *traversal) RunRaw(target any, p pass) error {
 	if err := validateGroup("node", p.nodes); err != nil {
@@ -294,61 +312,56 @@ func (t *traversal) RunRaw(target any, p pass) error {
 			return fmt.Errorf("member configuration: %w", err)
 		}
 	}
-	return t.walk(target, p)
+	var rules []live.Rule[struct{}]
+	carrierSpot := live.Select[grammar.Carrier]()
+	if r, ok := p.nodes.liveRule(t, carrierSpot); ok {
+		rules = append(rules, r)
+	}
+	if r, ok := p.handlers.liveRule(t, carrierSpot.Where(live.Not(live.FieldIs[carrier.Collection]()))); ok {
+		rules = append(rules, r)
+	}
+	if r, ok := p.collections.liveRule(t, carrierSpot.Where(live.FieldIs[carrier.Collection]())); ok {
+		rules = append(rules, r)
+	}
+	rules = append(rules, carrierSpot.Field[carrier.Collection]().Encounter(func(at live.Encounter, s struct{}, token grammar.Carrier, _ carrier.Collection) (struct{}, error) {
+		if err := t.descendMembers(at.Field(), p, rules); err != nil {
+			return s, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+		}
+		return s, nil
+	}))
+	return t.walk(target, p, rules)
 }
 
-func (t *traversal) walk(target any, p pass) error {
+func (t *traversal) walk(target any, p pass, rules []live.Rule[struct{}]) error {
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("target must be a non-nil pointer to a struct")
 	}
 	if carrier.IsCarrierType(v.Type()) || inspect.Satisfies[carrier.Collection](v.Type()).OK() {
-		value, check := intel.CaptureValue(target)
+		field, check := intel.CaptureValue(target)
 		if !check.OK() {
 			return fmt.Errorf("capture member: %s", check.Why())
 		}
-		return t.handle(liveNode{value: value, typ: v.Type()}, p)
+		return t.handleDirect(field, v.Type(), p, rules)
 	}
 	model, err := t.nav.Populate(reflect.Zero(v.Type().Elem()).Interface())
 	if err != nil {
 		return fmt.Errorf("populate grammar: %w", err)
 	}
-	var first error
-	err = t.nav.Survey(model, sail.ChartOrder, struct{}{},
-		sail.Select[grammar.Carrier]().Encounter(func(_ sail.Encounter, s struct{}, token grammar.Carrier) struct{} {
-			if first == nil {
-				var n liveNode
-				n, first = resolveNode(target, token)
-				if first == nil {
-					first = t.handle(n, p)
-				}
-				if first != nil {
-					first = fmt.Errorf("field path %q: %w", token.PathFeature().Get(), first)
-				}
-			}
-			return s
-		}),
-	)
-	if first != nil {
-		return first
-	}
-	if err != nil {
-		return fmt.Errorf("survey grammar: %w", err)
-	}
-	return nil
+	return t.nav.Explore(model, target, sail.ChartOrder, struct{}{}, rules...)
 }
 
-func (t *traversal) handle(n liveNode, p pass) error {
-	isCarrier := carrier.IsCarrierType(n.typ)
-	isCollection := inspect.Satisfies[carrier.Collection](n.typ).OK()
+func (t *traversal) handleDirect(field *capture.ValueInterrogator, typ reflect.Type, p pass, rules []live.Rule[struct{}]) error {
+	isCarrier := carrier.IsCarrierType(typ)
+	isCollection := inspect.Satisfies[carrier.Collection](typ).OK()
 
 	if isCarrier && p.nodes != nil {
-		if err := p.nodes.dispatch(t, n); err != nil {
+		if err := p.nodes.dispatchDirect(t, field, typ); err != nil {
 			return err
 		}
 	}
 	if isCarrier && !isCollection && p.handlers != nil {
-		if err := p.handlers.dispatch(t, n); err != nil {
+		if err := p.handlers.dispatchDirect(t, field, typ); err != nil {
 			return err
 		}
 	}
@@ -356,14 +369,18 @@ func (t *traversal) handle(n liveNode, p pass) error {
 		return nil
 	}
 	if p.collections != nil {
-		if err := p.collections.dispatch(t, n); err != nil {
+		if err := p.collections.dispatchDirect(t, field, typ); err != nil {
 			return err
 		}
 	}
-	_, _, err := invoke[carrier.Collection](n, "WalkMembers", func(c carrier.Collection) error {
+	return t.descendMembers(field, p, rules)
+}
+
+func (t *traversal) descendMembers(field *capture.ValueInterrogator, p pass, rules []live.Rule[struct{}]) error {
+	_, _, err := invokeField[carrier.Collection](field, "WalkMembers", func(c carrier.Collection) error {
 		return carrier.WalkMembers(c, func(name string, member any) error {
 			if p.member != nil {
-				selected, err := p.member.allow(t, n, name)
+				selected, err := p.member.allow(t, field, name)
 				if err != nil {
 					return err
 				}
@@ -371,7 +388,7 @@ func (t *traversal) handle(n liveNode, p pass) error {
 					return nil
 				}
 			}
-			return t.walk(member, p)
+			return t.walk(member, p, rules)
 		})
 	})
 	return err
@@ -397,11 +414,8 @@ func validateGroup(name string, g *encounters) error {
 	return nil
 }
 
-func invoke[C any](n liveNode, label string, fn func(C) error) (subject C, entered bool, err error) {
-	if !inspect.Satisfies[C](n.typ).OK() {
-		return subject, false, nil
-	}
-	s, check := n.value.AsStruct()
+func invokeField[C any](field *capture.ValueInterrogator, label string, fn func(C) error) (subject C, entered bool, err error) {
+	s, check := field.AsStruct()
 	if !check.OK() {
 		return subject, false, fmt.Errorf("access %s: %s", label, check.Why())
 	}
@@ -413,20 +427,4 @@ func invoke[C any](n liveNode, label string, fn func(C) error) (subject C, enter
 		return subject, entered, fmt.Errorf("invoke %s: %s", label, check.Why())
 	}
 	return subject, entered, err
-}
-
-func resolveNode(target any, token grammar.Carrier) (liveNode, error) {
-	location, check := token.ChartLocation()
-	if !check.OK() {
-		return liveNode{}, fmt.Errorf("locate declaration: %s", check.Why())
-	}
-	field, check := location.Resolve(target)
-	if !check.OK() {
-		return liveNode{}, fmt.Errorf("resolve declaration: %s", check.Why())
-	}
-	address, check := field.Address()
-	if !check.OK() {
-		return liveNode{}, fmt.Errorf("address declaration: %s", check.Why())
-	}
-	return liveNode{value: field, typ: reflect.TypeOf(address)}, nil
 }

@@ -7,14 +7,14 @@ import (
 	"reflect"
 
 	"github.com/qlustra/conduit/internal/grammar"
-	"github.com/qlustra/intel/logic"
 	"github.com/qlustra/sail"
+	"github.com/qlustra/sail/live"
 )
 
-// Visit exposes Sail's declaration and position alongside the address of its live field.
+// Visit exposes Sail's live encounter and declaration alongside the address of its live field.
 // Token is a pointer to a grammar Junction or terminal declaration, including its features.
 type Visit struct {
-	Encounter sail.Encounter
+	Encounter live.Encounter
 	Token     any
 	Location  *sail.ChartLocation
 	Address   any
@@ -30,16 +30,10 @@ type Prefix struct {
 	Base string // current accumulated path
 }
 
-type locationProvider interface {
-	ChartLocation() (*sail.ChartLocation, logic.Check)
-}
-
-// Walk surveys declarations in depth-first Chart order. Sail surveys a model of
-// the root type; each visit resolves that model position against target. A nil
-// visitor omits callbacks but still resolves fields. Paths are accumulated
-// lexically; this does not validate composition path safety. No layout operations run.
-// After a visitor or resolution error, Survey continues but further resolution
-// and visitor calls are suppressed.
+// Walk explores declarations in depth-first Chart order alongside target. A nil
+// visitor omits callbacks while still resolving fields. Paths are accumulated
+// lexically; this does not validate composition path safety. No layout
+// operations run. Exploration stops immediately on the first error.
 func Walk(root string, target any, visit func(Visit) error) error {
 	return walk(root, root, target, visit)
 }
@@ -57,50 +51,40 @@ func walk(root, base string, target any, visit func(Visit) error) error {
 	if err != nil {
 		return fmt.Errorf("composition: populate grammar: %w", err)
 	}
-	var walkErr error
-	emit := func(at sail.Encounter, prefix Prefix, path string, token locationProvider) {
-		if walkErr != nil {
-			return
-		}
-		location, check := token.ChartLocation()
+	emit := func(at live.Encounter, prefix Prefix, path string, token any) error {
+		address, check := at.Field().Address()
 		if !check.OK() {
-			walkErr = fmt.Errorf("composition: locate declaration: %s", check.Why())
-			return
-		}
-		field, check := location.Resolve(target)
-		if !check.OK() {
-			walkErr = fmt.Errorf("composition: resolve declaration: %s", check.Why())
-			return
-		}
-		address, check := field.Address()
-		if !check.OK() {
-			walkErr = fmt.Errorf("composition: address declaration: %s", check.Why())
-			return
+			return fmt.Errorf("composition: address declaration: %s", check.Why())
 		}
 		if visit != nil {
-			if err := visit(Visit{Encounter: at, Token: token, Location: location, Address: address, Prefix: prefix, Path: path}); err != nil {
-				walkErr = fmt.Errorf("composition: visit declaration: %w", err)
+			if err := visit(Visit{
+				Encounter: at,
+				Token:     token,
+				Location:  at.Location(),
+				Address:   address,
+				Prefix:    prefix,
+				Path:      path,
+			}); err != nil {
+				return fmt.Errorf("composition: visit declaration: %w", err)
 			}
 		}
+		return nil
 	}
 	root = filepath.Clean(root)
-	err = nav.Survey(model, sail.ChartOrder, Prefix{Root: root, Base: filepath.Clean(base)},
-		sail.Select[*grammar.Junction]().Encounter(func(at sail.Encounter, prefix Prefix, token *grammar.Junction) Prefix {
+	return nav.Explore(model, target, sail.ChartOrder, Prefix{Root: root, Base: filepath.Clean(base)},
+		live.Select[*grammar.Junction]().Encounter(func(at live.Encounter, prefix Prefix, token *grammar.Junction) (Prefix, error) {
 			next := prefix
 			next.Base = filepath.Join(prefix.Base, token.Path.Get())
-			emit(at, prefix, next.Base, token)
-			return next
+			if err := emit(at, prefix, next.Base, token); err != nil {
+				return prefix, err
+			}
+			return next, nil
 		}),
-		sail.Select[grammar.Carrier]().Encounter(func(at sail.Encounter, prefix Prefix, token grammar.Carrier) Prefix {
-			emit(at, prefix, filepath.Join(prefix.Base, token.PathFeature().Get()), token)
-			return prefix
+		live.Select[grammar.Carrier]().Encounter(func(at live.Encounter, prefix Prefix, token grammar.Carrier) (Prefix, error) {
+			if err := emit(at, prefix, filepath.Join(prefix.Base, token.PathFeature().Get()), token); err != nil {
+				return prefix, err
+			}
+			return prefix, nil
 		}),
 	)
-	if walkErr != nil {
-		return walkErr
-	}
-	if err != nil {
-		return fmt.Errorf("composition: survey grammar: %w", err)
-	}
-	return nil
 }
