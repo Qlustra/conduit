@@ -68,18 +68,19 @@ func ensureCollectionRoot(root layout.EnsurerWithResult, ctx layout.Context) (la
 
 // Ensure projects the existing view onto disk, seeding before materialization.
 func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
-	w, err := newWalk(layout.OpEnsure, "ensure", ctx)
+	t, err := newTraversal(layout.OpEnsure, "ensure", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
 	if ctx.EnsurePolicy == policy.EnsureNone {
 		return layout.CompletionComplete, nil
 	}
-	w.EncounterHandler().Record[ensureNode]("Ensure", func(n ensureNode) (layout.ResultCode, error) {
+	var p pass
+	p.EncounterHandler().Record[ensureNode]("Ensure", func(n ensureNode) (layout.ResultCode, error) {
 		return ensureHandler(n, ctx)
 	})
 
-	collections := w.EncounterCollection()
+	collections := p.EncounterCollection()
 	collections.Record[ensureSeededCollection]("Ensure", func(c ensureSeededCollection) (layout.ResultCode, error) {
 		result, err := ensureCollectionRoot(c, ctx)
 		if err != nil {
@@ -102,5 +103,5 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 		return c.Seed(ctx)
 	})
 
-	return w.Execute(target)
+	return t.Run(target, p)
 }

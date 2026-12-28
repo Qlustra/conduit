@@ -50,12 +50,12 @@ func loadObservedNode(n loadObserver, ctx layout.Context) (layout.ResultCode, er
 
 // Load reads disk state into the cached view after preflight policy checks.
 func Load(target any, ctx layout.Context) (layout.Completion, error) {
-	exec, err := newExecution(layout.OpLoad, "load", ctx)
+	t, err := newTraversal(layout.OpLoad, "load", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
 
-	preflight := exec.Pass()
+	var preflight pass
 	preflight.EncounterNode().Guard[loadObserver]("Observe", func(n loadObserver) error {
 		o, err := n.Observe(ctx)
 		if err == nil && o.DiskState() == layout.DiskMissing && ctx.LoadStalePolicy == policy.LoadStaleFail {
@@ -63,7 +63,7 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		}
 		return err
 	}, func(n loadObserver, err error) {
-		exec.recordErr(n, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
+		t.recordErr(n, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
 	})
 	preflight.EncounterCollection().Guard[loadCollection]("Unaccounted", func(c loadCollection) error {
 		names, err := c.Unaccounted(ctx)
@@ -72,18 +72,18 @@ func Load(target any, ctx layout.Context) (layout.Completion, error) {
 		}
 		return err
 	}, func(c loadCollection, err error) {
-		exec.recordErr(c, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
+		t.recordErr(c, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err))
 	})
-	if err := preflight.ExecuteRaw(target); err != nil {
+	if err := t.RunRaw(target, preflight); err != nil {
 		return layout.CompletionIncomplete, fmt.Errorf("%w: %w", layout.ErrLoadPreflight, err)
 	}
 
-	apply := exec.Pass()
+	var apply pass
 	apply.EncounterNode().Record[loader]("Load", func(n loader) (layout.ResultCode, error) {
 		return loadContentNode(n, ctx)
 	})
 	apply.EncounterNode().Record[loadObserver]("Observe", func(n loadObserver) (layout.ResultCode, error) {
 		return loadObservedNode(n, ctx)
 	})
-	return apply.Execute(target)
+	return t.Run(target, apply)
 }

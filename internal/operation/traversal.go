@@ -15,10 +15,10 @@ import (
 	"github.com/qlustra/sail"
 )
 
-// execution owns shared state across one or more layout-tree passes of a single
-// deep operation: validated Context reporting, Completion state, and the shared
-// compiled Sail Navigator.
-type execution struct {
+// traversal owns one deep operation's execution over a live layout tree:
+// upfront Context policy validation, Reporter emission, Completion state,
+// and the shared compiled Sail Navigator.
+type traversal struct {
 	op       layout.Operation
 	name     string
 	reporter layout.Reporter
@@ -26,7 +26,7 @@ type execution struct {
 	nav      *sail.Navigator[grammar.Layout]
 }
 
-func newExecution(op layout.Operation, name string, ctx layout.Context) (*execution, error) {
+func newTraversal(op layout.Operation, name string, ctx layout.Context) (*traversal, error) {
 	if err := ctx.ValidateFor(op); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -34,7 +34,7 @@ func newExecution(op layout.Operation, name string, ctx layout.Context) (*execut
 	if err != nil {
 		return nil, fmt.Errorf("%s: compile grammar: %w", name, err)
 	}
-	return &execution{
+	return &traversal{
 		op:       op,
 		name:     name,
 		reporter: ctx.Reporter,
@@ -43,28 +43,15 @@ func newExecution(op layout.Operation, name string, ctx layout.Context) (*execut
 	}, nil
 }
 
-func newWalk(op layout.Operation, name string, ctx layout.Context) (*walk, error) {
-	exec, err := newExecution(op, name, ctx)
-	if err != nil {
-		return nil, err
-	}
-	return exec.Pass(), nil
-}
-
-// Pass creates a fresh traversal pass attached to this execution.
-func (e *execution) Pass() *walk {
-	return &walk{exec: e}
-}
-
-func (e *execution) okCode() layout.ResultCode {
-	if e.op == layout.OpValidate {
+func (t *traversal) okCode() layout.ResultCode {
+	if t.op == layout.OpValidate {
 		return layout.ValidateOK
 	}
 	return layout.EffectApplied
 }
 
-func (e *execution) failCode() layout.ResultCode {
-	switch e.op {
+func (t *traversal) failCode() layout.ResultCode {
+	switch t.op {
 	case layout.OpEnsure:
 		return layout.EnsureFailed
 	case layout.OpValidate:
@@ -74,44 +61,44 @@ func (e *execution) failCode() layout.ResultCode {
 	}
 }
 
-func (e *execution) record(subject any, code layout.ResultCode, err error) {
+func (t *traversal) record(subject any, code layout.ResultCode, err error) {
 	if err != nil {
-		code = e.failCode()
+		code = t.failCode()
 	}
 	if err != nil || code.IsIncomplete() {
-		e.complete = layout.CompletionIncomplete
+		t.complete = layout.CompletionIncomplete
 	}
-	e.emit(subject, code, err)
+	t.emit(subject, code, err)
 }
 
-func (e *execution) recordErr(subject any, err error) {
-	code := e.okCode()
+func (t *traversal) recordErr(subject any, err error) {
+	code := t.okCode()
 	if err != nil {
-		code = e.failCode()
-		e.complete = layout.CompletionIncomplete
+		code = t.failCode()
+		t.complete = layout.CompletionIncomplete
 	}
-	e.emit(subject, code, err)
+	t.emit(subject, code, err)
 }
 
-func (e *execution) recordPath(path string, code layout.ResultCode, err error) {
+func (t *traversal) recordPath(path string, code layout.ResultCode, err error) {
 	if err != nil || code.IsIncomplete() {
-		e.complete = layout.CompletionIncomplete
+		t.complete = layout.CompletionIncomplete
 	}
-	if e.reporter == nil {
+	if t.reporter == nil {
 		return
 	}
-	e.reporter.Record(layout.Entry{Op: e.op, Path: path, Result: code, Err: err})
+	t.reporter.Record(layout.Entry{Op: t.op, Path: path, Result: code, Err: err})
 }
 
-func (e *execution) emit(subject any, code layout.ResultCode, err error) {
-	if e.reporter == nil {
+func (t *traversal) emit(subject any, code layout.ResultCode, err error) {
+	if t.reporter == nil {
 		return
 	}
 	path, ok := subject.(layout.Pather)
 	if !ok {
 		return
 	}
-	e.reporter.Record(layout.Entry{Op: e.op, Path: path.Path(), Result: code, Err: err})
+	t.reporter.Record(layout.Entry{Op: t.op, Path: path.Path(), Result: code, Err: err})
 }
 
 type liveNode struct {
@@ -122,20 +109,19 @@ type liveNode struct {
 type encounterRoute struct {
 	validate func() error
 	match    func(reflect.Type) bool
-	run      func(liveNode) error
+	run      func(*traversal, liveNode) error
 }
 
-// encounters owns ordered first-match capability handlers for one node category
-// (all Carrier nodes, non-Collection leaf Handlers, or Collections).
+// encounters holds ordered first-match capability handlers for one node
+// category (all Carrier nodes, non-Collection leaf Handlers, or Collections).
 type encounters struct {
-	exec   *execution
 	routes []*encounterRoute
 }
 
-func (g *encounters) dispatch(n liveNode) error {
+func (g *encounters) dispatch(t *traversal, n liveNode) error {
 	for _, r := range g.routes {
 		if r.match(n.typ) {
-			return r.run(n)
+			return r.run(t, n)
 		}
 	}
 	return nil
@@ -146,11 +132,11 @@ func (g *encounters) dispatch(n liveNode) error {
 func (g *encounters) Apply[C any](label string, fn func(C) error) {
 	g.routes = append(g.routes, &encounterRoute{
 		validate: validateInterface[C],
-		match:    func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() },
-		run: func(n liveNode) error {
+		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
+		run: func(t *traversal, n liveNode) error {
 			subject, entered, err := invoke[C](n, label, fn)
 			if entered {
-				g.exec.recordErr(subject, err)
+				t.recordErr(subject, err)
 			}
 			return err
 		},
@@ -162,8 +148,8 @@ func (g *encounters) Apply[C any](label string, fn func(C) error) {
 func (g *encounters) ApplyIf[C any](label string, fn func(C) (bool, error)) {
 	g.routes = append(g.routes, &encounterRoute{
 		validate: validateInterface[C],
-		match:    func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() },
-		run: func(n liveNode) error {
+		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
+		run: func(t *traversal, n liveNode) error {
 			applied := false
 			subject, entered, err := invoke[C](n, label, func(c C) error {
 				var callErr error
@@ -171,7 +157,7 @@ func (g *encounters) ApplyIf[C any](label string, fn func(C) (bool, error)) {
 				return callErr
 			})
 			if entered && (applied || err != nil) {
-				g.exec.recordErr(subject, err)
+				t.recordErr(subject, err)
 			}
 			return err
 		},
@@ -179,12 +165,12 @@ func (g *encounters) ApplyIf[C any](label string, fn func(C) (bool, error)) {
 }
 
 // Record registers a capability returning its own ResultCode, folding
-// ResultCode.IsIncomplete() and errors/panics into execution Completion.
+// ResultCode.IsIncomplete() and errors/panics into traversal Completion.
 func (g *encounters) Record[C any](label string, fn func(C) (layout.ResultCode, error)) {
 	g.routes = append(g.routes, &encounterRoute{
 		validate: validateInterface[C],
-		match:    func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() },
-		run: func(n liveNode) error {
+		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
+		run: func(t *traversal, n liveNode) error {
 			var code layout.ResultCode
 			subject, entered, err := invoke[C](n, label, func(c C) error {
 				var callErr error
@@ -192,7 +178,7 @@ func (g *encounters) Record[C any](label string, fn func(C) (layout.ResultCode, 
 				return callErr
 			})
 			if entered {
-				g.exec.record(subject, code, err)
+				t.record(subject, code, err)
 			}
 			return err
 		},
@@ -204,11 +190,11 @@ func (g *encounters) Record[C any](label string, fn func(C) (layout.ResultCode, 
 func (g *encounters) Guard[C any](label string, fn func(C) error, onErr func(C, error)) {
 	g.routes = append(g.routes, &encounterRoute{
 		validate: validateInterface[C],
-		match:    func(t reflect.Type) bool { return inspect.Satisfies[C](t).OK() },
-		run: func(n liveNode) error {
+		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
+		run: func(t *traversal, n liveNode) error {
 			subject, entered, err := invoke[C](n, label, fn)
 			if entered && err != nil {
-				g.exec.complete = layout.CompletionIncomplete
+				t.complete = layout.CompletionIncomplete
 				if onErr != nil {
 					onErr(subject, err)
 				}
@@ -220,14 +206,13 @@ func (g *encounters) Guard[C any](label string, fn func(C) error, onErr func(C, 
 
 type memberGate struct {
 	validate func() error
-	allow    func(liveNode, string) (bool, error)
+	allow    func(*traversal, liveNode, string) (bool, error)
 }
 
-// walk executes one fail-fast ChartOrder pass over a live layout tree by
-// composing Sail's compiled Navigator with direct-root entry and cached
-// Collection recursion.
-type walk struct {
-	exec        *execution
+// pass is a pure, passive specification of encounter handlers for one
+// ChartOrder traversal pass. It holds no traversal state and is executed by
+// traversal.Run or traversal.RunRaw.
+type pass struct {
 	nodes       *encounters
 	handlers    *encounters
 	collections *encounters
@@ -236,36 +221,36 @@ type walk struct {
 
 // EncounterNode returns the encounter group for every Carrier node (leaf
 // Handlers and Collection roots alike).
-func (w *walk) EncounterNode() *encounters {
-	if w.nodes == nil {
-		w.nodes = &encounters{exec: w.exec}
+func (p *pass) EncounterNode() *encounters {
+	if p.nodes == nil {
+		p.nodes = &encounters{}
 	}
-	return w.nodes
+	return p.nodes
 }
 
 // EncounterHandler returns the encounter group for non-Collection leaf Handlers.
-func (w *walk) EncounterHandler() *encounters {
-	if w.handlers == nil {
-		w.handlers = &encounters{exec: w.exec}
+func (p *pass) EncounterHandler() *encounters {
+	if p.handlers == nil {
+		p.handlers = &encounters{}
 	}
-	return w.handlers
+	return p.handlers
 }
 
 // EncounterCollection returns the encounter group for Collections, dispatched
 // before cached-member descent.
-func (w *walk) EncounterCollection() *encounters {
-	if w.collections == nil {
-		w.collections = &encounters{exec: w.exec}
+func (p *pass) EncounterCollection() *encounters {
+	if p.collections == nil {
+		p.collections = &encounters{}
 	}
-	return w.collections
+	return p.collections
 }
 
 // EncounterMember registers a descent gate for cached members of matching
 // Collections. Non-matching Collections descend into all cached members.
-func (w *walk) EncounterMember[C any](label string, allow func(C, string) (bool, error)) {
-	w.member = &memberGate{
+func (p *pass) EncounterMember[C any](label string, allow func(C, string) (bool, error)) {
+	p.member = &memberGate{
 		validate: validateInterface[C],
-		allow: func(n liveNode, name string) (bool, error) {
+		allow: func(t *traversal, n liveNode, name string) (bool, error) {
 			selected := true
 			subject, entered, err := invoke[C](n, label, func(c C) error {
 				var callErr error
@@ -273,9 +258,9 @@ func (w *walk) EncounterMember[C any](label string, allow func(C, string) (bool,
 				return callErr
 			})
 			if entered && err != nil {
-				w.exec.complete = layout.CompletionIncomplete
-				if p, ok := any(subject).(layout.Pather); ok {
-					w.exec.recordPath(filepath.Join(p.Path(), name), w.exec.failCode(), err)
+				t.complete = layout.CompletionIncomplete
+				if pather, ok := any(subject).(layout.Pather); ok {
+					t.recordPath(filepath.Join(pather.Path(), name), t.failCode(), err)
 				}
 			}
 			return selected, err
@@ -283,35 +268,36 @@ func (w *walk) EncounterMember[C any](label string, allow func(C, string) (bool,
 	}
 }
 
-// Execute runs the pass and wraps any execution error with the operation name.
-func (w *walk) Execute(target any) (layout.Completion, error) {
-	if err := w.ExecuteRaw(target); err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("%s: %w", w.exec.name, err)
+// Run executes p against target and wraps any execution error with the
+// operation name.
+func (t *traversal) Run(target any, p pass) (layout.Completion, error) {
+	if err := t.RunRaw(target, p); err != nil {
+		return layout.CompletionIncomplete, fmt.Errorf("%s: %w", t.name, err)
 	}
-	return w.exec.complete, nil
+	return t.complete, nil
 }
 
-// ExecuteRaw validates encounter configuration and runs the pass without
-// wrapping the returned error.
-func (w *walk) ExecuteRaw(target any) error {
-	if err := validateGroup("node", w.nodes); err != nil {
+// RunRaw validates encounter configuration on p and traverses target fail-fast
+// in ChartOrder without wrapping the returned error.
+func (t *traversal) RunRaw(target any, p pass) error {
+	if err := validateGroup("node", p.nodes); err != nil {
 		return err
 	}
-	if err := validateGroup("handler", w.handlers); err != nil {
+	if err := validateGroup("handler", p.handlers); err != nil {
 		return err
 	}
-	if err := validateGroup("collection", w.collections); err != nil {
+	if err := validateGroup("collection", p.collections); err != nil {
 		return err
 	}
-	if w.member != nil {
-		if err := w.member.validate(); err != nil {
+	if p.member != nil {
+		if err := p.member.validate(); err != nil {
 			return fmt.Errorf("member configuration: %w", err)
 		}
 	}
-	return w.run(target)
+	return t.walk(target, p)
 }
 
-func (w *walk) run(target any) error {
+func (t *traversal) walk(target any, p pass) error {
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("target must be a non-nil pointer to a struct")
@@ -321,26 +307,26 @@ func (w *walk) run(target any) error {
 		if !check.OK() {
 			return fmt.Errorf("capture member: %s", check.Why())
 		}
-		return w.handle(liveNode{value: value, typ: v.Type()})
+		return t.handle(liveNode{value: value, typ: v.Type()}, p)
 	}
-	model, err := w.exec.nav.Populate(reflect.Zero(v.Type().Elem()).Interface())
+	model, err := t.nav.Populate(reflect.Zero(v.Type().Elem()).Interface())
 	if err != nil {
 		return fmt.Errorf("populate grammar: %w", err)
 	}
 	var first error
-	err = w.exec.nav.Survey(model, sail.ChartOrder, struct{}{},
-		sail.Select[grammar.Carrier]().Encounter(func(_ sail.Encounter, p struct{}, token grammar.Carrier) struct{} {
+	err = t.nav.Survey(model, sail.ChartOrder, struct{}{},
+		sail.Select[grammar.Carrier]().Encounter(func(_ sail.Encounter, s struct{}, token grammar.Carrier) struct{} {
 			if first == nil {
 				var n liveNode
 				n, first = resolveNode(target, token)
 				if first == nil {
-					first = w.handle(n)
+					first = t.handle(n, p)
 				}
 				if first != nil {
 					first = fmt.Errorf("field path %q: %w", token.PathFeature().Get(), first)
 				}
 			}
-			return p
+			return s
 		}),
 	)
 	if first != nil {
@@ -352,32 +338,32 @@ func (w *walk) run(target any) error {
 	return nil
 }
 
-func (w *walk) handle(n liveNode) error {
+func (t *traversal) handle(n liveNode, p pass) error {
 	isCarrier := carrier.IsCarrierType(n.typ)
 	isCollection := inspect.Satisfies[carrier.Collection](n.typ).OK()
 
-	if isCarrier && w.nodes != nil {
-		if err := w.nodes.dispatch(n); err != nil {
+	if isCarrier && p.nodes != nil {
+		if err := p.nodes.dispatch(t, n); err != nil {
 			return err
 		}
 	}
-	if isCarrier && !isCollection && w.handlers != nil {
-		if err := w.handlers.dispatch(n); err != nil {
+	if isCarrier && !isCollection && p.handlers != nil {
+		if err := p.handlers.dispatch(t, n); err != nil {
 			return err
 		}
 	}
 	if !isCollection {
 		return nil
 	}
-	if w.collections != nil {
-		if err := w.collections.dispatch(n); err != nil {
+	if p.collections != nil {
+		if err := p.collections.dispatch(t, n); err != nil {
 			return err
 		}
 	}
 	_, _, err := invoke[carrier.Collection](n, "WalkMembers", func(c carrier.Collection) error {
 		return carrier.WalkMembers(c, func(name string, member any) error {
-			if w.member != nil {
-				selected, err := w.member.allow(n, name)
+			if p.member != nil {
+				selected, err := p.member.allow(t, n, name)
 				if err != nil {
 					return err
 				}
@@ -385,7 +371,7 @@ func (w *walk) handle(n liveNode) error {
 					return nil
 				}
 			}
-			return w.run(member)
+			return t.walk(member, p)
 		})
 	})
 	return err

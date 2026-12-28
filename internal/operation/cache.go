@@ -13,65 +13,64 @@ func addSeedEncounters(g *encounters, ctx layout.Context) {
 	})
 }
 
-func configureSeed(w *walk, ctx layout.Context) {
-	addSeedEncounters(w.EncounterHandler(), ctx)
-	addSeedEncounters(w.EncounterCollection(), ctx)
+func seedPass(ctx layout.Context) pass {
+	var p pass
+	addSeedEncounters(p.EncounterHandler(), ctx)
+	addSeedEncounters(p.EncounterCollection(), ctx)
+	return p
 }
 
-func configureClear(w *walk) {
+func clearPass() pass {
+	var p pass
 	clear := func(n layout.ContentClearer) error {
 		n.ClearContents()
 		return nil
 	}
-	w.EncounterHandler().Apply[layout.ContentClearer]("ClearContents", clear)
-	w.EncounterCollection().Apply[layout.ContentClearer]("ClearContents", clear)
+	p.EncounterHandler().Apply[layout.ContentClearer]("ClearContents", clear)
+	p.EncounterCollection().Apply[layout.ContentClearer]("ClearContents", clear)
+	return p
 }
 
 // Seed populates empty cached content and seeds collections before descending.
 func Seed(target any, ctx layout.Context) (layout.Completion, error) {
-	w, err := newWalk(layout.OpSeed, "seed", ctx)
+	t, err := newTraversal(layout.OpSeed, "seed", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
-	configureSeed(w, ctx)
-	return w.Execute(target)
+	return t.Run(target, seedPass(ctx))
 }
 
 // Clear clears cached content on handlers and collections without changing membership.
 func Clear(target any, ctx layout.Context) (layout.Completion, error) {
-	w, err := newWalk(layout.OpClear, "clear", ctx)
+	t, err := newTraversal(layout.OpClear, "clear", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
-	configureClear(w)
-	return w.Execute(target)
+	return t.Run(target, clearPass())
 }
 
 // Empty clears cached membership on collections without mutating disk.
 func Empty(target any, ctx layout.Context) (layout.Completion, error) {
-	w, err := newWalk(layout.OpEmpty, "empty", ctx)
+	t, err := newTraversal(layout.OpEmpty, "empty", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
-	w.EncounterCollection().Apply[emptier]("Empty", func(c emptier) error {
+	var p pass
+	p.EncounterCollection().Apply[emptier]("Empty", func(c emptier) error {
 		c.Empty()
 		return nil
 	})
-	return w.Execute(target)
+	return t.Run(target, p)
 }
 
 // Reset clears cached content across the topology, then seeds it in a second pass.
 func Reset(target any, ctx layout.Context) (layout.Completion, error) {
-	exec, err := newExecution(layout.OpReset, "reset", ctx)
+	t, err := newTraversal(layout.OpReset, "reset", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
-	clearPass := exec.Pass()
-	configureClear(clearPass)
-	if _, err := clearPass.Execute(target); err != nil {
+	if _, err := t.Run(target, clearPass()); err != nil {
 		return layout.CompletionIncomplete, err
 	}
-	seedPass := exec.Pass()
-	configureSeed(seedPass, ctx)
-	return seedPass.Execute(target)
+	return t.Run(target, seedPass(ctx))
 }

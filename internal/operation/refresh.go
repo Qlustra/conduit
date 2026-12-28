@@ -49,7 +49,7 @@ func refreshHandlerContent(n loader, ctx layout.Context) (layout.ResultCode, err
 	return result, err
 }
 
-func refreshCollectionMembers(c refreshCollection, ctx layout.Context, reporter layout.Reporter) error {
+func refreshCollectionMembers(c refreshCollection, ctx layout.Context) error {
 	if _, err := c.Observe(ctx); err != nil {
 		return err
 	}
@@ -59,8 +59,8 @@ func refreshCollectionMembers(c refreshCollection, ctx layout.Context, reporter 
 		if member.Err != nil {
 			memberFailure = true
 		}
-		if reporter != nil {
-			reporter.Record(layout.Entry{
+		if ctx.Reporter != nil {
+			ctx.Reporter.Record(layout.Entry{
 				Op:                layout.OpRefresh,
 				Path:              filepath.Join(c.Path(), member.Name),
 				Result:            refreshMemberCode(member.Action),
@@ -78,31 +78,32 @@ func refreshCollectionMembers(c refreshCollection, ctx layout.Context, reporter 
 
 // Refresh reconciles membership and observations, optionally loading content.
 func Refresh(target any, ctx layout.Context) (layout.Completion, error) {
-	w, err := newWalk(layout.OpRefresh, "refresh", ctx)
+	t, err := newTraversal(layout.OpRefresh, "refresh", ctx)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
+	var p pass
 	if ctx.RefreshContentPolicy == policy.RefreshContentOn {
 		loadCtx := ctx
 		loadCtx.LoadStalePolicy = policy.LoadStaleIgnore
-		w.EncounterHandler().Record[loader]("Load", func(n loader) (layout.ResultCode, error) {
+		p.EncounterHandler().Record[loader]("Load", func(n loader) (layout.ResultCode, error) {
 			return refreshHandlerContent(n, loadCtx)
 		})
 	}
-	w.EncounterHandler().Apply[loadObserver]("Observe", func(n loadObserver) error {
+	p.EncounterHandler().Apply[loadObserver]("Observe", func(n loadObserver) error {
 		_, err := n.Observe(ctx)
 		return err
 	})
-	w.EncounterCollection().Guard[refreshCollection]("RefreshMembers", func(c refreshCollection) error {
-		return refreshCollectionMembers(c, ctx, w.exec.reporter)
+	p.EncounterCollection().Guard[refreshCollection]("RefreshMembers", func(c refreshCollection) error {
+		return refreshCollectionMembers(c, ctx)
 	}, func(c refreshCollection, err error) {
 		var reported memberReportedError
 		if !errors.As(err, &reported) {
-			w.exec.recordErr(c, err)
+			t.recordErr(c, err)
 		}
 	})
-	w.EncounterMember[refreshSelector]("MemberEligible", func(c refreshSelector, name string) (bool, error) {
+	p.EncounterMember[refreshSelector]("MemberEligible", func(c refreshSelector, name string) (bool, error) {
 		return c.MemberEligible(name), nil
 	})
-	return w.Execute(target)
+	return t.Run(target, p)
 }

@@ -56,19 +56,19 @@ type diskChildPopulation interface {
 	Put(string, *child) error
 }
 
-func testSeedWalk(t *testing.T) *walk {
+func testTraversal(t *testing.T) *traversal {
 	t.Helper()
-	w, err := newWalk(layout.OpSeed, "seed", layout.Context{})
+	tr, err := newTraversal(layout.OpSeed, "seed", layout.Context{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return w
+	return tr
 }
 
 func runSeed(target any) error { _, err := Seed(target, layout.Context{}); return err }
 
-func attachTestSeed(w *walk) {
-	w.EncounterNode().Apply[layout.Seeder]("Seed", func(s layout.Seeder) error {
+func attachTestSeed(p *pass) {
+	p.EncounterNode().Apply[layout.Seeder]("Seed", func(s layout.Seeder) error {
 		return s.Seed(layout.Context{})
 	})
 }
@@ -119,16 +119,16 @@ func TestPopulationReachesNestedSource(t *testing.T) {
 	added.File.Name = "added"
 	var sources []any
 	calls = nil
-	w := testSeedWalk(t)
-	attachTestSeed(w)
-	w.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
+	var p pass
+	attachTestSeed(&p)
+	p.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
 		sources = append(sources, col)
 		if col == &nested.Children {
 			return nested.Children.Put("added", added)
 		}
 		return nil
 	})
-	if err := w.ExecuteRaw(&c); err != nil {
+	if err := testTraversal(t).RunRaw(&c, p); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(sources, []any{&c.Outer, &nested.Children}) || !reflect.DeepEqual(calls, []string{"added"}) || added.File.Value != "default" {
@@ -141,12 +141,12 @@ func TestTypedPopulation(t *testing.T) {
 		Children layout.Slot[child] `conduit:"dir-slot" path:"children"`
 	}
 	added := &child{}
-	w := testSeedWalk(t)
-	attachTestSeed(w)
-	w.EncounterCollection().Apply[childPopulation]("population", func(p childPopulation) error {
-		return p.Put("new", added)
+	var p pass
+	attachTestSeed(&p)
+	p.EncounterCollection().Apply[childPopulation]("population", func(pop childPopulation) error {
+		return pop.Put("new", added)
 	})
-	if err := w.ExecuteRaw(&c); err != nil || added.File.Value != "default" {
+	if err := testTraversal(t).RunRaw(&c, p); err != nil || added.File.Value != "default" {
 		t.Fatalf("population: %v, value %q", err, added.File.Value)
 	}
 }
@@ -233,9 +233,9 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 	m.File.Name = "inserted"
 	calls = nil
 	populations := 0
-	w := testSeedWalk(t)
-	attachTestSeed(w)
-	w.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
+	var p pass
+	attachTestSeed(&p)
+	p.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
 		populations++
 		if col != &c.First {
 			t.Fatal("later population invoked")
@@ -245,7 +245,7 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 		}
 		return failure
 	})
-	err := w.ExecuteRaw(&c)
+	err := testTraversal(t).RunRaw(&c, p)
 	if !errors.Is(err, failure) || populations != 1 || len(calls) != 0 {
 		t.Fatalf("err %v populations %d calls %v", err, populations, calls)
 	}
@@ -268,16 +268,16 @@ func TestLocalFailureSuppressesLaterPopulation(t *testing.T) {
 	}
 	calls = nil
 	populations := 0
-	w := testSeedWalk(t)
-	attachTestSeed(w)
-	w.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
+	var p pass
+	attachTestSeed(&p)
+	p.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
 		populations++
 		if col != &c.Files {
 			t.Fatal("later source populated")
 		}
 		return nil
 	})
-	err := w.ExecuteRaw(&c)
+	err := testTraversal(t).RunRaw(&c, p)
 	if !errors.Is(err, failure) || populations != 1 || !reflect.DeepEqual(calls, []string{"failure"}) {
 		t.Fatalf("err %v populations %d calls %v", err, populations, calls)
 	}
@@ -347,8 +347,8 @@ func TestPopulationContrast(t *testing.T) {
 	if c.Dirs.Len() != 1 {
 		t.Fatal("cached traversal populated")
 	}
-	w := testSeedWalk(t)
-	w.EncounterCollection().Apply[diskChildPopulation]("population", func(s diskChildPopulation) error {
+	var p pass
+	p.EncounterCollection().Apply[diskChildPopulation]("population", func(s diskChildPopulation) error {
 		entries, err := os.ReadDir(s.Path())
 		if err != nil {
 			return err
@@ -371,7 +371,7 @@ func TestPopulationContrast(t *testing.T) {
 		}
 		return nil
 	})
-	if err := w.ExecuteRaw(&c); err != nil {
+	if err := testTraversal(t).RunRaw(&c, p); err != nil {
 		t.Fatal(err)
 	}
 	n, ok := c.Dirs.Get("new")
@@ -404,10 +404,10 @@ func TestInvalidAndPopulationError(t *testing.T) {
 		t.Fatal("nil member accepted")
 	}
 	calls = nil
-	w := testSeedWalk(t)
-	attachTestSeed(w)
-	w.EncounterCollection().Apply[carrier.Collection]("population", func(carrier.Collection) error { return failure })
-	err := w.ExecuteRaw(&c)
+	var p pass
+	attachTestSeed(&p)
+	p.EncounterCollection().Apply[carrier.Collection]("population", func(carrier.Collection) error { return failure })
+	err := testTraversal(t).RunRaw(&c, p)
 	if !errors.Is(err, failure) || !reflect.DeepEqual(calls, []string{"", ""}) {
 		t.Fatalf("failure %v calls %v", err, calls)
 	}
