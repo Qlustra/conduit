@@ -1,6 +1,12 @@
 package layout
 
-import "fmt"
+import (
+	"bytes"
+	"fmt"
+
+	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
+)
 
 // Format is a codec-backed typed file with explicit disk and memory state.
 //
@@ -233,4 +239,142 @@ func (f Format[T, C]) HasKnownMemoryState() bool {
 // the last load or sync.
 func (f Format[T, C]) IsDirty() bool {
 	return f.memory == MemoryDirty
+}
+
+func (Format[T, C]) ensureKind() policy.Ensure { return policy.EnsureStateful }
+
+// Ensure materializes cached content without invoking Seed.
+func (f *Format[T, C]) Ensure(ctx Context) error {
+	_, err := f.EnsureWithResult(ctx)
+	return err
+}
+
+// EnsureWithResult creates a missing backing file and accepts its observed baseline.
+func (f *Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
+		return EnsureFailed, err
+	}
+	if !ctx.EnsurePolicy.Has(f.ensureKind()) {
+		return EnsureSkippedPolicy, nil
+	}
+	o, err := f.Observe(ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if o.disk == DiskPresent {
+		return EffectAlreadySatisfied, nil
+	}
+	if err := validateWritePolicies(ctx); err != nil {
+		return EnsureFailed, err
+	}
+	var data []byte
+	if f.content != nil {
+		data, err = f.codec().Marshal(*f.content)
+		if err != nil {
+			return EnsureFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
+		}
+	}
+	created, err := fsys.CreateFileOnly(f.Path(), data, ctx.writeOptions())
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if !created {
+		return EffectAlreadySatisfied, nil
+	}
+	post, err := f.Observe(ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EnsureFailed, fmt.Errorf("created file missing during observation: %s", f.Path())
+	}
+	f.acceptBaseline(post)
+	f.markSynced()
+	return EnsureEnsured, nil
+}
+
+// Load observes and loads disk content according to ctx without accepting a baseline.
+func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
+	if err := validateLocalLoad(ctx); err != nil {
+		return EffectFailed, err
+	}
+	o, err := f.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if o.disk == DiskMissing {
+		return loadMissing(ctx, f.Path(), f.ClearContents)
+	}
+	data, err := readFileContent(f.Path())
+	if err != nil {
+		return EffectFailed, fmt.Errorf("load %s: %w", f.Path(), err)
+	}
+	if f.memory == MemoryDirty && f.content != nil {
+		intended, err := f.codec().Marshal(*f.content)
+		if err != nil {
+			return EffectFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
+		}
+		if !bytes.Equal(intended, data) {
+			result, err := loadConflict(ctx, f.Path())
+			if err != nil || result != EffectApplied {
+				return result, err
+			}
+		}
+	}
+	value, err := f.codec().Unmarshal(data)
+	if err != nil {
+		return EffectFailed, fmt.Errorf("decode %s: %w", f.Path(), err)
+	}
+	f.content = &value
+	f.memory = MemoryLoaded
+	return EffectApplied, nil
+}
+
+// Save writes cached typed content, or an empty file when content is absent.
+func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
+	if err := validateLocalSave(ctx); err != nil {
+		return EffectFailed, err
+	}
+	o, err := f.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	var data []byte
+	if f.content != nil {
+		data, err = f.codec().Marshal(*f.content)
+		if err != nil {
+			return EffectFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
+		}
+	}
+	if o.disk == DiskPresent {
+		disk, err := readFileContent(f.Path())
+		if err != nil {
+			return EffectFailed, err
+		}
+		if bytes.Equal(data, disk) {
+			f.acceptBaseline(o)
+			f.markSynced()
+			return EffectAlreadySatisfied, nil
+		}
+	}
+	result, err := saveMutationAllowed(ctx, f.Path(), f.Baseline(), o)
+	if err != nil || result != EffectApplied {
+		return result, err
+	}
+	if err := validateWritePolicies(ctx); err != nil {
+		return EffectFailed, err
+	}
+	if err := f.File.WriteBytes(data, ctx); err != nil {
+		return EffectFailed, err
+	}
+	post, err := f.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EffectFailed, fmt.Errorf("saved file missing during observation: %s", f.Path())
+	}
+	f.acceptBaseline(post)
+	f.markSynced()
+	return EffectApplied, nil
 }

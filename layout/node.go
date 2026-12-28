@@ -4,8 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
+	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // Node
@@ -204,4 +208,81 @@ func (n *node) ComposePath(path string) {
 	n.observationState = observationState{}
 	n.compositionAnchor = compositionAnchor{}
 	n.path = filepath.Clean(path)
+}
+
+type observationState struct{ current Observation }
+
+// Observation returns the latest successfully published evidence, without IO.
+func (n node) Observation() Observation { return n.current }
+
+func (n *node) applyObservation(o Observation) { n.current = o }
+func (n *node) applyPresenceObservation(kind expectedNodeKind, state DiskState) {
+	n.applyObservation(Observation{path: n.Path(), kind: kind, disk: state})
+}
+
+func (n *node) updateObservation(kind expectedNodeKind, ctx Context) (Observation, error) {
+	o, err := acquireObservation(n.Path(), kind, ctx)
+	if err == nil {
+		n.applyObservation(o)
+	}
+	return o, err
+}
+
+func (n node) validate(opts ValidateOptions, kind expectedNodeKind) error {
+	return guardPathMutation(n.Path(), opts.PathSafetyPolicy, kind)
+}
+
+// Unexported aliases hide embedded Carrier role witnesses, composition anchors,
+// and sealed collection stores from the public Handler surface while keeping
+// them compiler-sealed.
+type (
+	directoryRole  = carrier.DirectoryRole
+	fileRole       = carrier.FileRole
+	executableRole = carrier.ExecutableRole
+	formatRole     = carrier.FormatRole
+	templateRole   = carrier.TemplateRole
+	anyLinkRole    = carrier.AnyLinkRole
+	fileLinkRole   = carrier.FileLinkRole
+	dirLinkRole    = carrier.DirLinkRole
+	dirSlotRole    = carrier.DirSlotRole
+	fileSlotRole   = carrier.FileSlotRole
+	linkSlotRole   = carrier.LinkSlotRole
+
+	compositionAnchor  = binding.Anchor
+	memberStore[T any] = carrier.MemberStore[T]
+)
+
+func splitBaseExt(base string) (stem string, ext string) {
+	switch base {
+	case "", ".", "..":
+		return base, ""
+	}
+
+	if strings.HasPrefix(base, ".") && strings.Count(base, ".") == 1 {
+		return base, ""
+	}
+
+	ext = filepath.Ext(base)
+	return base[:len(base)-len(ext)], ext
+}
+
+type expectedNodeKind = fsys.Kind
+
+const (
+	expectFile = fsys.KindFile
+	expectDir  = fsys.KindDir
+	expectLink = fsys.KindLink
+)
+
+func guardPathMutation(path string, safety policy.PathSafety, kind expectedNodeKind) error {
+	_, err := fsys.Inspect(path, kind, safety)
+	return err
+}
+
+func guardPathParents(path string, safety policy.PathSafety) error {
+	return fsys.GuardParents(path, safety)
+}
+
+func guardNodeKind(path string, kind expectedNodeKind) error {
+	return fsys.GuardKind(path, kind)
 }
