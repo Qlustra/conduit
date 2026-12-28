@@ -3,7 +3,6 @@ package operation
 import (
 	"fmt"
 
-	"github.com/qlustra/conduit/internal/traversal"
 	"github.com/qlustra/conduit/layout"
 	"github.com/qlustra/conduit/policy"
 )
@@ -26,7 +25,7 @@ func seedable(subject any) bool {
 	return layout.HasDefault(subject)
 }
 
-func seedLeaf(subject any, ctx layout.Context) error {
+func seedHandler(subject any, ctx layout.Context) error {
 	if s, ok := subject.(layout.Seeder); ok {
 		return s.Seed(ctx)
 	}
@@ -34,7 +33,7 @@ func seedLeaf(subject any, ctx layout.Context) error {
 	return nil
 }
 
-func ensureLeaf(node ensureNode, ctx layout.Context) (layout.ResultCode, error) {
+func ensureHandler(node ensureNode, ctx layout.Context) (layout.ResultCode, error) {
 	if !ctx.AllowsEnsure(node) {
 		return layout.EnsureSkippedPolicy, nil
 	}
@@ -44,7 +43,7 @@ func ensureLeaf(node ensureNode, ctx layout.Context) (layout.ResultCode, error) 
 			return layout.EnsureFailed, err
 		}
 		if o.DiskState() == layout.DiskMissing {
-			if err := seedLeaf(node, ctx); err != nil {
+			if err := seedHandler(node, ctx); err != nil {
 				return layout.EnsureFailed, err
 			}
 		}
@@ -69,46 +68,39 @@ func ensureCollectionRoot(root layout.EnsurerWithResult, ctx layout.Context) (la
 
 // Ensure projects the existing view onto disk, seeding before materialization.
 func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
-	if err := ctx.ValidateFor(layout.OpEnsure); err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("ensure: %w", err)
+	w, err := newWalk(layout.OpEnsure, "ensure", ctx)
+	if err != nil {
+		return layout.CompletionIncomplete, err
 	}
 	if ctx.EnsurePolicy == policy.EnsureNone {
 		return layout.CompletionComplete, nil
 	}
-	t := newRunTracker(layout.OpEnsure, ctx)
-	var hooks traversal.Hooks
-	hooks.OnLeaf().MatchResult[ensureNode, layout.ResultCode]("Ensure", func(v traversal.HandlerVisit[ensureNode]) (layout.ResultCode, error) {
-		return ensureLeaf(v.Value, ctx)
-	}).Outcome(recordOutcome[ensureNode](t))
+	w.EncounterHandler().Record[ensureNode]("Ensure", func(n ensureNode) (layout.ResultCode, error) {
+		return ensureHandler(n, ctx)
+	})
 
-	collections := hooks.OnCollection()
-	collections.MatchResult[ensureSeededCollection, layout.ResultCode]("Ensure", func(v traversal.HandlerVisit[ensureSeededCollection]) (layout.ResultCode, error) {
-		result, err := ensureCollectionRoot(v.Value, ctx)
+	collections := w.EncounterCollection()
+	collections.Record[ensureSeededCollection]("Ensure", func(c ensureSeededCollection) (layout.ResultCode, error) {
+		result, err := ensureCollectionRoot(c, ctx)
 		if err != nil {
 			return result, err
 		}
-		if err := v.Value.Seed(ctx); err != nil {
+		if err := c.Seed(ctx); err != nil {
 			return layout.EnsureFailed, err
 		}
 		return result, nil
-	}).Outcome(recordOutcome[ensureSeededCollection](t))
-	collections.MatchResult[layout.EnsurerWithResult, layout.ResultCode]("Ensure", func(v traversal.HandlerVisit[layout.EnsurerWithResult]) (layout.ResultCode, error) {
-		result, err := ensureCollectionRoot(v.Value, ctx)
+	})
+	collections.Record[layout.EnsurerWithResult]("Ensure", func(c layout.EnsurerWithResult) (layout.ResultCode, error) {
+		result, err := ensureCollectionRoot(c, ctx)
 		if err != nil {
 			return result, err
 		}
-		layout.SeedDefault(v.Value)
+		layout.SeedDefault(c)
 		return result, nil
-	}).Outcome(recordOutcome[layout.EnsurerWithResult](t))
-	collections.MatchResult[layout.Seeder, layout.ResultCode]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) (layout.ResultCode, error) {
-		if err := v.Value.Seed(ctx); err != nil {
-			return layout.EnsureFailed, err
-		}
-		return layout.EffectApplied, nil
-	}).Outcome(recordOutcome[layout.Seeder](t))
+	})
+	collections.Apply[layout.Seeder]("Seed", func(c layout.Seeder) error {
+		return c.Seed(ctx)
+	})
 
-	if err := traversal.Run(target, hooks); err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("ensure: %w", err)
-	}
-	return t.complete, nil
+	return w.Execute(target)
 }

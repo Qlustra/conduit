@@ -1,83 +1,77 @@
 package operation
 
-import (
-	"fmt"
-
-	"github.com/qlustra/conduit/internal/traversal"
-	"github.com/qlustra/conduit/layout"
-)
+import "github.com/qlustra/conduit/layout"
 
 type emptier interface{ Empty() }
 
-func addSeedRoutes(lane *traversal.Lane, ctx layout.Context, t *runTracker) {
-	lane.Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
-		return v.Value.Seed(ctx)
-	}).Outcome(recordErrOutcome[layout.Seeder](t))
-	lane.MatchResult[any, layout.ResultCode]("default", func(v traversal.HandlerVisit[any]) (layout.ResultCode, error) {
-		if layout.SeedDefault(v.Value) {
-			return layout.EffectApplied, nil
-		}
-		return 0, nil
-	}).Outcome(recordOutcome[any](t))
+func addSeedEncounters(g *encounters, ctx layout.Context) {
+	g.Apply[layout.Seeder]("Seed", func(n layout.Seeder) error {
+		return n.Seed(ctx)
+	})
+	g.ApplyIf[any]("default", func(n any) (bool, error) {
+		return layout.SeedDefault(n), nil
+	})
 }
 
-func seedHooks(ctx layout.Context, t *runTracker) traversal.Hooks {
-	var hooks traversal.Hooks
-	addSeedRoutes(hooks.OnLeaf(), ctx, t)
-	addSeedRoutes(hooks.OnCollection(), ctx, t)
-	return hooks
+func configureSeed(w *walk, ctx layout.Context) {
+	addSeedEncounters(w.EncounterHandler(), ctx)
+	addSeedEncounters(w.EncounterCollection(), ctx)
 }
 
-func clearHooks(t *runTracker) traversal.Hooks {
-	var hooks traversal.Hooks
-	hooks.OnLeaf().Match[layout.ContentClearer]("ClearContents", func(v traversal.HandlerVisit[layout.ContentClearer]) error {
-		v.Value.ClearContents()
+func configureClear(w *walk) {
+	clear := func(n layout.ContentClearer) error {
+		n.ClearContents()
 		return nil
-	}).Outcome(recordErrOutcome[layout.ContentClearer](t))
-	hooks.OnCollection().Match[layout.ContentClearer]("ClearContents", func(v traversal.HandlerVisit[layout.ContentClearer]) error {
-		v.Value.ClearContents()
-		return nil
-	}).Outcome(recordErrOutcome[layout.ContentClearer](t))
-	return hooks
+	}
+	w.EncounterHandler().Apply[layout.ContentClearer]("ClearContents", clear)
+	w.EncounterCollection().Apply[layout.ContentClearer]("ClearContents", clear)
 }
 
 // Seed populates empty cached content and seeds collections before descending.
 func Seed(target any, ctx layout.Context) (layout.Completion, error) {
-	return runTracked(target, layout.OpSeed, "seed", ctx, func(t *runTracker) traversal.Hooks {
-		return seedHooks(ctx, t)
-	})
+	w, err := newWalk(layout.OpSeed, "seed", ctx)
+	if err != nil {
+		return layout.CompletionIncomplete, err
+	}
+	configureSeed(w, ctx)
+	return w.Execute(target)
 }
 
 // Clear clears cached content on handlers and collections without changing membership.
 func Clear(target any, ctx layout.Context) (layout.Completion, error) {
-	return runTracked(target, layout.OpClear, "clear", ctx, func(t *runTracker) traversal.Hooks {
-		return clearHooks(t)
-	})
+	w, err := newWalk(layout.OpClear, "clear", ctx)
+	if err != nil {
+		return layout.CompletionIncomplete, err
+	}
+	configureClear(w)
+	return w.Execute(target)
 }
 
 // Empty clears cached membership on collections without mutating disk.
 func Empty(target any, ctx layout.Context) (layout.Completion, error) {
-	return runTracked(target, layout.OpEmpty, "empty", ctx, func(t *runTracker) traversal.Hooks {
-		var hooks traversal.Hooks
-		hooks.OnCollection().Match[emptier]("Empty", func(v traversal.HandlerVisit[emptier]) error {
-			v.Value.Empty()
-			return nil
-		}).Outcome(recordErrOutcome[emptier](t))
-		return hooks
+	w, err := newWalk(layout.OpEmpty, "empty", ctx)
+	if err != nil {
+		return layout.CompletionIncomplete, err
+	}
+	w.EncounterCollection().Apply[emptier]("Empty", func(c emptier) error {
+		c.Empty()
+		return nil
 	})
+	return w.Execute(target)
 }
 
 // Reset clears cached content across the topology, then seeds it in a second pass.
 func Reset(target any, ctx layout.Context) (layout.Completion, error) {
-	if err := ctx.ValidateFor(layout.OpReset); err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("reset: %w", err)
+	exec, err := newExecution(layout.OpReset, "reset", ctx)
+	if err != nil {
+		return layout.CompletionIncomplete, err
 	}
-	t := newRunTracker(layout.OpReset, ctx)
-	if err := traversal.Run(target, clearHooks(t)); err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("reset: %w", err)
+	clearPass := exec.Pass()
+	configureClear(clearPass)
+	if _, err := clearPass.Execute(target); err != nil {
+		return layout.CompletionIncomplete, err
 	}
-	if err := traversal.Run(target, seedHooks(ctx, t)); err != nil {
-		return layout.CompletionIncomplete, fmt.Errorf("reset: %w", err)
-	}
-	return t.complete, nil
+	seedPass := exec.Pass()
+	configureSeed(seedPass, ctx)
+	return seedPass.Execute(target)
 }

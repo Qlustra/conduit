@@ -10,7 +10,6 @@ import (
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition"
-	"github.com/qlustra/conduit/internal/traversal"
 	"github.com/qlustra/conduit/layout"
 )
 
@@ -57,20 +56,20 @@ type diskChildPopulation interface {
 	Put(string, *child) error
 }
 
-func testEngine(t *testing.T) *traversal.Engine {
+func testSeedWalk(t *testing.T) *walk {
 	t.Helper()
-	engine, err := traversal.New()
+	w, err := newWalk(layout.OpSeed, "seed", layout.Context{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return engine
+	return w
 }
 
 func runSeed(target any) error { _, err := Seed(target, layout.Context{}); return err }
 
-func testSeedHooks(hooks *traversal.Hooks) {
-	hooks.OnAny().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
-		return v.Value.Seed(layout.Context{})
+func attachTestSeed(w *walk) {
+	w.EncounterNode().Apply[layout.Seeder]("Seed", func(s layout.Seeder) error {
+		return s.Seed(layout.Context{})
 	})
 }
 
@@ -120,17 +119,16 @@ func TestPopulationReachesNestedSource(t *testing.T) {
 	added.File.Name = "added"
 	var sources []any
 	calls = nil
-	var hooks traversal.Hooks
-	testSeedHooks(&hooks)
-	hooks.OnCollection().Match[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
-		sources = append(sources, v.Value)
-		if v.Value == &nested.Children {
+	w := testSeedWalk(t)
+	attachTestSeed(w)
+	w.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
+		sources = append(sources, col)
+		if col == &nested.Children {
 			return nested.Children.Put("added", added)
 		}
 		return nil
 	})
-	err := testEngine(t).Run(&c, hooks)
-	if err != nil {
+	if err := w.ExecuteRaw(&c); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(sources, []any{&c.Outer, &nested.Children}) || !reflect.DeepEqual(calls, []string{"added"}) || added.File.Value != "default" {
@@ -142,20 +140,13 @@ func TestTypedPopulation(t *testing.T) {
 	var c struct {
 		Children layout.Slot[child] `conduit:"dir-slot" path:"children"`
 	}
-	engine, err := traversal.New()
-	if err != nil {
-		t.Fatal(err)
-	}
 	added := &child{}
-	var hooks traversal.Hooks
-	hooks.OnAny().Match[layout.Seeder]("Seed", func(v traversal.HandlerVisit[layout.Seeder]) error {
-		return v.Value.Seed(layout.Context{})
+	w := testSeedWalk(t)
+	attachTestSeed(w)
+	w.EncounterCollection().Apply[childPopulation]("population", func(p childPopulation) error {
+		return p.Put("new", added)
 	})
-	hooks.OnCollection().Match[childPopulation]("population", func(v traversal.HandlerVisit[childPopulation]) error {
-		return v.Value.Put("new", added)
-	})
-	err = engine.Run(&c, hooks)
-	if err != nil || added.File.Value != "default" {
+	if err := w.ExecuteRaw(&c); err != nil || added.File.Value != "default" {
 		t.Fatalf("population: %v, value %q", err, added.File.Value)
 	}
 }
@@ -242,11 +233,11 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 	m.File.Name = "inserted"
 	calls = nil
 	populations := 0
-	var hooks traversal.Hooks
-	testSeedHooks(&hooks)
-	hooks.OnCollection().Match[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	w := testSeedWalk(t)
+	attachTestSeed(w)
+	w.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
 		populations++
-		if v.Value != &c.First {
+		if col != &c.First {
 			t.Fatal("later population invoked")
 		}
 		if err := c.First.Put("inserted", m); err != nil {
@@ -254,7 +245,7 @@ func TestPopulationFailureRetainsInsertionAndStops(t *testing.T) {
 		}
 		return failure
 	})
-	err := testEngine(t).Run(&c, hooks)
+	err := w.ExecuteRaw(&c)
 	if !errors.Is(err, failure) || populations != 1 || len(calls) != 0 {
 		t.Fatalf("err %v populations %d calls %v", err, populations, calls)
 	}
@@ -277,16 +268,16 @@ func TestLocalFailureSuppressesLaterPopulation(t *testing.T) {
 	}
 	calls = nil
 	populations := 0
-	var hooks traversal.Hooks
-	testSeedHooks(&hooks)
-	hooks.OnCollection().Match[carrier.Collection]("population", func(v traversal.HandlerVisit[carrier.Collection]) error {
+	w := testSeedWalk(t)
+	attachTestSeed(w)
+	w.EncounterCollection().Apply[carrier.Collection]("population", func(col carrier.Collection) error {
 		populations++
-		if v.Value != &c.Files {
+		if col != &c.Files {
 			t.Fatal("later source populated")
 		}
 		return nil
 	})
-	err := testEngine(t).Run(&c, hooks)
+	err := w.ExecuteRaw(&c)
 	if !errors.Is(err, failure) || populations != 1 || !reflect.DeepEqual(calls, []string{"failure"}) {
 		t.Fatalf("err %v populations %d calls %v", err, populations, calls)
 	}
@@ -356,9 +347,8 @@ func TestPopulationContrast(t *testing.T) {
 	if c.Dirs.Len() != 1 {
 		t.Fatal("cached traversal populated")
 	}
-	var hooks traversal.Hooks
-	hooks.OnCollection().Match[diskChildPopulation]("population", func(v traversal.HandlerVisit[diskChildPopulation]) error {
-		s := v.Value
+	w := testSeedWalk(t)
+	w.EncounterCollection().Apply[diskChildPopulation]("population", func(s diskChildPopulation) error {
 		entries, err := os.ReadDir(s.Path())
 		if err != nil {
 			return err
@@ -381,7 +371,7 @@ func TestPopulationContrast(t *testing.T) {
 		}
 		return nil
 	})
-	if err := testEngine(t).Run(&c, hooks); err != nil {
+	if err := w.ExecuteRaw(&c); err != nil {
 		t.Fatal(err)
 	}
 	n, ok := c.Dirs.Get("new")
@@ -414,10 +404,10 @@ func TestInvalidAndPopulationError(t *testing.T) {
 		t.Fatal("nil member accepted")
 	}
 	calls = nil
-	var hooks traversal.Hooks
-	testSeedHooks(&hooks)
-	hooks.OnCollection().Match[carrier.Collection]("population", func(traversal.HandlerVisit[carrier.Collection]) error { return failure })
-	err := testEngine(t).Run(&c, hooks)
+	w := testSeedWalk(t)
+	attachTestSeed(w)
+	w.EncounterCollection().Apply[carrier.Collection]("population", func(carrier.Collection) error { return failure })
+	err := w.ExecuteRaw(&c)
 	if !errors.Is(err, failure) || !reflect.DeepEqual(calls, []string{"", ""}) {
 		t.Fatalf("failure %v calls %v", err, calls)
 	}
