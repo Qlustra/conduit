@@ -5,8 +5,9 @@ relative to a root path and binds the corresponding filesystem handles or typed 
 
 In code, that usually means:
 
-- import `github.com/qlustra/conduit` for operations such as `ComposeLayout`
-- import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, and `TextTemplate[C]`
+- import `github.com/qlustra/conduit` for operations such as `ComposeLayout`, `Ensure`, `Load`, `Save`, and `Refresh`
+- import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `TextTemplate[C]`, `Context`, and `DefaultContext`
+- import `github.com/qlustra/conduit/policy` for policy values such as `policy.LoadStaleClear` or `policy.WriteAtomicReplace`
 - import `github.com/qlustra/conduit/formats` for `JSONFile[T]`, `YAMLFile[T]`, `TOMLFile[T]`, and `EnvFile`
 
 ## Defining a layout
@@ -141,17 +142,15 @@ Useful methods:
 
 Use `File` when you want raw bytes and do not need codec-backed state tracking.
 
-`layout.OpenPolicy` controls whether file open helpers require an existing file or add creation flags:
+`policy.Open` controls whether file open helpers require an existing file or add creation flags:
 
-- `OpenExisting` adds no creation flags.
-- `OpenOrCreate` adds `os.O_CREATE`.
-- `OpenOrCreateExclusive` adds `os.O_CREATE | os.O_EXCL`.
+- `policy.OpenExisting` adds no creation flags.
+- `policy.OpenOrCreate` adds `os.O_CREATE`.
+- `policy.OpenOrCreateExclusive` adds `os.O_CREATE | os.O_EXCL`.
 
 When creation is enabled, the open helpers create parent directories with `Context.DirMode`. Existing symlink leaves are rejected, and symlink parents follow `Context.PathSafetyPolicy`.
 
-The package-level helpers `layout.ConcatReaders`, `layout.ConcatBytes`, `layout.ConcatStrings`, `layout.TransformReader`, `layout.TransformBytes`, `layout.TransformString`, `layout.InspectReader`, `layout.InspectBytes`, `layout.InspectString`, `layout.MatchReader`, `layout.MatchBytes`, `layout.MatchString`, `layout.InspectTokensReader`, `layout.InspectTokensBytes`, `layout.InspectTokensString`, `layout.MatchTokensReader`, `layout.MatchTokensBytes`, `layout.MatchTokensString`, `layout.InspectLinesReader`, `layout.InspectLinesBytes`, `layout.InspectLinesString`, `layout.MatchLinesReader`, `layout.MatchLinesBytes`, `layout.MatchLinesString`, and the `layout.Hash*` functions are useful when you want the same processing behavior without writing through a `File` handle.
-
-Use `TokenOptions` when you want a different `bufio.Scanner` split function or need to raise the maximum token size for long lines or other large tokens.
+Use `TokenOptions` when you want a different `bufio.Scanner` split function or need to raise the maximum token size for long lines or other large tokens on `File.InspectTokens` / `File.MatchTokens`.
 
 `File.Fingerprint()` gives you a stateful scan loop without making `File` itself stateful:
 
@@ -189,10 +188,10 @@ if fp.Changed() {
 Mutating `File`, `Dir`, and `Exec` operations are type-strict: they expect the on-disk leaf to match the handle kind and reject symlink leaves instead of following them. `Link` is the type that intentionally manages symlink leaves.
 
 `Context.PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
-`DefaultContext` explicitly selects `layout.PathSafetyRejectSymlinkParents`; zero is unspecified.
-Select `layout.PathSafetyFollowSymlinks` only when following symlink parents is intentional.
+`layout.DefaultContext` explicitly selects `policy.RejectSymlinkParents`; zero is unspecified.
+Select `policy.FollowSymlinks` only when following symlink parents is intentional.
 
-Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `layout.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `layout.CopySymlinkFollow` or `layout.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `layout.PathSafetyFollowSymlinks` when destination symlink parents are intentional.
+Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `policy.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `policy.CopySymlinkFollow` or `policy.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `policy.FollowSymlinks` when destination symlink parents are intentional.
 
 ### `Exec`
 
@@ -321,8 +320,8 @@ All three slot kinds expose `MemberEvidence(name)` for the last complete collect
 cached member. Its boolean indicates membership; `DiskUnknown` means no evidence has been established for that member.
 `DiskMissing` means the member entry was absent, while `DiskPresent` and `Mode` retain the actual entry kind, including an
 ineligible kind. This is last-established evidence, not a live check or an observation of descendant handlers. Replacing
-or removing a member and rebinding the slot discard its evidence. The collection-level `ConduitRefreshMembers` hook is
-integration machinery; use root `conduit.Refresh` for deep population and observation.
+or removing a member and rebinding the slot discard its evidence. Collection-level `RefreshMembers`, `Unaccounted`, and
+`MemberEligible` reconcile membership for one slot; use root `conduit.Refresh` for deep population and observation.
 
 Slot item names must identify one direct child only. Empty names, absolute paths, `.` / `..`, and names containing path separators are rejected.
 
@@ -389,8 +388,6 @@ context/
 Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root and obtains or composes and caches the link item. It does not materialize the
-  link; set its target and call local `Ensure` or `Save` on the link node.
 - `Delete(name, ctx)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
 - `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
@@ -406,8 +403,7 @@ Use `LinkSlot[layout.Link]` when targets may vary between files and directories.
 
 Link slot item names follow the same direct-child restriction as `Slot[T]`.
 `Put(name, item)` stores the supplied `*T` and returns an error for nil; a rejected insertion leaves existing membership
-unchanged. The non-nil shared pointer, snapshot, and membership-lock guarantees described for `Slot[T]` apply here too;
-successful `Add` also returns a non-nil pointer.
+unchanged. The non-nil shared pointer, snapshot, and membership-lock guarantees described for `Slot[T]` apply here too.
 
 ## Composition rules
 

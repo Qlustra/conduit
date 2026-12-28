@@ -78,7 +78,7 @@ Notable behavior:
 - `DeleteIfExists` uses recursive removal
 - `Empty` rejects symlink roots and removes symlink children as entries without following them
 - mutating `Dir` operations reject symlink leaves; `Link` is the type that manages symlink entries intentionally
-- mutating `Dir` operations also reject symlink parents by default; set `Context.PathSafetyPolicy` to `PathSafetyFollowSymlinks` to opt in to path-following behavior
+- mutating `Dir` operations also reject symlink parents by default; set `Context.PathSafetyPolicy` to `policy.FollowSymlinks` to opt in to path-following behavior
 - `Exists` only checks current filesystem state; it does not validate that the path is a directory
 - `List` returns entries sorted by filename, matching `os.ReadDir`
 - `ParentDir` preserves compose-base metadata when the receiver belongs to a composed tree
@@ -125,15 +125,15 @@ Methods:
 - `Chtimes(atime, mtime time.Time, ctx Context) error`: applies `os.Chtimes` to the file path
 - `IsExecutable() bool`: reports whether the current target is an executable regular file
 - `Truncate(size int64, ctx Context) error`: resizes the file using `os.Truncate`
-- `OpenRead(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file read-only
-- `OpenWrite(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file write-only without truncating or appending
-- `OpenRewrite(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file write-only and truncates it
-- `OpenReadWrite(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file for reading and writing without truncating or appending
-- `OpenReadRewrite(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file for reading and writing and truncates it
-- `OpenAppend(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file write-only in append mode
-- `OpenReadAppend(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file read-write in append mode
-- `OpenRewriteAppend(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file write-only, truncates it, and appends writes
-- `OpenReadRewriteAppend(ctx Context, op OpenPolicy) (*os.File, error)`: opens the file read-write, truncates it, and appends writes
+- `OpenRead(ctx Context, op policy.Open) (*os.File, error)`: opens the file read-only
+- `OpenWrite(ctx Context, op policy.Open) (*os.File, error)`: opens the file write-only without truncating or appending
+- `OpenRewrite(ctx Context, op policy.Open) (*os.File, error)`: opens the file write-only and truncates it
+- `OpenReadWrite(ctx Context, op policy.Open) (*os.File, error)`: opens the file for reading and writing without truncating or appending
+- `OpenReadRewrite(ctx Context, op policy.Open) (*os.File, error)`: opens the file for reading and writing and truncates it
+- `OpenAppend(ctx Context, op policy.Open) (*os.File, error)`: opens the file write-only in append mode
+- `OpenReadAppend(ctx Context, op policy.Open) (*os.File, error)`: opens the file read-write in append mode
+- `OpenRewriteAppend(ctx Context, op policy.Open) (*os.File, error)`: opens the file write-only, truncates it, and appends writes
+- `OpenReadRewriteAppend(ctx Context, op policy.Open) (*os.File, error)`: opens the file read-write, truncates it, and appends writes
 - `OpenFile(ctx Context, flag int, perm os.FileMode) (*os.File, error)`: opens the file with explicit `os.OpenFile` flags and mode
 - `AppendReader(src io.Reader, ctx Context) error`: creates parent directories if needed and appends bytes read from a reader
 - `AppendBytes(data []byte, ctx Context) error`: creates parent directories if needed and appends raw bytes
@@ -182,14 +182,14 @@ Notable behavior:
 - `MatchIfExists` preserves `Match` behavior for present files but treats `os.ErrNotExist` as `false, nil`
 - token helpers use `bufio.Scanner`; use `TokenOptions` to override split behavior and maximum token size
 - line helpers are thin presets over token helpers using `bufio.ScanLines`
-- `Open*` helpers create parent directories only when the selected `OpenPolicy` adds `os.O_CREATE`
+- `Open*` helpers create parent directories only when the selected `policy.Open` adds `os.O_CREATE`
 - concurrent append calls rely on OS append mode for destination offset management, but no whole-call atomicity is guaranteed
 - `Concat*` and `Transform*` helpers buffer complete output before rewriting the destination, so failed reads or transforms leave the destination untouched
-- `WriteBytes` rewrites file contents directly by default; set `Context.WritePolicy` to `WriteAtomicReplace` for per-file atomic replacement
+- `WriteBytes` rewrites file contents directly by default; set `Context.WritePolicy` to `policy.WriteAtomicReplace` for per-file atomic replacement
 - atomic replacement stages temporary files in the system temp directory by default and fails rather than creating adjacent watcher noise when an atomic rename cannot be guaranteed
-- set `Context.TempFilePlacement` to `TempFileAdjacent` to opt into adjacent temp files, or `TempFileDir` plus `Context.TempDir` to use a specific staging directory
+- set `Context.TempFilePlacement` to `policy.TempAdjacent` to opt into adjacent temp files, or `policy.TempDir` plus `Context.TempDir` to use a specific staging directory
 - mutating `File` operations reject symlink leaves; `Link` is the type that manages symlink entries intentionally
-- mutating `File` operations reject symlink parents by default; set `Context.PathSafetyPolicy` to `PathSafetyFollowSymlinks` to opt in to path-following behavior
+- mutating `File` operations reject symlink parents by default; set `Context.PathSafetyPolicy` to `policy.FollowSymlinks` to opt in to path-following behavior
 - `IsExecutable` returns false for missing paths and non-regular filesystem entries
 - `CopyTo*` uses streamed I/O through `io.Copy`; it does not read the whole file into memory first
 - `Exists` only checks that some filesystem entry exists at the path
@@ -211,9 +211,9 @@ Description:
 
 Fields:
 
-- `Overwrite CopyOverwritePolicy`: controls whether an existing destination is rejected or replaced
-- `Symlinks CopySymlinkPolicy`: controls whether symlinks are preserved, followed, or rejected
-- `PathSafetyPolicy PathSafetyPolicy`: controls whether destination path resolution rejects symlink parents
+- `Overwrite policy.CopyOverwrite`: controls whether an existing destination is rejected or replaced
+- `Symlinks policy.CopySymlink`: controls whether symlinks are preserved, followed, or rejected
+- `PathSafetyPolicy policy.PathSafety`: controls whether destination path resolution rejects symlink parents
 - `PreserveMode bool`: when true, copies use source permission bits for new files and directories
 - `FileMode os.FileMode`: fallback file mode when `PreserveMode` is false
 - `DirMode os.FileMode`: fallback directory mode when `PreserveMode` is false
@@ -223,51 +223,7 @@ Notable behavior:
 - `DefaultCopyOptions` preserves source symlinks, preserves source modes, rejects symlink parents in destination paths, and fails when the destination already exists
 - select `DefaultCopyOptions` explicitly for the default profile; a zero path safety policy is invalid
 - when `PreserveMode` is false and a mode field is zero, copy falls back to `DefaultContext.FileMode` or `DefaultContext.DirMode`
-
-### `CopyOverwritePolicy`
-
-```go
-type CopyOverwritePolicy uint8
-```
-
-Constants:
-
-- `CopyOverwriteFail`: return an error when the destination path already exists
-- `CopyOverwriteReplace`: remove the existing destination path before copying
-
-### `CopySymlinkPolicy`
-
-```go
-type CopySymlinkPolicy uint8
-```
-
-Constants:
-
-- `CopySymlinkPreserve`: recreate symlinks as symlinks using the raw source target string
-- `CopySymlinkFollow`: copy the symlink target payload instead of the symlink entry
-- `CopySymlinkReject`: fail when a symlink is encountered
-
-### `OpenPolicy`
-
-```go
-type OpenPolicy uint8
-```
-
-Description:
-
-- creation policy used by `File` open helpers
-
-Constants:
-
-- `OpenExisting`: add no creation flags; the file must already exist unless the explicit open flags allow otherwise
-- `OpenOrCreate`: add `os.O_CREATE`
-- `OpenOrCreateExclusive`: add `os.O_CREATE | os.O_EXCL`
-
-Notable behavior:
-
-- `OpenRead`, `OpenWrite`, `OpenRewrite`, `OpenReadWrite`, `OpenReadRewrite`, `OpenAppend`, `OpenReadAppend`, `OpenRewriteAppend`, and `OpenReadRewriteAppend` combine their fixed access flags with the flags selected by `OpenPolicy`
-- `OpenFile` accepts explicit flags and is the lower-level escape hatch for open modes not covered by the named helpers
-- when the final flags include `os.O_CREATE`, parent directories are created with `Context.DirMode` before opening the file
+- see [Policy API](policy.md) for `policy.CopyOverwrite`, `policy.CopySymlink`, `policy.PathSafety`, and `policy.Open`
 
 ### `ConcatOptions`
 
@@ -284,7 +240,7 @@ type ConcatOptions struct {
 
 Description:
 
-- policy object for package-level and `File` concat helpers
+- configuration for `File.Concat*` helpers
 
 Fields:
 
@@ -297,7 +253,6 @@ Fields:
 
 Notable behavior:
 
-- package-level `Concat*` helpers return buffered output in memory
 - `File.Concat*` helpers write only after all inputs have been read and concatenated successfully
 
 ### `TransformFunc`
@@ -308,11 +263,10 @@ type TransformFunc func(dst io.Writer, src io.Reader) error
 
 Description:
 
-- streaming callback used by package-level and `File` transform helpers
+- streaming callback used by `File.Transform*` helpers
 
 Notable behavior:
 
-- package-level `Transform*` helpers buffer complete transformed output in memory and return it
 - `File.Transform*` helpers rewrite the destination only after the transform succeeds
 
 ### `FileFingerprint`
@@ -425,7 +379,7 @@ Methods:
 Notable behavior:
 
 - `Ensure` and `EnsureExecutable` apply `Context.ExecMode`, or `FileMode` with execute bits added when `ExecMode` is zero
-- mutating `Exec` operations reject symlink leaves and reject symlink parents by default; set `Context.PathSafetyPolicy` to `PathSafetyFollowSymlinks` to opt in to path-following behavior
+- mutating `Exec` operations reject symlink leaves and reject symlink parents by default; set `Context.PathSafetyPolicy` to `policy.FollowSymlinks` to opt in to path-following behavior
 - `Command` returns an `*exec.Cmd` even when configuration is invalid; the error is stored on `cmd.Err`
 - `Run` fails when `ctx` is nil
 - `Output` and `CombinedOutput` reject explicit `Stdout` or `Stderr` writers in `RunOptions`
@@ -475,7 +429,7 @@ Methods:
 - `Delete(ctx Context) error`: removes the symlink when it exists
 - `Validate(opts ValidateOptions) error`: validates that the path is either missing or a symlink and that validation policy accepts the path shape
 - `Ensure(ctx Context) error` and `EnsureWithResult(ctx Context) (ResultCode, error)`: create a missing link from its cached target without invoking Seed
-- `AsFileLink(policy PathSafetyPolicy) (FileLink, error)` and `AsDirLink(policy PathSafetyPolicy) (DirLink, error)`: validate and narrow without loading
+- `AsFileLink(p policy.PathSafety) (FileLink, error)` and `AsDirLink(p policy.PathSafety) (DirLink, error)`: validate and narrow without loading
 - `Load(ctx Context) (ResultCode, error)`: reads the raw symlink target under the selected policies
 - `Unload()`: drops the cached target string without touching disk
 - `Save(ctx Context) (ResultCode, error)`: creates or rewrites the symlink from the cached target when allowed
@@ -509,8 +463,8 @@ Methods:
 
 - all promoted `Link` methods
 - `Validate(opts ValidateOptions) error`: validates the link entry plus resolved target file type when a target is cached
-- `TargetFile(policy PathSafetyPolicy) (File, error)`: validates and resolves the cached target to a `File` handle
-- `MustTargetFile(policy PathSafetyPolicy) File`: panicking version of `TargetFile`
+- `TargetFile(p policy.PathSafety) (File, error)`: validates and resolves the cached target to a `File` handle
+- `MustTargetFile(p policy.PathSafety) File`: panicking version of `TargetFile`
 
 ### `DirLink`
 
@@ -526,8 +480,8 @@ Methods:
 
 - all promoted `Link` methods
 - `Validate(opts ValidateOptions) error`: validates the link entry plus resolved target directory type when a target is cached
-- `TargetDir(policy PathSafetyPolicy) (Dir, error)`: validates and resolves the cached target to a `Dir` handle
-- `MustTargetDir(policy PathSafetyPolicy) Dir`: panicking version of `TargetDir`
+- `TargetDir(p policy.PathSafety) (Dir, error)`: validates and resolves the cached target to a `Dir` handle
+- `MustTargetDir(p policy.PathSafety) Dir`: panicking version of `TargetDir`
 Typed link conversions validate the link and any cached target. Target access validates the cached target and fails if
 none is cached; missing filesystem entries are allowed. Validation follows the configured path-safety policy; it is not a guarantee against filesystem
 changes after validation.
@@ -795,19 +749,19 @@ Methods:
 - `Keys() []string`: returns sorted cached keys
 - `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
 - `MustAt(name string) *T`: panicking form of `At`
-- `Add(name string, ctx Context) (*T, error)`: ensures the slot root, composes the link item, and caches it
 - `Require(name string) (*T, error)`: returns an item only when the child symlink already exists on disk
 - `Ensure(ctx Context) error`: ensures the slot root directory
+- `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the slot root directory and returns its outcome
+- `RefreshMembers(ctx Context) (RefreshMembersResult, error)`, `Unaccounted(ctx Context) ([]string, error)`, `MemberEligible(name string) bool`: collection-level membership reconciliation helpers
 
 Notable behavior:
 
 - `T` is restricted to the built-in link family: `Link`, `FileLink`, or `DirLink`
 - `At` composes items relative to `slotRoot/<name>` and caches them
-- `Add` ensures the slot root and obtains or composes/caches the link without materializing it; call `Save` on the link
 - `Delete` removes only symlink entries and returns an error when a non-symlink entry exists at the child path
 - item names must identify a single direct child; empty, absolute, dot, dot-dot, and separator-containing names are rejected
 - `Len`, `Entries`, `All`, and `Keys` are cache-based; they do not list the filesystem directly
-- A present `Get` and a successful `At`, `Add`, or `Require` return non-nil pointers; enumeration returns the original
+- A present `Get` and a successful `At` or `Require` return non-nil pointers; enumeration returns the original
   non-nil pointers.
 - `Entries` snapshots membership and pointers, not member state. The mutex protects membership, not arbitrary member mutation.
 - the declared-path helpers delegate to the slot root and expose the slot field's own declared fragment
@@ -854,22 +808,22 @@ Notable behavior:
 
 ```go
 type Context struct {
-	ObservationPolicy ObservationPolicy
-	ConflictPolicy ConflictPolicy
-	RefreshStalePolicy RefreshStalePolicy
-	RefreshContentPolicy RefreshContentPolicy
-	LoadStalePolicy LoadStalePolicy
-	LoadUnaccountedPolicy LoadUnaccountedPolicy
-	SaveExistingPolicy SaveExistingPolicy
-	DirMode          os.FileMode
-	FileMode         os.FileMode
-	ExecMode         os.FileMode
-	EnsurePolicy     EnsurePolicy
-	PathSafetyPolicy PathSafetyPolicy
-	WritePolicy       WritePolicy
-	TempFilePlacement TempFilePlacement
-	TempDir           Dir
-	Reporter         Reporter
+	ObservationPolicy     policy.Observation
+	ConflictPolicy        policy.Conflict
+	RefreshStalePolicy    policy.RefreshStale
+	RefreshContentPolicy  policy.RefreshContent
+	LoadStalePolicy       policy.LoadStale
+	LoadUnaccountedPolicy policy.LoadUnaccounted
+	SaveExistingPolicy    policy.SaveExisting
+	DirMode               os.FileMode
+	FileMode              os.FileMode
+	ExecMode              os.FileMode
+	EnsurePolicy          policy.Ensure
+	PathSafetyPolicy      policy.PathSafety
+	WritePolicy           policy.Write
+	TempFilePlacement     policy.TempPlacement
+	TempDir               Dir
+	Reporter              Reporter
 }
 ```
 
@@ -878,13 +832,18 @@ Fields:
 - `DirMode`: mode used when creating directories
 - `FileMode`: mode used when creating regular files
 - `ExecMode`: mode used when creating or ensuring `Exec` files
-- `EnsurePolicy`: selects which node kinds node-level `Ensure` may materialize
+- `EnsurePolicy`: selects which node kinds `Ensure` may materialize
 - `SaveExistingPolicy`: selects whether existing destinations may be overwritten
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
-- `TempDir`: custom staging directory used when `TempFilePlacement` is `TempFileDir`
-- `Reporter`: optional sink for caller-recorded path-level results; node operations do not invoke it automatically
+- `TempDir`: custom staging directory used when `TempFilePlacement` is `policy.TempDir`
+- `Reporter`: optional sink for path-level results recorded by deep operations or callers; local node operations do not invoke it automatically
+
+Methods:
+
+- `ValidateFor(op Operation) error`: validates only the policy fields relevant to `op`, allowing zero values on unrelated policies
+- `AllowsEnsure(subject any) bool`: reports whether `EnsurePolicy` permits materializing `subject`
 
 ### `DefaultContext`
 
@@ -898,20 +857,20 @@ Default value:
 
 ```go
 Context{
-	ObservationPolicy: ObserveAll,
-	ConflictPolicy: ConflictFail,
-	RefreshStalePolicy: RefreshStaleMark,
-	RefreshContentPolicy: RefreshContentOff,
-	LoadStalePolicy: LoadStaleIgnore,
-	LoadUnaccountedPolicy: LoadUnaccountedIgnore,
-	SaveExistingPolicy: SaveExistingOverwrite,
-	DirMode:          0o755,
-	FileMode:         0o644,
-	ExecMode:         0o755,
-	EnsurePolicy:     EnsureAll,
-	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
-	WritePolicy:      WriteDirect,
-	TempFilePlacement: TempFileSystem,
+	ObservationPolicy:     policy.ObserveAll,
+	ConflictPolicy:        policy.ConflictFail,
+	RefreshStalePolicy:    policy.RefreshStaleMark,
+	RefreshContentPolicy:  policy.RefreshContentOff,
+	LoadStalePolicy:       policy.LoadStaleIgnore,
+	LoadUnaccountedPolicy: policy.LoadUnaccountedIgnore,
+	SaveExistingPolicy:    policy.SaveExistingOverwrite,
+	DirMode:               0o755,
+	FileMode:              0o644,
+	ExecMode:              0o755,
+	EnsurePolicy:          policy.EnsureAll,
+	PathSafetyPolicy:      policy.RejectSymlinkParents,
+	WritePolicy:           policy.WriteDirect,
+	TempFilePlacement:     policy.TempSystem,
 }
 ```
 
@@ -927,79 +886,14 @@ Default value:
 
 ```go
 CopyOptions{
-	Overwrite:        CopyOverwriteFail,
-	Symlinks:         CopySymlinkPreserve,
-	PathSafetyPolicy: PathSafetyRejectSymlinkParents,
+	Overwrite:        policy.CopyOverwriteFail,
+	Symlinks:         policy.CopySymlinkPreserve,
+	PathSafetyPolicy: policy.RejectSymlinkParents,
 	PreserveMode:     true,
 }
 ```
 
-### `PathSafetyPolicy`
-
-```go
-type PathSafetyPolicy uint8
-```
-
-Constants:
-
-- `PathSafetyRejectSymlinkParents`: reject existing symlink parents during mutating path resolution
-- `PathSafetyFollowSymlinks`: preserve path-following behavior for mutating operations
-
-### `WritePolicy`
-
-```go
-type WritePolicy uint8
-```
-
-Constants:
-
-- `WriteDirect`: rewrite the destination path directly
-- `WriteAtomicReplace`: write to a temporary file, then atomically replace the destination when the filesystem can guarantee an atomic rename
-
-Atomic replacement is per-file only. It is not a multi-file transaction and does
-not roll back earlier successful writes when a later write fails.
-
-### `TempFilePlacement`
-
-```go
-type TempFilePlacement uint8
-```
-
-Constants:
-
-- `TempFileSystem`: create temporary files in the system temp directory
-- `TempFileDir`: create temporary files in `Context.TempDir`
-- `TempFileAdjacent`: create temporary files next to the destination file
-
-`DefaultContext` explicitly selects `TempFileSystem`. It avoids temp files beside watched
-destinations. If the temp file cannot be atomically renamed over the destination,
-the write fails with corrective actions instead of falling back to adjacent temp
-files.
-
-Zero is unspecified for path safety, write, staging, and Ensure policies; operations reject invalid relevant selections.
-Irrelevant selections are ignored. Root deep operations are available through the `conduit` package.
-
-### `EnsurePolicy`
-
-```go
-type EnsurePolicy uint8
-```
-
-Constants:
-
-- `EnsureDirs`: include raw directories
-- `EnsureFiles`: include raw files
-- `EnsureExecs`: include executable files
-- `EnsureStateful`: include stateful wrappers such as `Format`
-- `EnsureAll`: historical ensure behavior
-- `EnsureScaffold`: raw `Dir`, `File`, and `Exec` scaffolding only
-- `EnsureNone`: explicit no-op ensure policy
-
-Methods:
-
-- `Allow(bits EnsurePolicy) EnsurePolicy`: enables public ensure-policy bits
-- `Deny(bits EnsurePolicy) EnsurePolicy`: disables public ensure-policy bits
-- `Has(bits EnsurePolicy) bool`: reports whether all requested public bits are enabled
+Policy enum definitions (`policy.PathSafety`, `policy.Write`, `policy.TempPlacement`, `policy.Ensure`, `policy.Observation`, `policy.Conflict`, `policy.LoadStale`, `policy.LoadUnaccounted`, `policy.SaveExisting`, `policy.RefreshStale`, `policy.RefreshContent`, `policy.Open`, `policy.CopyOverwrite`, `policy.CopySymlink`) live in [Policy API](policy.md).
 
 ### `DiskState`
 
@@ -1032,8 +926,8 @@ Constants:
 
 ```go
 type ValidateOptions struct {
-	Reporter Reporter
-	PathSafetyPolicy PathSafetyPolicy
+	Reporter         Reporter
+	PathSafetyPolicy policy.PathSafety
 }
 ```
 
@@ -1109,9 +1003,13 @@ Constants:
 - General effects: `EffectApplied`, `EffectAlreadySatisfied`, `EffectPreserved`, `EffectFailed`,
   `EffectPreservedConflict`, `EffectPreservedPolicy`, `EffectPreservedUnverifiable`.
 - Ensure: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`.
-- Load: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`, `LoadPreservedMissing`.
+- Load: `LoadMissing`, `LoadTraversed`, `LoadPreservedMissing`.
 - Refresh membership: `RefreshRetained`, `RefreshMarked`, `RefreshPruned`, `RefreshAdopted`, `RefreshMemberFailure`.
-- Validate: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`.
+- Validate: `ValidateOK`, `ValidateFailed`.
+
+Methods:
+
+- `IsIncomplete() bool`: reports whether the result represents a failed or policy/conflict-preserved outcome that makes deep-operation completion `CompletionIncomplete`.
 
 `LoadPreservedMissing` is returned by local Load when stale-ignore preserves content. Deep Load reports policy preservation
 and incomplete; Refresh treats that explicit missing-presence outcome as fulfilled. Refresh membership entries include
@@ -1214,77 +1112,7 @@ This shallow contract returns one node's outcome and does not invoke a reporter.
 Local node operations do not recurse through cached members.
 Invoke the relevant operation explicitly on the items you obtain.
 
-## Functions
-
-### `ConcatReaders`
-
-```go
-func ConcatReaders(opts ConcatOptions, srcs ...io.Reader) ([]byte, error)
-```
-
-Description:
-
-- reads sources in order and returns the complete concatenated output in memory
-
-Notable behavior:
-
-- returns an error when any source reader is nil or fails while reading
-- applies `Header`, `Footer`, `Separator`, `FinalSeparator`, `EntryPrefix`, and `EntrySuffix` from `ConcatOptions`
-
-### `ConcatBytes`
-
-```go
-func ConcatBytes(opts ConcatOptions, srcs ...[]byte) []byte
-```
-
-Description:
-
-- returns the complete concatenated byte output in memory
-
-### `ConcatStrings`
-
-```go
-func ConcatStrings(opts ConcatOptions, srcs ...string) string
-```
-
-Description:
-
-- returns the complete concatenated string output in memory
-
-### `TransformReader`
-
-```go
-func TransformReader(src io.Reader, transform TransformFunc) ([]byte, error)
-```
-
-Description:
-
-- applies `transform` to `src` and returns the complete transformed output in memory
-
-Notable behavior:
-
-- returns an error when `src` or `transform` is nil
-- the transform receives streaming interfaces, but the helper buffers all output before returning
-
-### `TransformBytes`
-
-```go
-func TransformBytes(data []byte, transform TransformFunc) ([]byte, error)
-```
-
-Description:
-
-- applies `transform` to byte data and returns transformed bytes in memory
-
-### `TransformString`
-
-```go
-func TransformString(data string, transform TransformFunc) (string, error)
-```
-
-Description:
-
-- applies `transform` to string data and returns transformed text in memory
+## Callback & Scanning Types
 
 ### `InspectFunc`
 
@@ -1294,7 +1122,7 @@ type InspectFunc func(src io.Reader) error
 
 Description:
 
-- inspects streamed content from `src`
+- inspects streamed content from `src` (used by `File.Inspect`)
 
 ### `MatchFunc`
 
@@ -1304,7 +1132,7 @@ type MatchFunc func(src io.Reader) (bool, error)
 
 Description:
 
-- matches streamed content from `src`
+- matches streamed content from `src` (used by `File.Match` and `File.MatchIfExists`)
 
 ### `TokenOptions`
 
@@ -1318,7 +1146,7 @@ type TokenOptions struct {
 
 Description:
 
-- configures token-oriented inspection and matching helpers built on `bufio.Scanner`
+- configures token-oriented inspection and matching helpers built on `bufio.Scanner` (used by `File.InspectTokens`, `File.MatchTokens`, and `File.MatchTokensIfExists`)
 
 Fields:
 
@@ -1334,7 +1162,7 @@ type InspectTokenFunc func(token string) error
 
 Description:
 
-- inspects one scanned token
+- inspects one scanned token (used by `File.InspectTokens` and `File.InspectLines`)
 
 ### `MatchTokenFunc`
 
@@ -1344,275 +1172,21 @@ type MatchTokenFunc func(token string) (bool, error)
 
 Description:
 
-- matches one scanned token
+- matches one scanned token (used by `File.MatchTokens`, `File.MatchTokensIfExists`, `File.MatchLines`, and `File.MatchLinesIfExists`)
 
-### `InspectReader`
+## Functions
+
+### `HasDefault` and `SeedDefault`
 
 ```go
-func InspectReader(src io.Reader, inspect InspectFunc) error
+func HasDefault(subject any) bool
+func SeedDefault(subject any) bool
 ```
 
 Description:
 
-- passes `src` to `inspect` without buffering the full content in memory
-
-Notable behavior:
-
-- returns an error when `src` or `inspect` is nil
-
-### `InspectBytes`
-
-```go
-func InspectBytes(data []byte, inspect InspectFunc) error
-```
-
-Description:
-
-- passes byte data to `inspect` without requiring a `File` handle
-
-### `InspectString`
-
-```go
-func InspectString(data string, inspect InspectFunc) error
-```
-
-Description:
-
-- passes string data to `inspect` without requiring a `File` handle
-
-### `MatchReader`
-
-```go
-func MatchReader(src io.Reader, match MatchFunc) (bool, error)
-```
-
-Description:
-
-- passes `src` to `match` without buffering the full content in memory
-
-Notable behavior:
-
-- returns an error when `src` or `match` is nil
-
-### `MatchBytes`
-
-```go
-func MatchBytes(data []byte, match MatchFunc) (bool, error)
-```
-
-Description:
-
-- passes byte data to `match` without requiring a `File` handle
-
-### `MatchString`
-
-```go
-func MatchString(data string, match MatchFunc) (bool, error)
-```
-
-Description:
-
-- passes string data to `match` without requiring a `File` handle
-
-### `InspectTokensReader`
-
-```go
-func InspectTokensReader(src io.Reader, opts TokenOptions, inspect InspectTokenFunc) error
-```
-
-Description:
-
-- scans `src` into tokens and passes them to `inspect`
-
-Notable behavior:
-
-- returns an error when `src` or `inspect` is nil
-- returns an error when `opts.MaxTokenSize` is negative
-
-### `InspectTokensBytes`
-
-```go
-func InspectTokensBytes(data []byte, opts TokenOptions, inspect InspectTokenFunc) error
-```
-
-Description:
-
-- scans byte data into tokens and passes them to `inspect`
-
-### `InspectTokensString`
-
-```go
-func InspectTokensString(data string, opts TokenOptions, inspect InspectTokenFunc) error
-```
-
-Description:
-
-- scans string data into tokens and passes them to `inspect`
-
-### `MatchTokensReader`
-
-```go
-func MatchTokensReader(src io.Reader, opts TokenOptions, match MatchTokenFunc) (bool, error)
-```
-
-Description:
-
-- scans `src` into tokens and passes them to `match` until one matches or scanning ends
-
-Notable behavior:
-
-- returns an error when `src` or `match` is nil
-- returns an error when `opts.MaxTokenSize` is negative
-
-### `MatchTokensBytes`
-
-```go
-func MatchTokensBytes(data []byte, opts TokenOptions, match MatchTokenFunc) (bool, error)
-```
-
-Description:
-
-- scans byte data into tokens and passes them to `match`
-
-### `MatchTokensString`
-
-```go
-func MatchTokensString(data string, opts TokenOptions, match MatchTokenFunc) (bool, error)
-```
-
-Description:
-
-- scans string data into tokens and passes them to `match`
-
-### `InspectLinesReader`
-
-```go
-func InspectLinesReader(src io.Reader, inspect InspectTokenFunc) error
-```
-
-Description:
-
-- scans `src` line by line and passes each line to `inspect`
-
-### `InspectLinesBytes`
-
-```go
-func InspectLinesBytes(data []byte, inspect InspectTokenFunc) error
-```
-
-Description:
-
-- scans byte data line by line and passes each line to `inspect`
-
-### `InspectLinesString`
-
-```go
-func InspectLinesString(data string, inspect InspectTokenFunc) error
-```
-
-Description:
-
-- scans string data line by line and passes each line to `inspect`
-
-### `MatchLinesReader`
-
-```go
-func MatchLinesReader(src io.Reader, match MatchTokenFunc) (bool, error)
-```
-
-Description:
-
-- scans `src` line by line and passes each line to `match`
-
-### `MatchLinesBytes`
-
-```go
-func MatchLinesBytes(data []byte, match MatchTokenFunc) (bool, error)
-```
-
-Description:
-
-- scans byte data line by line and passes each line to `match`
-
-### `MatchLinesString`
-
-```go
-func MatchLinesString(data string, match MatchTokenFunc) (bool, error)
-```
-
-Description:
-
-- scans string data line by line and passes each line to `match`
-
-### `HashReader`
-
-```go
-func HashReader(src io.Reader, h hash.Hash) ([]byte, error)
-```
-
-Description:
-
-- reads `src` into `h` and returns digest bytes
-
-Notable behavior:
-
-- resets `h` before hashing
-- returns an error when `src` or `h` is nil
-
-### `HashBytes`
-
-```go
-func HashBytes(data []byte, h hash.Hash) []byte
-```
-
-Description:
-
-- returns digest bytes for `data`
-
-Notable behavior:
-
-- resets `h` before hashing
-- `h` must not be nil
-
-### `HashString`
-
-```go
-func HashString(data string, h hash.Hash) []byte
-```
-
-Description:
-
-- returns digest bytes for `data`
-
-### `HashHexReader`
-
-```go
-func HashHexReader(src io.Reader, h hash.Hash) (string, error)
-```
-
-Description:
-
-- reads `src` into `h` and returns the digest as lowercase hex
-
-### `HashHexBytes`
-
-```go
-func HashHexBytes(data []byte, h hash.Hash) string
-```
-
-Description:
-
-- returns the digest for `data` as lowercase hex
-
-### `HashHexString`
-
-```go
-func HashHexString(data string, h hash.Hash) string
-```
-
-Description:
-
-- returns the digest for `data` as lowercase hex
+- `HasDefault` reports whether `subject` exposes a typed default-value or default-context provider (`Default() T`).
+- `SeedDefault` populates `subject` from its typed default provider when its cache is empty, returning whether a default was applied.
 
 ### `NewDir`
 

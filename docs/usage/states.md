@@ -139,7 +139,7 @@ If you already have a dirty in-memory value, `Observe` does not overwrite it:
 
 ```go
 svc.Config.Set(ServiceConfig{Name: "preview", Port: 3000})
-_, _ = svc.Config.Observe(conduit.DefaultContext)
+_, _ = svc.Config.Observe(layout.DefaultContext)
 ```
 
 After this:
@@ -156,7 +156,7 @@ After this:
 fails, preserves memory, or permits disk content to replace it. Missing sources are ignored, cleared, or rejected by policy:
 
 ```go
-result, err := svc.Config.Load(conduit.DefaultContext)
+result, err := svc.Config.Load(layout.DefaultContext)
 ```
 
 DefaultContext ignores a missing source and preserves its cache. Explicit stale-clear clears even dirty content.

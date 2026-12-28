@@ -121,9 +121,9 @@ Why this works well:
 - Conduit handles the file open and path-safety behavior
 - you can stop as soon as your own logic has learned enough
 
-## Reuse the same matcher for files, bytes, and strings
+## Match meaningful lines on a file
 
-Use `MatchLines` when the check is line-oriented and the result should be a boolean:
+Use `File.MatchLines` when the check is line-oriented and the result should be a boolean:
 
 ```go
 hasMeaningfulContent := func(line string) (bool, error) {
@@ -134,27 +134,25 @@ hasMeaningfulContent := func(line string) (bool, error) {
 	return true, nil
 }
 
-matched, _ := layout.MatchLinesString("# note\n\nvalue\n", hasMeaningfulContent)
 present, _ := layout.NewFile("/srv/workspace/NOTES.txt").MatchLines(layout.DefaultContext, hasMeaningfulContent)
 
-_ = matched
 _ = present
 ```
 
 Why this works well:
 
-- the same matcher can be reused in tests, helpers, and real file checks
+- the same matcher function can be reused across file checks and tests
 - callers keep control of what counts as meaningful content
-- later convenience helpers can build on the same boolean shape
+- `MatchLinesIfExists` folds a missing file into `false, nil`
 
 ## Scan non-line tokens with a custom split
 
-Use token helpers when the input should be split some other way:
+Use `File.InspectTokens` when the input should be split some other way:
 
 ```go
 var words []string
 
-_ = layout.InspectTokensString("alpha beta\ngamma", layout.TokenOptions{
+_ = layout.NewFile("/srv/workspace/NOTES.txt").InspectTokens(layout.DefaultContext, layout.TokenOptions{
 	Split: bufio.ScanWords,
 }, func(token string) error {
 	words = append(words, token)
@@ -166,9 +164,8 @@ _ = words
 
 Why this works well:
 
-- the token helpers reuse the same callback shape across strings, bytes, readers, and files
 - `TokenOptions` exposes `bufio.Scanner` split and sizing controls without dropping back to low-level reader plumbing
-- line helpers stay available as the simplest case
+- `File.InspectLines` / `File.MatchLines` stay available for the common line-oriented case
 
 ## Flat config bundles with `FileSlot[T]`
 

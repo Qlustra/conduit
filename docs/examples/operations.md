@@ -10,18 +10,18 @@ Goal: create the filesystem contract first, then write initial config.
 var ws Workspace
 
 _ = conduit.ComposeLayout("/srv/workspace", &ws)
-_ = ws.Root.Ensure(conduit.DefaultContext)
-_ = ws.Services.Ensure(conduit.DefaultContext)
+_ = ws.Root.Ensure(layout.DefaultContext)
+_ = ws.Services.Ensure(layout.DefaultContext)
 
 svc, _ := ws.Services.At("api")
-_ = svc.Root.Ensure(conduit.DefaultContext)
-_ = svc.Config.Ensure(conduit.DefaultContext)
+_ = svc.Root.Ensure(layout.DefaultContext)
+_ = svc.Config.Ensure(layout.DefaultContext)
 svc.Config.Set(ServiceConfig{
 	Name: "api",
 	Port: 8080,
 })
 
-_, _ = svc.Config.Save(conduit.DefaultContext)
+_, _ = svc.Config.Save(layout.DefaultContext)
 ```
 
 Why the sequence matters:
@@ -45,7 +45,7 @@ if err != nil {
 	return err
 }
 
-_, err = svc.Config.Load(conduit.DefaultContext)
+_, err = svc.Config.Load(layout.DefaultContext)
 if err != nil {
 	return err
 }
@@ -53,12 +53,12 @@ if svc.Config.HasContent() {
 	cfg := svc.Config.MustGet()
 	cfg.Port = 9090
 	svc.Config.Set(cfg)
-	_, err = svc.Config.Save(conduit.DefaultContext)
+	_, err = svc.Config.Save(layout.DefaultContext)
 }
 return err
 ```
 
-Use `svc.Config.Observe(conduit.DefaultContext)` to update disk evidence for
+Use `svc.Config.Observe(layout.DefaultContext)` to update disk evidence for
 that typed file without loading or replacing its cached content. This shallow
 operation does not enumerate other slot items. The subsequent local `Save` call
 persists only that typed file; deep `conduit.Save` traverses existing topology. Deep `conduit.Load` does not discover members or provide a
@@ -71,14 +71,14 @@ Goal: keep a default in memory only when a file is missing.
 ```go
 svc := ws.Services.MustAt("worker")
 
-loadCtx := conduit.DefaultContext
-loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+loadCtx := layout.DefaultContext
+loadCtx.LoadStalePolicy = policy.LoadStaleClear
 _, _ = svc.Config.LoadOrInit(ServiceConfig{
 	Name: "worker",
 	Port: 7000,
 }, loadCtx)
 
-_, _ = svc.Config.Save(conduit.DefaultContext)
+_, _ = svc.Config.Save(layout.DefaultContext)
 ```
 
 Save performs a fresh observation and its ordinary guards; it is not a create-only initialization primitive.

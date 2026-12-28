@@ -33,7 +33,7 @@ type Service struct {
 `Load(ctx)` observes and reads according to the stale and conflict policies, returning an effect result:
 
 ```go
-result, err := service.YAML.Load(conduit.DefaultContext)
+result, err := service.YAML.Load(layout.DefaultContext)
 if err != nil {
 	return err
 }
@@ -64,8 +64,8 @@ An absent cache can be synced after Save writes or verifies its empty-byte inten
 `LoadOrInit` is useful for "load if present, otherwise start with this default":
 
 ```go
-loadCtx := conduit.DefaultContext
-loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+loadCtx := layout.DefaultContext
+loadCtx.LoadStalePolicy = policy.LoadStaleClear
 result, err := service.YAML.LoadOrInit(ServiceConfig{
 	Name: "billing",
 	Port: 8080,
@@ -113,7 +113,7 @@ service.YAML.Set(ServiceConfig{
 	Port: 9000,
 })
 
-result, err := service.YAML.Save(conduit.DefaultContext)
+result, err := service.YAML.Save(layout.DefaultContext)
 ```
 
 Save avoids rewriting when an independent payload read verifies intended bytes. It accepts fresh observation evidence
@@ -144,7 +144,7 @@ For the full state model and transitions, see [States usage](states.md).
 `Observe(ctx)` acquires disk evidence according to the context without changing cached content:
 
 ```go
-_, err := service.YAML.Observe(conduit.DefaultContext)
+_, err := service.YAML.Observe(layout.DefaultContext)
 ```
 
 This acts on one typed file. For cached topology, `conduit.Status` observes nodes without adopting members.
@@ -272,7 +272,7 @@ if err != nil {
 }
 file.SetRendered(rendered)
 
-_, err = file.Save(conduit.DefaultContext)
+_, err = file.Save(layout.DefaultContext)
 return err
 ```
 

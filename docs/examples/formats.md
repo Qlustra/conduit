@@ -21,8 +21,8 @@ Typical flow:
 ```go
 svc := ws.Services.MustAt("api")
 
-loadCtx := conduit.DefaultContext
-loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+loadCtx := layout.DefaultContext
+loadCtx.LoadStalePolicy = policy.LoadStaleClear
 if _, err := svc.Config.LoadOrInit(ServiceConfig{
 	Name:      "api",
 	Port:      8080,
@@ -35,7 +35,7 @@ cfg := svc.Config.MustGet()
 cfg.Upstreams = append(cfg.Upstreams, "search:7200")
 svc.Config.Set(cfg)
 
-if _, err := svc.Config.Save(conduit.DefaultContext); err != nil {
+if _, err := svc.Config.Save(layout.DefaultContext); err != nil {
 	return err
 }
 ```
@@ -71,7 +71,7 @@ artifact.Manifest.Set(Manifest{
 	},
 })
 
-if _, err := artifact.Manifest.Save(conduit.DefaultContext); err != nil {
+if _, err := artifact.Manifest.Save(layout.DefaultContext); err != nil {
 	return err
 }
 ```
@@ -98,7 +98,7 @@ type Environment struct {
 Typical flow:
 
 ```go
-if _, err := env.Settings.Load(conduit.DefaultContext); err != nil {
+if _, err := env.Settings.Load(layout.DefaultContext); err != nil {
 	return err
 }
 if !env.Settings.HasContent() {
@@ -108,7 +108,7 @@ if !env.Settings.HasContent() {
 	})
 }
 
-if _, err := env.Settings.Save(conduit.DefaultContext); err != nil {
+if _, err := env.Settings.Save(layout.DefaultContext); err != nil {
 	return err
 }
 ```
@@ -130,8 +130,8 @@ type RuntimeFiles struct {
 Typical flow:
 
 ```go
-loadCtx := conduit.DefaultContext
-loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+loadCtx := layout.DefaultContext
+loadCtx.LoadStalePolicy = policy.LoadStaleClear
 if _, err := runtime.Env.LoadOrInit(map[string]string{
 	"PORT":     "8080",
 	"LOG_LEVEL": "debug",
@@ -143,7 +143,7 @@ env := runtime.Env.MustGet()
 env["PORT"] = "9000"
 runtime.Env.Set(env)
 
-if _, err := runtime.Env.Save(conduit.DefaultContext); err != nil {
+if _, err := runtime.Env.Save(layout.DefaultContext); err != nil {
 	return err
 }
 ```
@@ -236,7 +236,7 @@ if err != nil {
 	return err
 }
 notes.SetRendered(rendered)
-if _, err := notes.Save(conduit.DefaultContext); err != nil {
+if _, err := notes.Save(layout.DefaultContext); err != nil {
 	return err
 }
 ```
@@ -252,8 +252,8 @@ Why `TextTemplate` here:
 Use typed defaults to prepare memory when a file is missing:
 
 ```go
-loadCtx := conduit.DefaultContext
-loadCtx.LoadStalePolicy = conduit.LoadStaleClear
+loadCtx := layout.DefaultContext
+loadCtx.LoadStalePolicy = policy.LoadStaleClear
 if _, err := svc.Config.LoadOrInit(ServiceConfig{
 	Name: "worker",
 	Port: 7000,
@@ -261,7 +261,7 @@ if _, err := svc.Config.LoadOrInit(ServiceConfig{
 	return err
 }
 
-if _, err := svc.Config.Save(conduit.DefaultContext); err != nil {
+if _, err := svc.Config.Save(layout.DefaultContext); err != nil {
 	return err
 }
 ```

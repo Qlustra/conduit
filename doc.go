@@ -1,9 +1,11 @@
-// Package conduit provides the root public facade for Conduit.
+// Package conduit provides the root deep operations and layout composition
+// entry points for Conduit.
 //
-// Most callers can start here when they want the top-level operations and the
-// common state, validation, and reporting types without importing the
-// lower-level packages directly.
+// Callers use this package for topology-wide operations (`ComposeLayout`,
+// `Ensure`, `Load`, `Save`, `AcceptBaseline`, `Refresh`, `Status`, `Validate`,
+// `Render`, `Seed`, `Clear`, `Empty`, `Reset`).
 //
-// The concrete filesystem node types and the detailed behavior documentation
-// live in package layout. The typed file wrappers live in package formats.
+// Concrete filesystem handlers, `Context`, `DefaultContext`, observation, and
+// reporting types live in package layout. Policy value types live in package
+// policy. Codec-backed typed file wrappers live in package formats.
 package conduit
