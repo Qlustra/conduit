@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/qlustra/conduit/policy"
+	"github.com/qlustra/conduit/scope"
 )
 
 func TestFuturePolicyContractsAndDefaults(t *testing.T) {
@@ -59,6 +60,19 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpRefresh, OpLoad, OpSave} {
 		if err := c.ValidateFor(op); err == nil {
 			t.Errorf("ValidateFor(%s) accepted zero PathSafetyPolicy", op)
+		}
+	}
+	c = DefaultContext
+	c.Scope = scope.Has("build").Descendant(scope.Has("log"))
+	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave, OpRender, OpSeed, OpClear, OpEmpty, OpReset} {
+		if err := c.ValidateFor(op); err != nil {
+			t.Errorf("ValidateFor(%s) rejected valid Scope: %v", op, err)
+		}
+	}
+	c.Scope = scope.Has("invalid name")
+	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave, OpRender, OpSeed, OpClear, OpEmpty, OpReset} {
+		if err := c.ValidateFor(op); err == nil {
+			t.Errorf("ValidateFor(%s) accepted invalid Scope", op)
 		}
 	}
 }

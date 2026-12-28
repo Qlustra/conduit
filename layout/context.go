@@ -6,10 +6,11 @@ import (
 
 	icopy "github.com/qlustra/conduit/internal/copy"
 	"github.com/qlustra/conduit/policy"
+	"github.com/qlustra/conduit/scope"
 )
 
-// Context carries per-operation filesystem modes, intent policies, and optional
-// reporting hooks.
+// Context carries per-operation filesystem modes, intent policies, optional
+// scope selection, and optional reporting hooks.
 type Context struct {
 	ObservationPolicy     policy.Observation
 	ConflictPolicy        policy.Conflict
@@ -26,6 +27,7 @@ type Context struct {
 	WritePolicy           policy.Write
 	TempFilePlacement     policy.TempPlacement
 	TempDir               Dir
+	Scope                 scope.Selector
 	Reporter              Reporter
 }
 
@@ -66,9 +68,12 @@ func validatePolicies(policies ...policyValidator) error {
 	return nil
 }
 
-// ValidateFor validates only the policies on ctx relevant to op, permitting
-// unspecified zero policies unrelated to op.
+// ValidateFor validates ctx.Scope and only the policies on ctx relevant to op,
+// permitting unspecified zero policies unrelated to op.
 func (ctx Context) ValidateFor(op Operation) error {
+	if err := ctx.Scope.Validate(); err != nil {
+		return err
+	}
 	switch op {
 	case OpStatus, OpAcceptBaseline:
 		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy)
