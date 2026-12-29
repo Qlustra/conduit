@@ -44,8 +44,11 @@ func File(src, dst string, opts Options) error {
 	if fsys.SamePath(src, dst) {
 		return fmt.Errorf("source and destination must differ: %s", src)
 	}
-	if err := fsys.GuardKind(src, fsys.KindFile); err != nil {
+	if _, err := fsys.Inspect(src, fsys.KindFile, opts.Safety); err != nil {
 		return err
+	}
+	if srcCanon, dstCanon, err := canonicalPair(src, dst); err == nil && fsys.SamePath(srcCanon, dstCanon) {
+		return fmt.Errorf("source and destination must differ: %s", src)
 	}
 	return newCopier(opts).copyFile(src, dst)
 }
@@ -62,10 +65,63 @@ func Dir(src, dst string, opts Options) error {
 	if fsys.PathWithin(dst, src) {
 		return fmt.Errorf("destination path %s must not be inside source directory %s", dst, src)
 	}
-	if err := fsys.GuardKind(src, fsys.KindDir); err != nil {
+	if _, err := fsys.Inspect(src, fsys.KindDir, opts.Safety); err != nil {
 		return err
 	}
+	srcCanon, dstCanon, err := canonicalPair(src, dst)
+	if err != nil {
+		return err
+	}
+	if fsys.SamePath(srcCanon, dstCanon) {
+		return fmt.Errorf("source and destination must differ: %s", src)
+	}
+	if fsys.PathWithin(dstCanon, srcCanon) {
+		return fmt.Errorf("destination path %s must not be inside source directory %s", dst, src)
+	}
 	return newCopier(opts).copyDir(src, dst)
+}
+
+func canonicalPair(src, dst string) (string, string, error) {
+	srcCanon, err := resolveCanonicalPath(src)
+	if err != nil {
+		return "", "", err
+	}
+	dstCanon, err := resolveCanonicalPath(dst)
+	if err != nil {
+		return "", "", err
+	}
+	return srcCanon, dstCanon, nil
+}
+
+// resolveCanonicalPath returns an absolute path with any symlinks in its
+// longest existing prefix resolved, preserving non-existent trailing segments.
+func resolveCanonicalPath(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	cur := abs
+	var tail []string
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			parts := make([]string, 0, len(tail)+1)
+			parts = append(parts, resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				parts = append(parts, tail[i])
+			}
+			return filepath.Clean(filepath.Join(parts...)), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 type copier struct {
@@ -158,6 +214,9 @@ func (c copier) copySymlink(src, dst string, kind sourceKind) error {
 }
 
 func (c copier) copyRegularFile(src, dst string, info os.FileInfo) (err error) {
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("source path %s is not a regular file", src)
+	}
 	if err := fsys.GuardParents(dst, c.opts.Safety); err != nil {
 		return err
 	}
@@ -179,19 +238,27 @@ func (c copier) copyRegularFile(src, dst string, info os.FileInfo) (err error) {
 	}()
 
 	mode := c.opts.fileMode(info.Mode())
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	if c.opts.Overwrite == policy.CopyOverwriteFail {
+		flags = os.O_CREATE | os.O_WRONLY | os.O_EXCL
+	}
+	out, err := os.OpenFile(dst, flags, mode)
 	if err != nil {
 		return err
 	}
 	_, copyErr := io.Copy(out, in)
+	var chmodErr error
+	if copyErr == nil {
+		chmodErr = out.Chmod(mode)
+	}
 	closeErr := out.Close()
 	if copyErr != nil {
 		return copyErr
 	}
-	if closeErr != nil {
-		return closeErr
+	if chmodErr != nil {
+		return chmodErr
 	}
-	return os.Chmod(dst, mode)
+	return closeErr
 }
 
 func (c copier) copyDirectoryTree(src, dst string, info os.FileInfo) error {
@@ -248,10 +315,12 @@ func (c copier) copyDirectoryTree(src, dst string, info os.FileInfo) error {
 			if err := c.copyDirectoryTree(childSrc, childDst, childInfo); err != nil {
 				return err
 			}
-		default:
+		case childInfo.Mode().IsRegular():
 			if err := c.copyRegularFile(childSrc, childDst, childInfo); err != nil {
 				return err
 			}
+		default:
+			return fmt.Errorf("source path %s is not a regular file, directory, or symlink", childSrc)
 		}
 	}
 	return nil
