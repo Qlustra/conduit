@@ -345,3 +345,93 @@ func TestEnumerateDirEntriesDiscardsPartialAcquisition(t *testing.T) {
 		t.Fatalf("partial facts %#v error %v", facts, err)
 	}
 }
+
+func TestStageAtomicTempUsesPrivateStageDir(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement policy.TempPlacement
+	}{
+		{"system", policy.TempSystem},
+		{"tempdir", policy.TempDir},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			tempBase := filepath.Join(root, "tmp")
+			if err := os.Mkdir(tempBase, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.placement == policy.TempSystem {
+				t.Setenv("TMPDIR", tempBase)
+			}
+			opts := WriteOptions{
+				DirMode:       0o755,
+				FileMode:      0o644,
+				Safety:        policy.RejectSymlinkParents,
+				Mode:          policy.WriteAtomicReplace,
+				TempPlacement: tc.placement,
+				TempDir:       tempBase,
+			}
+			dest := filepath.Join(root, "secret.env")
+			staged, err := stageAtomicTemp(dest, []byte("SECRET=1\n"), opts)
+			if err != nil {
+				t.Fatalf("stageAtomicTemp() error = %v", err)
+			}
+			defer func() { _ = staged.cleanup() }()
+
+			if staged.stageDir == "" {
+				t.Fatal("expected non-empty private staging directory")
+			}
+			if filepath.Dir(staged.path) != staged.stageDir {
+				t.Fatalf("staged file %q not inside stageDir %q", staged.path, staged.stageDir)
+			}
+			if strings.Contains(staged.path, "secret.env") {
+				t.Fatalf("staged path %q leaked destination basename", staged.path)
+			}
+			dirInfo, err := os.Lstat(staged.stageDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := dirInfo.Mode().Perm(); got != 0o700 {
+				t.Fatalf("stageDir mode = %#o, want 0700", got)
+			}
+			fileInfo, err := os.Lstat(staged.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := fileInfo.Mode().Perm(); got != 0o644 {
+				t.Fatalf("staged file mode = %#o, want 0644", got)
+			}
+			if err := staged.cleanupStrict(); err != nil {
+				t.Fatalf("cleanupStrict() error = %v", err)
+			}
+			entries, err := os.ReadDir(tempBase)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("leftover entries in tempBase: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestWriteFileAtomicCleansPrivateStageDir(t *testing.T) {
+	root := t.TempDir()
+	tempBase := filepath.Join(root, "tmp")
+	if err := os.Mkdir(tempBase, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := WriteOptions{
+		DirMode:       0o755,
+		FileMode:      0o644,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteAtomicReplace,
+		TempPlacement: policy.TempDir,
+		TempDir:       tempBase,
+	}
+	dest := filepath.Join(root, "out.txt")
+	if err := WriteFile(dest, []byte("hello"), opts); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	entries, err := os.ReadDir(tempBase)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("leftover staging entries after WriteFile: %v, %v", entries, err)
+	}
+}
