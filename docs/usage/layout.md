@@ -218,15 +218,16 @@ Useful methods:
 - `IsExecutable()` reports whether the current target is an executable regular file.
 - `Command(ctx, opts)`, `Run(ctx, opts)`, `Output(ctx, opts)`, and `CombinedOutput(ctx, opts)` run the managed file.
 
-`RunOptions` supports:
+`RunOptions` supports (start from `layout.DefaultRunOptions` for safe `PathSafetyPolicy`):
 
 - `Args` for argv
 - `Dir` for the working directory
 - `Env` for extra environment variables
 - `Stdin`, `Stdout`, and `Stderr` for stream wiring
 - `Interpreter` for running the file through something like `[]string{"sh"}` or `[]string{"python3"}`
+- `PathSafetyPolicy` for symlink-parent safety during pre-execution inspection (zero is rejected)
 
-If `Context.ExecMode` is unset, Conduit falls back to `FileMode` and adds execute bits automatically.
+If `Context.ExecMode` is unset, Conduit falls back to `FileMode` and derives execute bits from its read bits automatically. `Ensure` applies executable mode to newly created or non-executable existing files without reconfiguring already-executable permissions.
 
 ### `Link`, `FileLink`, and `DirLink`
 

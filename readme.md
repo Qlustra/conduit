@@ -152,10 +152,10 @@ type Tooling struct {
 var tools Tooling
 _ = conduit.ComposeLayout("/workspace", &tools)
 
-out, _ := tools.Build.Output(context.Background(), layout.RunOptions{
-	Args: []string{"--check"},
-	Dir:  tools.Root.Path(),
-})
+opts := layout.DefaultRunOptions
+opts.Args = []string{"--check"}
+opts.Dir = tools.Root.Path()
+out, _ := tools.Build.Output(context.Background(), opts)
 
 _ = out
 ```

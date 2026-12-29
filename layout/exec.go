@@ -41,9 +41,12 @@ func (e Exec) Ensure(ctx Context) error {
 	return e.EnsureExecutable(ctx)
 }
 
-// EnsureExecutable creates the file if needed and applies executable mode.
+// EnsureExecutable creates the file if needed and applies executable mode when
+// the file is newly created or not yet executable. Already-executable files
+// retain their existing permissions.
 //
-// When ctx.ExecMode is zero, FileMode is used with execute bits added.
+// When ctx.ExecMode is zero, FileMode is used with execute bits derived from
+// its read bits.
 func (e Exec) EnsureExecutable(ctx Context) error {
 	_, err := e.EnsureWithResult(ctx)
 	return err
@@ -78,6 +81,16 @@ type RunOptions struct {
 	// Interpreter, when set, runs the managed file as an argument to the named
 	// interpreter command.
 	Interpreter []string
+
+	// PathSafetyPolicy controls whether execution rejects symlink parents during
+	// pre-execution inspection. Zero is unspecified and is rejected; use
+	// DefaultRunOptions for safe defaults.
+	PathSafetyPolicy policy.PathSafety
+}
+
+// DefaultRunOptions configures process execution with RejectSymlinkParents.
+var DefaultRunOptions = RunOptions{
+	PathSafetyPolicy: policy.RejectSymlinkParents,
 }
 
 // Command builds an exec.Cmd for the managed file.
@@ -98,6 +111,13 @@ func (e Exec) command(ctx context.Context, opts RunOptions) (*exec.Cmd, error) {
 	}
 	if e.Path() == "" {
 		return nil, errExecPathEmpty
+	}
+	inspectPath := e.Path()
+	if !filepath.IsAbs(inspectPath) && opts.Dir != "" {
+		inspectPath = filepath.Join(opts.Dir, inspectPath)
+	}
+	if _, err := fsys.Inspect(inspectPath, expectFile, opts.PathSafetyPolicy); err != nil {
+		return nil, err
 	}
 
 	target := execTargetPath(e.Path())
@@ -221,8 +241,22 @@ func ensureExecutable(e Exec, ctx Context) (ResultCode, error) {
 	if err != nil {
 		return EnsureFailed, err
 	}
-	if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+	if result == EnsureEnsured {
+		if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+			return EnsureFailed, err
+		}
+		return result, nil
+	}
+	// Existing file: only apply executable mode when it is not yet executable,
+	// preserving permissions of files that already satisfy executability.
+	entry, err := fsys.Inspect(e.Path(), expectFile, ctx.PathSafetyPolicy)
+	if err != nil {
 		return EnsureFailed, err
+	}
+	if entry.Present && entry.Info.Mode().Perm()&0o111 == 0 {
+		if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+			return EnsureFailed, err
+		}
 	}
 	return result, nil
 }

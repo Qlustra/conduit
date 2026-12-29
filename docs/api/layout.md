@@ -490,13 +490,18 @@ changes after validation.
 
 ```go
 type RunOptions struct {
-	Dir         string
-	Args        []string
-	Env         []string
-	Stdin       io.Reader
-	Stdout      io.Writer
-	Stderr      io.Writer
-	Interpreter []string
+	Dir              string
+	Args             []string
+	Env              []string
+	Stdin            io.Reader
+	Stdout           io.Writer
+	Stderr           io.Writer
+	Interpreter      []string
+	PathSafetyPolicy policy.PathSafety
+}
+
+var DefaultRunOptions = RunOptions{
+	PathSafetyPolicy: policy.RejectSymlinkParents,
 }
 ```
 
@@ -509,6 +514,7 @@ Fields:
 - `Stdout`: writer connected to process stdout
 - `Stderr`: writer connected to process stderr
 - `Interpreter`: command prefix used to invoke the file through another program
+- `PathSafetyPolicy`: controls symlink-parent rejection during pre-execution inspection (zero is unspecified and rejected; use `DefaultRunOptions`)
 
 Notable behavior:
 
