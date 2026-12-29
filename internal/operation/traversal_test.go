@@ -9,6 +9,7 @@ import (
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/scope"
 )
 
 type traversalFile struct {
@@ -441,5 +442,170 @@ func TestTraversalConfigurationRequiresInterfaceAndReusesNavigator(t *testing.T)
 				t.Fatalf("configuration %s: %v", name, err)
 			}
 		})
+	}
+}
+
+type scopeMemberLayout struct {
+	Log     traversalFile `conduit:"file" path:"build.log" scope:"log"`
+	Scratch traversalFile `conduit:"file" path:"scratch.tmp" scope:"scratch"`
+}
+
+type scopeSlot struct {
+	carrier.DirSlotRole
+	carrier.MemberStore[scopeMemberLayout]
+	path string
+}
+
+func (s *scopeSlot) Path() string { return s.path }
+
+func initScopeSlot(s *scopeSlot, path string, members map[string]*scopeMemberLayout) {
+	s.path = path
+	carrier.StoreMutate(&s.MemberStore, func(items *map[string]*scopeMemberLayout) {
+		*items = members
+	})
+}
+
+func TestTraversalScopeFilteringAndAncestorHops(t *testing.T) {
+	type layoutTree struct {
+		Build struct {
+			Direct traversalFile `conduit:"file" path:"direct.log" scope:"log"`
+			Inner  struct {
+				Nested traversalFile `conduit:"file" path:"nested.log" scope:"log"`
+			} `conduit:"junction" path:"inner"`
+			Targets scopeSlot `conduit:"dir-slot" path:"targets" scope:"target"`
+		} `conduit:"junction" path:"build" scope:"build"`
+		Sibling struct {
+			Other traversalFile `conduit:"file" path:"other.log" scope:"log"`
+		} `conduit:"junction" path:"sibling" scope:"sibling"`
+	}
+
+	makeTree := func() *layoutTree {
+		tree := &layoutTree{}
+		tree.Build.Direct.ComposePath("build/direct.log")
+		tree.Build.Inner.Nested.ComposePath("build/inner/nested.log")
+		tree.Sibling.Other.ComposePath("sibling/other.log")
+		m := &scopeMemberLayout{}
+		m.Log.ComposePath("build/targets/a/build.log")
+		m.Scratch.ComposePath("build/targets/a/scratch.tmp")
+		initScopeSlot(&tree.Build.Targets, "build/targets", map[string]*scopeMemberLayout{"a": m})
+		return tree
+	}
+
+	runWith := func(sel scope.Selector, gateAllow bool) (nodes, handlers, collections []string, gateCalls int) {
+		tree := makeTree()
+		tr, err := newTraversal(layout.OpSeed, "seed", layout.Context{Scope: sel})
+		if err != nil {
+			t.Fatalf("newTraversal(%v): %v", sel, err)
+		}
+		var p pass
+		p.EncounterNode().Apply[layout.Pather]("node", func(n layout.Pather) error {
+			nodes = append(nodes, n.Path())
+			return nil
+		})
+		p.EncounterHandler().Apply[layout.Pather]("handler", func(n layout.Pather) error {
+			handlers = append(handlers, n.Path())
+			return nil
+		})
+		p.EncounterCollection().Apply[layout.Pather]("collection", func(n layout.Pather) error {
+			collections = append(collections, n.Path())
+			return nil
+		})
+		p.EncounterMember[carrier.Collection]("gate", func(carrier.Collection, string) (bool, error) {
+			gateCalls++
+			return gateAllow, nil
+		})
+		if err := tr.RunRaw(tree, p); err != nil {
+			t.Fatalf("RunRaw: %v", err)
+		}
+		return
+	}
+
+	// Non-hereditary: Junction "build" is never a destination; zero nodes match.
+	nodes, handlers, collections, gateCalls := runWith(scope.Has("build"), false)
+	if len(nodes) != 0 || len(handlers) != 0 || len(collections) != 0 || gateCalls != 0 {
+		t.Fatalf("Has(build) = nodes:%v handlers:%v collections:%v gate:%d, want all empty", nodes, handlers, collections, gateCalls)
+	}
+
+	// Child across Junction: hits direct child only (NOT nested under untagged Inner, NOT inside Targets slot, NOT sibling).
+	nodes, handlers, collections, gateCalls = runWith(scope.Has("build").Child(scope.Has("log")), false)
+	wantDirect := []string{"build/direct.log"}
+	if !reflect.DeepEqual(nodes, wantDirect) || !reflect.DeepEqual(handlers, wantDirect) || len(collections) != 0 || gateCalls != 0 {
+		t.Fatalf("Child(build>log) = nodes:%v handlers:%v collections:%v gate:%d", nodes, handlers, collections, gateCalls)
+	}
+
+	// Descendant across Junction + untagged Junction + unselected Slot (member gate MUST be skipped on unselected Slot).
+	nodes, handlers, collections, gateCalls = runWith(scope.Has("build").Descendant(scope.Has("log")), false)
+	wantDesc := []string{"build/direct.log", "build/inner/nested.log", "build/targets/a/build.log"}
+	if !reflect.DeepEqual(nodes, wantDesc) || !reflect.DeepEqual(handlers, wantDesc) || len(collections) != 0 || gateCalls != 0 {
+		t.Fatalf("Descendant(build log) = nodes:%v handlers:%v collections:%v gate:%d", nodes, handlers, collections, gateCalls)
+	}
+
+	// Child across Slot hop: "target > log" hits member Log, skips unselected Slot & its gate.
+	nodes, handlers, collections, gateCalls = runWith(scope.Has("target").Child(scope.Has("log")), false)
+	wantSlotChild := []string{"build/targets/a/build.log"}
+	if !reflect.DeepEqual(nodes, wantSlotChild) || !reflect.DeepEqual(handlers, wantSlotChild) || len(collections) != 0 || gateCalls != 0 {
+		t.Fatalf("Child(target>log) = nodes:%v handlers:%v collections:%v gate:%d", nodes, handlers, collections, gateCalls)
+	}
+
+	// Selected Slot: runs collection hook AND member gate (gateAllow=false blocks descent).
+	nodes, handlers, collections, gateCalls = runWith(scope.Or(scope.Has("target"), scope.Has("log")), false)
+	wantSelectedSlot := []string{"build/direct.log", "build/inner/nested.log", "build/targets", "sibling/other.log"}
+	if !reflect.DeepEqual(nodes, wantSelectedSlot) || !reflect.DeepEqual(collections, []string{"build/targets"}) || gateCalls != 1 {
+		t.Fatalf("selected slot gate=false: nodes:%v collections:%v gate:%d", nodes, collections, gateCalls)
+	}
+
+	// Direct standalone root filtering.
+	direct := &traversalFile{File: layout.NewFile("standalone")}
+	for _, tc := range []struct {
+		name string
+		sel  scope.Selector
+		want int
+	}{
+		{"zero", scope.Selector{}, 1},
+		{"any", scope.Any(), 1},
+		{"not-x", scope.Not(scope.Has("x")), 1},
+		{"has-x", scope.Has("x"), 0},
+	} {
+		tr, err := newTraversal(layout.OpSeed, "seed", layout.Context{Scope: tc.sel})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		hits := 0
+		var p pass
+		p.EncounterHandler().Apply[layout.Pather]("hit", func(layout.Pather) error { hits++; return nil })
+		if err := tr.RunRaw(direct, p); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if hits != tc.want {
+			t.Fatalf("%s: hits=%d, want %d", tc.name, hits, tc.want)
+		}
+	}
+}
+
+func TestTraversalRejectsMalformedScopeTagsEvenOnUnmatchedCarriers(t *testing.T) {
+	var badJunction struct {
+		Group struct {
+			File layout.File `conduit:"file" path:"f"`
+		} `conduit:"junction" path:"g" scope:"bad name"`
+	}
+	tr, err := newTraversal(layout.OpSeed, "seed", layout.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.RunRaw(&badJunction, pass{}); err == nil || !strings.Contains(err.Error(), "scope tag") {
+		t.Fatalf("bad junction scope = %v, want scope tag error", err)
+	}
+
+	// Empty pass: Carrier matches NO route, yet malformed scope tag must still fail fast.
+	var badCarrier struct {
+		Dir layout.Dir `conduit:"dir" path:"d" scope:"a,,b"`
+	}
+	if err := tr.RunRaw(&badCarrier, pass{}); err == nil || !strings.Contains(err.Error(), "scope tag") {
+		t.Fatalf("bad carrier scope = %v, want scope tag error", err)
+	}
+
+	// Invalid Context.Scope fails upfront in newTraversal before walking.
+	if _, err := newTraversal(layout.OpSeed, "seed", layout.Context{Scope: scope.Has("bad tag")}); err == nil {
+		t.Fatal("expected invalid Context.Scope to fail upfront")
 	}
 }

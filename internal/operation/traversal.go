@@ -8,6 +8,7 @@ import (
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/grammar"
 	"github.com/qlustra/conduit/layout"
+	"github.com/qlustra/conduit/scope"
 	"github.com/qlustra/intel"
 	"github.com/qlustra/intel/capture"
 	"github.com/qlustra/intel/inspect"
@@ -17,11 +18,12 @@ import (
 )
 
 // traversal owns one deep operation's execution over a live layout tree:
-// upfront Context policy validation, Reporter emission, Completion state,
-// and the shared compiled Sail Navigator.
+// upfront Context policy validation, scope pre-filtering, Reporter emission,
+// Completion state, and the shared compiled Sail Navigator.
 type traversal struct {
 	op       layout.Operation
 	name     string
+	scope    scope.Selector
 	reporter layout.Reporter
 	complete layout.Completion
 	nav      *sail.Navigator[grammar.Layout]
@@ -38,10 +40,18 @@ func newTraversal(op layout.Operation, name string, ctx layout.Context) (*traver
 	return &traversal{
 		op:       op,
 		name:     name,
+		scope:    ctx.Scope,
 		reporter: ctx.Reporter,
 		complete: layout.CompletionComplete,
 		nav:      nav,
 	}, nil
+}
+
+func appendTags(ancestors []scope.Tags, tags scope.Tags) []scope.Tags {
+	next := make([]scope.Tags, len(ancestors)+1)
+	copy(next, ancestors)
+	next[len(ancestors)] = tags
+	return next
 }
 
 func (t *traversal) okCode() layout.ResultCode {
@@ -106,7 +116,7 @@ type encounterRoute struct {
 	validate func() error
 	match    func(reflect.Type) bool
 	run      func(*traversal, *capture.ValueInterrogator) error
-	rule     func(*traversal, live.Selector[grammar.Carrier]) live.Rule[struct{}]
+	rule     func(*traversal, live.Selector[grammar.Carrier]) live.Rule[[]scope.Tags]
 }
 
 func newEncounterRoute[C any](run func(*traversal, *capture.ValueInterrogator) error) *encounterRoute {
@@ -114,12 +124,21 @@ func newEncounterRoute[C any](run func(*traversal, *capture.ValueInterrogator) e
 		validate: validateInterface[C],
 		match:    func(typ reflect.Type) bool { return inspect.Satisfies[C](typ).OK() },
 		run:      run,
-		rule: func(t *traversal, base live.Selector[grammar.Carrier]) live.Rule[struct{}] {
-			return base.Field[C]().Encounter(func(at live.Encounter, s struct{}, token grammar.Carrier, _ C) (struct{}, error) {
-				if err := run(t, at.Field()); err != nil {
-					return s, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+		rule: func(t *traversal, base live.Selector[grammar.Carrier]) live.Rule[[]scope.Tags] {
+			return base.Field[C]().Encounter(func(at live.Encounter, ancestors []scope.Tags, token grammar.Carrier, _ C) ([]scope.Tags, error) {
+				if !t.scope.IsZero() {
+					tags, err := grammar.ParseScope(token.ScopeFeature())
+					if err != nil {
+						return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+					}
+					if !t.scope.Matches(ancestors, tags) {
+						return ancestors, nil
+					}
 				}
-				return s, nil
+				if err := run(t, at.Field()); err != nil {
+					return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+				}
+				return ancestors, nil
 			})
 		},
 	}
@@ -140,14 +159,14 @@ func (g *encounters) dispatchDirect(t *traversal, field *capture.ValueInterrogat
 	return nil
 }
 
-func (g *encounters) liveRule(t *traversal, base live.Selector[grammar.Carrier]) (live.Rule[struct{}], bool) {
+func (g *encounters) liveRule(t *traversal, base live.Selector[grammar.Carrier]) (live.Rule[[]scope.Tags], bool) {
 	if g == nil || len(g.routes) == 0 {
-		return live.Rule[struct{}]{}, false
+		return live.Rule[[]scope.Tags]{}, false
 	}
 	if len(g.routes) == 1 {
 		return g.routes[0].rule(t, base), true
 	}
-	rules := make([]live.Rule[struct{}], len(g.routes))
+	rules := make([]live.Rule[[]scope.Tags], len(g.routes))
 	for i, r := range g.routes {
 		rules[i] = r.rule(t, base)
 	}
@@ -312,8 +331,22 @@ func (t *traversal) RunRaw(target any, p pass) error {
 			return fmt.Errorf("member configuration: %w", err)
 		}
 	}
-	var rules []live.Rule[struct{}]
 	carrierSpot := live.Select[grammar.Carrier]()
+	rules := []live.Rule[[]scope.Tags]{
+		live.Select[*grammar.Junction]().Encounter(func(_ live.Encounter, ancestors []scope.Tags, token *grammar.Junction) ([]scope.Tags, error) {
+			tags, err := grammar.ParseScope(token.Scope)
+			if err != nil {
+				return ancestors, fmt.Errorf("field path %q: %w", token.Path.Get(), err)
+			}
+			return appendTags(ancestors, tags), nil
+		}),
+		carrierSpot.Encounter(func(_ live.Encounter, ancestors []scope.Tags, token grammar.Carrier) ([]scope.Tags, error) {
+			if _, err := grammar.ParseScope(token.ScopeFeature()); err != nil {
+				return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+			}
+			return ancestors, nil
+		}),
+	}
 	if r, ok := p.nodes.liveRule(t, carrierSpot); ok {
 		rules = append(rules, r)
 	}
@@ -323,16 +356,21 @@ func (t *traversal) RunRaw(target any, p pass) error {
 	if r, ok := p.collections.liveRule(t, carrierSpot.Where(live.FieldIs[carrier.Collection]())); ok {
 		rules = append(rules, r)
 	}
-	rules = append(rules, carrierSpot.Field[carrier.Collection]().Encounter(func(at live.Encounter, s struct{}, token grammar.Carrier, _ carrier.Collection) (struct{}, error) {
-		if err := t.descendMembers(at.Field(), p, rules); err != nil {
-			return s, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+	rules = append(rules, carrierSpot.Field[carrier.Collection]().Encounter(func(at live.Encounter, ancestors []scope.Tags, token grammar.Carrier, _ carrier.Collection) ([]scope.Tags, error) {
+		tags, err := grammar.ParseScope(token.ScopeFeature())
+		if err != nil {
+			return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
 		}
-		return s, nil
+		selected := t.scope.IsZero() || t.scope.Matches(ancestors, tags)
+		if err := t.descendMembers(at.Field(), p, rules, selected, appendTags(ancestors, tags)); err != nil {
+			return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+		}
+		return ancestors, nil
 	}))
-	return t.walk(target, p, rules)
+	return t.walk(target, p, rules, nil)
 }
 
-func (t *traversal) walk(target any, p pass, rules []live.Rule[struct{}]) error {
+func (t *traversal) walk(target any, p pass, rules []live.Rule[[]scope.Tags], ancestors []scope.Tags) error {
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("target must be a non-nil pointer to a struct")
@@ -342,44 +380,47 @@ func (t *traversal) walk(target any, p pass, rules []live.Rule[struct{}]) error 
 		if !check.OK() {
 			return fmt.Errorf("capture member: %s", check.Why())
 		}
-		return t.handleDirect(field, v.Type(), p, rules)
+		return t.handleDirect(field, v.Type(), p, rules, ancestors)
 	}
 	model, err := t.nav.Populate(reflect.Zero(v.Type().Elem()).Interface())
 	if err != nil {
 		return fmt.Errorf("populate grammar: %w", err)
 	}
-	return t.nav.Explore(model, target, sail.ChartOrder, struct{}{}, rules...)
+	return t.nav.Explore(model, target, sail.ChartOrder, ancestors, rules...)
 }
 
-func (t *traversal) handleDirect(field *capture.ValueInterrogator, typ reflect.Type, p pass, rules []live.Rule[struct{}]) error {
+func (t *traversal) handleDirect(field *capture.ValueInterrogator, typ reflect.Type, p pass, rules []live.Rule[[]scope.Tags], ancestors []scope.Tags) error {
+	selected := t.scope.IsZero() || t.scope.Matches(ancestors, scope.Tags{})
 	isCarrier := carrier.IsCarrierType(typ)
 	isCollection := inspect.Satisfies[carrier.Collection](typ).OK()
 
-	if isCarrier && p.nodes != nil {
-		if err := p.nodes.dispatchDirect(t, field, typ); err != nil {
-			return err
+	if selected {
+		if isCarrier && p.nodes != nil {
+			if err := p.nodes.dispatchDirect(t, field, typ); err != nil {
+				return err
+			}
 		}
-	}
-	if isCarrier && !isCollection && p.handlers != nil {
-		if err := p.handlers.dispatchDirect(t, field, typ); err != nil {
-			return err
+		if isCarrier && !isCollection && p.handlers != nil {
+			if err := p.handlers.dispatchDirect(t, field, typ); err != nil {
+				return err
+			}
 		}
 	}
 	if !isCollection {
 		return nil
 	}
-	if p.collections != nil {
+	if selected && p.collections != nil {
 		if err := p.collections.dispatchDirect(t, field, typ); err != nil {
 			return err
 		}
 	}
-	return t.descendMembers(field, p, rules)
+	return t.descendMembers(field, p, rules, selected, appendTags(ancestors, scope.Tags{}))
 }
 
-func (t *traversal) descendMembers(field *capture.ValueInterrogator, p pass, rules []live.Rule[struct{}]) error {
+func (t *traversal) descendMembers(field *capture.ValueInterrogator, p pass, rules []live.Rule[[]scope.Tags], parentSelected bool, childAncestors []scope.Tags) error {
 	_, _, err := invokeField[carrier.Collection](field, "WalkMembers", func(c carrier.Collection) error {
 		return carrier.WalkMembers(c, func(name string, member any) error {
-			if p.member != nil {
+			if parentSelected && p.member != nil {
 				selected, err := p.member.allow(t, field, name)
 				if err != nil {
 					return err
@@ -388,7 +429,7 @@ func (t *traversal) descendMembers(field *capture.ValueInterrogator, p pass, rul
 					return nil
 				}
 			}
-			return t.walk(member, p, rules)
+			return t.walk(member, p, rules, childAncestors)
 		})
 	})
 	return err

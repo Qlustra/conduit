@@ -8,6 +8,7 @@ In code, that usually means:
 - import `github.com/qlustra/conduit` for operations such as `ComposeLayout`, `Ensure`, `Load`, `Save`, and `Refresh`
 - import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `TextTemplate[C]`, `Context`, and `DefaultContext`
 - import `github.com/qlustra/conduit/policy` for policy values such as `policy.LoadStaleClear` or `policy.WriteAtomicReplace`
+- import `github.com/qlustra/conduit/scope` for declaration tag selectors (`Context.Scope`)
 - import `github.com/qlustra/conduit/formats` for `JSONFile[T]`, `YAMLFile[T]`, `TOMLFile[T]`, and `EnvFile`
 
 ## Defining a layout
@@ -60,6 +61,10 @@ Junctions add path context but do not represent filesystem handlers. Declare a h
 the junction's location are needed. A `path` tag is required; an empty value or `"."` means the current path. Path
 containment is checked lexically; this is not a claim about symlink resolution. Composition binds values in memory only,
 does not touch the filesystem, and may leave earlier fields bound if a later field fails.
+
+Any junction or handler field may also carry an optional `scope:"a,b"` tag (comma-separated `[A-Za-z0-9_-]+` names)
+validated during `ComposeLayout`. Scope tags are non-hereditary: they mark only their direct node, while junctions and
+slots participate as ancestor hops for `scope.Selector` combinators in deep operations (see [Scope API](../api/scope.md)).
 
 This API uses the project's Go 1.27 requirement. Its supported declaration forms are not
 exhaustive. The current Sail-backed traversal supports handler tags on value fields, but does not imply support for every

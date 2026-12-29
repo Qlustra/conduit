@@ -160,6 +160,26 @@ type EnsurerWithResult interface {
 `Exec` and `Format` implement it. The returned result describes that node's
 ensure outcome; the hook does not invoke `Context.Reporter`.
 
+## Scope pre-filtering
+
+Deep operations can target a sparse slice of a topology by setting `ctx.Scope` with selectors from `github.com/qlustra/conduit/scope`:
+
+```go
+ctx := layout.DefaultContext
+ctx.Scope = scope.Or(
+	scope.Has("build").Descendant(scope.Has("log")),
+	scope.Has("validation"),
+	scope.Has("manifest"),
+)
+
+completion, err := conduit.Load(&workspace, ctx)
+```
+
+- The zero `scope.Selector` is unfiltered and visits every node.
+- Scope tags (`scope:"a,b"`) are non-hereditary; use `.Descendant(...)` or `.Child(...)` to match through enclosing `Junction` or `Slot` ancestors.
+- Unselected nodes are wholesale ignored (no hooks run, no `Reporter` entries are recorded, and `Completion` stays unaffected), while traversal continues through unselected junctions and collections to reach selected descendants.
+- Malformed selectors fail upfront during `ctx.ValidateFor(op)` before any node is visited. See [Scope API](../api/scope.md) for the full combinator algebra.
+
 ## Context
 
 Every filesystem operation accepts a `layout.Context`:
@@ -189,6 +209,7 @@ ctx := layout.Context{
 - `PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
 - `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`.
 - `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file.
+- `Scope` optionally pre-filters which nodes a deep operation visits (zero value is unfiltered).
 - `Reporter` optionally receives path-level outcomes explicitly recorded by deep operations or callers; local operations do not record
   outcomes automatically.
 

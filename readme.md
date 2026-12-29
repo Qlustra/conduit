@@ -3,11 +3,12 @@ Conduit
 
 Conduit is a contract-based content manager for Go.
 
-The module is split into four public packages:
+The module is split into five public packages:
 
 - `github.com/qlustra/conduit` for topology composition (`ComposeLayout`) and deep operations (`Ensure`, `Load`, `Save`, `AcceptBaseline`, `Refresh`, `Status`, `Validate`, `Render`, `Seed`, `Clear`, `Empty`, `Reset`)
 - `github.com/qlustra/conduit/layout` for filesystem handlers (`Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `Format[T, C]`, `TextTemplate[C]`), `Context` / `DefaultContext`, observation, validation, and reporting types
 - `github.com/qlustra/conduit/policy` for pure operation and filesystem intent policy enums
+- `github.com/qlustra/conduit/scope` for non-hereditary declaration tags and typed traversal pre-filter selectors (`Context.Scope`)
 - `github.com/qlustra/conduit/formats` for codec-backed typed files such as `JSONFile[T]`, `YAMLFile[T]`, `TOMLFile[T]`, and `EnvFile`
 
 It lets you describe a filesystem as semantic Go types, then move state explicitly between disk and memory:
@@ -174,6 +175,7 @@ For raw exported API reference:
 - [Operations API](docs/api/operations.md)
 - [Layout API](docs/api/layout.md)
 - [Policy API](docs/api/policy.md)
+- [Scope API](docs/api/scope.md)
 - [Formats API](docs/api/formats.md)
 
 Then browse the longer, real-world examples:

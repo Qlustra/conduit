@@ -823,6 +823,7 @@ type Context struct {
 	WritePolicy           policy.Write
 	TempFilePlacement     policy.TempPlacement
 	TempDir               Dir
+	Scope                 scope.Selector
 	Reporter              Reporter
 }
 ```
@@ -838,11 +839,12 @@ Fields:
 - `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
 - `TempFilePlacement`: selects where atomic writes create their temporary file
 - `TempDir`: custom staging directory used when `TempFilePlacement` is `policy.TempDir`
+- `Scope`: optional deep-operation traversal pre-filter selector (zero value is unfiltered); see [Scope API](scope.md)
 - `Reporter`: optional sink for path-level results recorded by deep operations or callers; local node operations do not invoke it automatically
 
 Methods:
 
-- `ValidateFor(op Operation) error`: validates only the policy fields relevant to `op`, allowing zero values on unrelated policies
+- `ValidateFor(op Operation) error`: validates `Scope` and only the policy fields relevant to `op`, allowing zero values on unrelated policies
 - `AllowsEnsure(subject any) bool`: reports whether `EnsurePolicy` permits materializing `subject`
 
 ### `DefaultContext`

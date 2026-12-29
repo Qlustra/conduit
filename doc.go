@@ -7,5 +7,6 @@
 //
 // Concrete filesystem handlers, `Context`, `DefaultContext`, observation, and
 // reporting types live in package layout. Policy value types live in package
-// policy. Codec-backed typed file wrappers live in package formats.
+// policy. Scope selectors live in package scope. Codec-backed typed file
+// wrappers live in package formats.
 package conduit

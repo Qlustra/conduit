@@ -2,14 +2,15 @@
 
 This page documents the exported `github.com/qlustra/conduit` package.
 
-The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md).
+The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md); scope selectors live in [Scope API](scope.md).
 
 ## Shared Deep-Operation Contract
 
 Every deep operation accepts `(target any, ctx layout.Context)` and returns `(layout.Completion, error)`:
 
 - `target` must be a non-nil pointer to a composed layout struct or a direct carrier/collection root.
-- Relevant policies on `ctx` are validated upfront via `ctx.ValidateFor(op)`; unspecified zero values on irrelevant policies are ignored.
+- Relevant policies and `ctx.Scope` are validated upfront via `ctx.ValidateFor(op)`; unspecified zero values on irrelevant policies are ignored.
+- When `ctx.Scope` is non-zero, traversal pre-filters nodes against their declared `scope` tags and enclosing `Junction`/`Slot` ancestor trail before invoking operation hooks; unselected nodes are wholesale ignored (no hooks, no `Reporter` entries, no effect on `Completion`), while traversal still descends through unselected junctions and collections to reach selected descendants.
 - `layout.CompletionComplete` and `layout.CompletionIncomplete` report effect completeness separately from execution errors (`ResultCode.IsIncomplete()` governs policy/conflict preservation).
 - Deep operations are sequential, fail-fast, and non-transactional: on the first execution error traversal stops while earlier completed effects remain in place.
 - When `ctx.Reporter` is non-nil, the framework records one `layout.Entry` per attempted/performed subject action; local handler hooks do not report automatically.
@@ -26,7 +27,7 @@ Binds a direct carrier or layout struct to a filesystem root and configures slot
 
 - Does not touch the filesystem.
 - Returns an error if `target` is nil, not a pointer, or does not point to a struct.
-- Declared handlers use `conduit` role and `path` tags; nested declaration structs use `conduit:"junction"`.
+- Declared handlers use `conduit` role and `path` tags; nested declaration structs use `conduit:"junction"`. Optional `scope:"..."` tags on junctions and handlers are validated early during composition.
 - Selected declaration fields must be values, not pointers.
 - Paths must stay within the original compose root; absolute fragments and escaping paths return an error.
 - Binding is sequential; an error can leave earlier fields bound.
