@@ -41,11 +41,17 @@ func compose(path, root string, target any) error {
 			if !token.Path.Present() {
 				return fmt.Errorf("path feature is required")
 			}
+			if _, err := grammar.ParseScope(token.Scope); err != nil {
+				return err
+			}
 			declared = token.Path.Get()
 		case grammar.Carrier:
 			feature := token.PathFeature()
 			if !feature.Present() {
 				return fmt.Errorf("path feature is required")
+			}
+			if _, err := grammar.ParseScope(token.ScopeFeature()); err != nil {
+				return err
 			}
 			declared = feature.Get()
 		default:

@@ -5,6 +5,7 @@ package grammar
 import (
 	"sync"
 
+	"github.com/qlustra/conduit/scope"
 	"github.com/qlustra/sail"
 	"github.com/qlustra/sail/legend"
 )
@@ -16,6 +17,16 @@ var compileNavigator = sync.OnceValues(func() (*sail.Navigator[Layout], error) {
 // Navigator returns the shared compiled Sail navigator for Layout.
 func Navigator() (*sail.Navigator[Layout], error) {
 	return compileNavigator()
+}
+
+// ParseScope parses an optional declaration scope feature into normalized
+// scope.Tags. An absent scope feature yields an empty Tags set with nil error;
+// a present but empty or malformed scope feature returns an error.
+func ParseScope(feature legend.Feature) (scope.Tags, error) {
+	if !feature.Present() {
+		return scope.Tags{}, nil
+	}
+	return scope.ParseTags(feature.Get())
 }
 
 // Layout is the root declaration grammar.
@@ -42,64 +53,77 @@ type Entries struct {
 }
 
 // Junction is the only role that opens nested static declarations; all handler roles, including slots, are terminal.
+// Junctions may carry an optional scope tag solely as an ancestor hop for scope selectors.
 type Junction struct {
 	legend.Region `sail:"region" family:"junction"`
 	Path          legend.Feature `sail:"feature" symbol:"path"`
+	Scope         legend.Feature `sail:"feature" symbol:"scope"`
 	Entries       Entries        `sail:"lane"`
 }
 
 type Directory struct {
 	legend.Landmark `sail:"landmark" family:"dir"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type File struct {
 	legend.Landmark `sail:"landmark" family:"file"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type Exec struct {
 	legend.Landmark `sail:"landmark" family:"executable"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type Format struct {
 	legend.Landmark `sail:"landmark" family:"format"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type Template struct {
 	legend.Landmark `sail:"landmark" family:"template"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type Link struct {
 	legend.Landmark `sail:"landmark" family:"any-link"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type FileLink struct {
 	legend.Landmark `sail:"landmark" family:"file-link"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type DirLink struct {
 	legend.Landmark `sail:"landmark" family:"dir-link"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 // Slots are opaque member sources, not regions expanding member declarations.
 type Slot struct {
 	legend.Landmark `sail:"landmark" family:"dir-slot"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type FileSlot struct {
 	legend.Landmark `sail:"landmark" family:"file-slot"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }
 
 type LinkSlot struct {
 	legend.Landmark `sail:"landmark" family:"link-slot"`
 	Path            legend.Feature `sail:"feature" symbol:"path"`
+	Scope           legend.Feature `sail:"feature" symbol:"scope"`
 }

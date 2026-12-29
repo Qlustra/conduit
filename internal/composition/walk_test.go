@@ -275,3 +275,38 @@ func TestWalkPreservesVisitorError(t *testing.T) {
 		t.Fatalf("visitor calls after failure = %d, want 1", calls)
 	}
 }
+
+func TestComposeValidatesScopeTagsEarly(t *testing.T) {
+	var valid struct {
+		Build struct {
+			Log   layout.File `conduit:"file" path:"build.log" scope:"log, artifact"`
+			Plain layout.File `conduit:"file" path:"plain.txt"`
+		} `conduit:"junction" path:"out" scope:"build"`
+	}
+	if err := composition.Compose(t.TempDir(), &valid); err != nil {
+		t.Fatalf("valid scopes rejected: %v", err)
+	}
+
+	var emptyCarrier struct {
+		Bad layout.File `conduit:"file" path:"bad" scope:""`
+	}
+	if err := composition.Compose(t.TempDir(), &emptyCarrier); err == nil || !strings.Contains(err.Error(), "scope tag") {
+		t.Fatalf("empty carrier scope = %v, want scope tag error", err)
+	}
+
+	var badJunction struct {
+		Group struct {
+			File layout.File `conduit:"file" path:"f"`
+		} `conduit:"junction" path:"g" scope:"bad name"`
+	}
+	if err := composition.Compose(t.TempDir(), &badJunction); err == nil || !strings.Contains(err.Error(), "scope tag") {
+		t.Fatalf("malformed junction scope = %v, want scope tag error", err)
+	}
+
+	var emptySegment struct {
+		Bad layout.File `conduit:"file" path:"bad" scope:"a,,b"`
+	}
+	if err := composition.Compose(t.TempDir(), &emptySegment); err == nil || !strings.Contains(err.Error(), "scope tag") {
+		t.Fatalf("empty segment scope = %v, want scope tag error", err)
+	}
+}
