@@ -7,6 +7,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+
+	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 var (
@@ -18,6 +21,7 @@ var (
 // Exec is a File with executable creation and process-launch helpers.
 type Exec struct {
 	File
+	executableRole
 }
 
 // NewExec returns a standalone executable file handle for path.
@@ -39,17 +43,8 @@ func (e Exec) Ensure(ctx Context) error {
 //
 // When ctx.ExecMode is zero, FileMode is used with execute bits added.
 func (e Exec) EnsureExecutable(ctx Context) error {
-	if !ctx.ensurePolicy().allowsExec() {
-		return nil
-	}
-	if err := guardPathMutation(e.Path(), ctx.pathSafetyPolicy(), expectFile); err != nil {
-		return err
-	}
-	ctx.FileMode = e.executableMode(ctx)
-	if err := e.File.Ensure(ctx); err != nil {
-		return err
-	}
-	return os.Chmod(e.Path(), ctx.FileMode)
+	_, err := e.EnsureWithResult(ctx)
+	return err
 }
 
 // IsExecutable reports whether Path currently points to an executable regular
@@ -161,14 +156,9 @@ func (e Exec) CombinedOutput(ctx context.Context, opts RunOptions) ([]byte, erro
 
 // Ensure
 
-// EnsureDeep ensures the executable node during deep traversal.
-func (e Exec) EnsureDeep(ctx Context) (ResultCode, error) {
-	err := e.Ensure(ctx)
-	result := EnsureEnsured
-	if err != nil {
-		result = EnsureFailed
-	}
-	return result, err
+// EnsureWithResult ensures the executable node and returns its outcome without reporting it.
+func (e Exec) EnsureWithResult(ctx Context) (ResultCode, error) {
+	return ensureExecutable(e, ctx)
 }
 
 func (e Exec) executableMode(ctx Context) os.FileMode {
@@ -190,22 +180,32 @@ func (e Exec) Validate(opts ValidateOptions) error {
 	if e.Path() == "" {
 		return nil
 	}
-
-	if err := guardPathMutation(e.Path(), opts.PathSafetyPolicy, expectFile); err != nil {
+	entry, err := fsys.Inspect(e.Path(), expectFile, opts.PathSafetyPolicy)
+	if err != nil || !entry.Present {
 		return err
 	}
-
-	info, err := os.Lstat(e.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	if entry.Info.Mode().Perm()&0o111 == 0 {
 		return fmt.Errorf("path %s is not an executable regular file", e.Path())
 	}
-
 	return nil
+}
+
+func (Exec) ensureKind() policy.Ensure { return policy.EnsureExecs }
+
+func ensureExecutable(e Exec, ctx Context) (ResultCode, error) {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
+		return EnsureFailed, err
+	}
+	if !ctx.EnsurePolicy.Has(e.ensureKind()) {
+		return EnsureSkippedPolicy, nil
+	}
+	ctx.FileMode = e.executableMode(ctx)
+	result, err := ensureFile(e.Path(), ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+		return EnsureFailed, err
+	}
+	return result, nil
 }

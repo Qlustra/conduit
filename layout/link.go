@@ -1,9 +1,14 @@
 package layout
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/qlustra/conduit/internal/composition/binding"
+	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // Link models a symlink entry with explicit disk and memory state.
@@ -12,25 +17,11 @@ import (
 // validate, or synchronize the target payload beyond resolving and observing
 // the target path when asked.
 type Link struct {
-	path         string
-	composeBase  string
-	composedBase bool
-	declaredPath string
-	hasDeclared  bool
+	node
+	anyLinkRole
 
 	target *string
-	disk   DiskState
-	memory MemoryState
-}
-
-// FileLink is a Link that exposes the resolved target as a File handle.
-type FileLink struct {
-	Link
-}
-
-// DirLink is a Link that exposes the resolved target as a Dir handle.
-type DirLink struct {
-	Link
+	cacheState
 }
 
 // NewLink returns a standalone symlink handle for path.
@@ -40,25 +31,14 @@ func NewLink(path string) Link {
 
 func newLinkWithCompose(path string, composeBase string, composed bool) Link {
 	link := Link{
-		path:   filepath.Clean(path),
-		disk:   DiskUnknown,
-		memory: MemoryUnknown,
+		node: node{
+			path: filepath.Clean(path),
+		},
 	}
 	if composed {
-		link.composeBase = filepath.Clean(composeBase)
-		link.composedBase = true
+		link.compositionAnchor = binding.WithBase(composeBase)
 	}
 	return link
-}
-
-// Path returns the symlink path itself.
-func (l Link) Path() string {
-	return l.path
-}
-
-// Base returns the final path element of the link path.
-func (l Link) Base() string {
-	return filepath.Base(l.path)
 }
 
 // Ext returns the final extension of the link path.
@@ -67,116 +47,14 @@ func (l Link) Ext() string {
 	return ext
 }
 
-// Stem returns the final path element of the link path without its final
-// extension.
-func (l Link) Stem() string {
-	stem, _ := splitBaseExt(l.Base())
-	return stem
+// Readlink returns os.Readlink for the symlink path.
+func (l Link) Readlink() (string, error) {
+	return os.Readlink(l.Path())
 }
 
-// ComposedBaseDir returns the root directory that anchored composition, when
-// the handle belongs to a composed tree.
-func (l Link) ComposedBaseDir() (Dir, bool) {
-	if !l.composedBase {
-		return Dir{}, false
-	}
-	return newDirWithCompose(l.composeBase, l.composeBase, true), true
-}
-
-// DeclaredPath returns the node's own layout tag fragment when the handle was
-// attached through Compose.
-func (l Link) DeclaredPath() (string, bool) {
-	if !l.hasDeclared {
-		return "", false
-	}
-	return l.declaredPath, true
-}
-
-// JoinDeclaredPath joins parts onto the node's declared layout fragment.
-func (l Link) JoinDeclaredPath(parts ...string) (string, bool) {
-	declared, ok := l.DeclaredPath()
-	if !ok {
-		return "", false
-	}
-	return joinDeclaredPath(declared, parts...), true
-}
-
-// ComposedRelativePath returns the path relative to the tree's compose base.
-func (l Link) ComposedRelativePath() (string, bool) {
-	if !l.composedBase {
-		return "", false
-	}
-	rel, err := filepath.Rel(l.composeBase, l.path)
-	if err != nil {
-		return "", false
-	}
-	return rel, true
-}
-
-// JoinComposedPath joins parts onto the compose-base-relative path.
-func (l Link) JoinComposedPath(parts ...string) (string, bool) {
-	rel, ok := l.ComposedRelativePath()
-	if !ok {
-		return "", false
-	}
-	if len(parts) == 0 {
-		return rel, true
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), true
-}
-
-// RelTo returns the path relative to base.
-func (l Link) RelTo(base Pather) (string, error) {
-	if base == nil {
-		return "", fmt.Errorf("base path must not be nil")
-	}
-	return filepath.Rel(base.Path(), l.Path())
-}
-
-// JoinRelTo joins parts onto the path relative to base.
-func (l Link) JoinRelTo(base Pather, parts ...string) (string, error) {
-	rel, err := l.RelTo(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelToPath returns the path relative to base.
-func (l Link) RelToPath(base string) (string, error) {
-	return filepath.Rel(filepath.Clean(base), l.Path())
-}
-
-// JoinRelToPath joins parts onto the path relative to base.
-func (l Link) JoinRelToPath(base string, parts ...string) (string, error) {
-	rel, err := l.RelToPath(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelPathTo returns the target path relative to Path().
-func (l Link) RelPathTo(target string) (string, error) {
-	return filepath.Rel(l.Path(), filepath.Clean(target))
-}
-
-// JoinRelPathTo joins parts onto the target path relative to Path().
-func (l Link) JoinRelPathTo(target string, parts ...string) (string, error) {
-	rel, err := l.RelPathTo(target)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
+// Stat returns information about the link itself, including when it is dangling.
+func (l Link) Stat() (os.FileInfo, error) {
+	return os.Lstat(l.Path())
 }
 
 // Exists reports whether a symlink exists at Path.
@@ -237,6 +115,26 @@ func (l *Link) ClearTarget() {
 	l.memory = MemoryUnknown
 }
 
+// ClearContents removes the cached target without changing disk knowledge.
+func (l *Link) ClearContents() { l.ClearTarget() }
+
+// IsEmpty reports whether a target is absent.
+func (l Link) IsEmpty() bool { return !l.HasTarget() }
+
+func (l *Link) hasDefault(subject any) bool {
+	_, ok := subject.(DefaultProvider[string])
+	return ok
+}
+
+func (l *Link) seedDefault(subject any) bool {
+	if !l.HasTarget() {
+		if provider, ok := subject.(DefaultProvider[string]); ok {
+			return l.SetDefaultTarget(provider.Default())
+		}
+	}
+	return false
+}
+
 // ResolvedTargetPath resolves the cached target against the link's parent
 // directory when it is relative.
 func (l Link) ResolvedTargetPath() (string, bool) {
@@ -282,11 +180,39 @@ func (l Link) IsDangling() (bool, error) {
 // Validate reports an error when Path exists but is not a symlink, or when
 // validation policy rejects any symlink parent in the path.
 func (l Link) Validate(opts ValidateOptions) error {
+	if err := opts.PathSafetyPolicy.Validate(); err != nil {
+		return err
+	}
 	if l.Path() == "" {
 		return nil
 	}
+	return l.node.validate(opts, expectLink)
+}
 
-	return guardPathMutation(l.Path(), opts.PathSafetyPolicy, expectLink)
+// AsFileLink validates and narrows the link without loading or changing its state.
+func (l Link) AsFileLink(safety policy.PathSafety) (FileLink, error) {
+	typed := FileLink{Link: l}
+	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
+		return FileLink{}, err
+	}
+	return typed, nil
+}
+
+// AsDirLink validates and narrows the link without loading or changing its state.
+func (l Link) AsDirLink(safety policy.PathSafety) (DirLink, error) {
+	typed := DirLink{Link: l}
+	if err := typed.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
+		return DirLink{}, err
+	}
+	return typed, nil
+}
+
+func (l Link) validateTarget(safety policy.PathSafety, kind expectedNodeKind) error {
+	path, ok := l.ResolvedTargetPath()
+	if !ok {
+		return nil
+	}
+	return guardPathMutation(path, safety, kind)
 }
 
 // Delete removes the symlink when it exists, clears cached target state, and
@@ -294,32 +220,43 @@ func (l Link) Validate(opts ValidateOptions) error {
 //
 // Delete fails if Path exists but is not a symlink.
 func (l *Link) Delete(ctx Context) error {
-	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
-		return err
-	}
-	info, err := os.Lstat(l.Path())
+	entry, err := fsys.Inspect(l.Path(), expectLink, ctx.pathSafetyPolicy())
 	if err != nil {
-		if os.IsNotExist(err) {
-			l.ClearTarget()
-			l.disk = DiskMissing
-			return nil
-		}
 		return err
 	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return fmt.Errorf("path %s is not a symlink", l.Path())
+	if !entry.Present {
+		l.ClearTarget()
+		l.applyPresenceObservation(expectLink, DiskMissing)
+		return nil
 	}
 	if err := os.Remove(l.Path()); err != nil {
 		return err
 	}
 	l.ClearTarget()
-	l.disk = DiskMissing
+	l.applyPresenceObservation(expectLink, DiskMissing)
+	return nil
+}
+
+// Observe acquires and publishes fresh link-entry evidence without following the target.
+func (l *Link) Observe(ctx Context) (Observation, error) {
+	return l.node.updateObservation(expectLink, ctx)
+}
+
+// Baseline returns the independent retained protective evidence without IO.
+func (l Link) Baseline() Observation { return l.cacheState.baseline }
+
+// AcceptBaseline accepts evidence for this subject, without IO or syncing memory.
+func (l *Link) AcceptBaseline(o Observation) error {
+	if o.disk == DiskUnknown || o.kind != expectLink || o.path != l.Path() {
+		return fmt.Errorf("baseline does not describe link %s", l.Path())
+	}
+	l.acceptBaseline(o)
 	return nil
 }
 
 // DiskState returns the last known disk-state metadata.
 func (l Link) DiskState() DiskState {
-	return l.disk
+	return l.current.disk
 }
 
 // MemoryState returns the last known memory-state metadata.
@@ -330,18 +267,18 @@ func (l Link) MemoryState() MemoryState {
 // HasKnownDiskState reports whether disk state is something other than
 // DiskUnknown.
 func (l Link) HasKnownDiskState() bool {
-	return l.disk != DiskUnknown
+	return l.current.disk != DiskUnknown
 }
 
 // WasObservedOnDisk reports whether the last known disk state is DiskPresent.
 func (l Link) WasObservedOnDisk() bool {
-	return l.disk == DiskPresent
+	return l.current.disk == DiskPresent
 }
 
-// HasBeenLoaded reports whether memory state has progressed beyond
-// MemoryUnknown.
-func (l Link) HasBeenLoaded() bool {
-	return l.memory == MemoryLoaded || l.memory == MemorySynced || l.memory == MemoryDirty
+// HasKnownMemoryState reports whether memory state is something other than
+// MemoryUnknown. Use HasContent to check whether a target is cached.
+func (l Link) HasKnownMemoryState() bool {
+	return l.memory != MemoryUnknown
 }
 
 // IsDirty reports whether the cached target has changed since load or sync.
@@ -349,145 +286,16 @@ func (l Link) IsDirty() bool {
 	return l.memory == MemoryDirty
 }
 
-// TargetFile returns the resolved link target as a File handle.
-func (l FileLink) TargetFile() (File, bool) {
-	targetPath, ok := l.ResolvedTargetPath()
-	if !ok {
-		return File{}, false
-	}
-	return NewFile(targetPath), true
-}
-
-// MustTargetFile returns the resolved link target as a File handle or panics
-// when no target is cached.
-func (l *FileLink) MustTargetFile() File {
-	target, ok := l.TargetFile()
-	if !ok {
-		panic("link target is not loaded")
-	}
-	return target
-}
-
-// Validate reports an error when Path exists but is not a symlink, or when a
-// cached resolved target exists and is not a file.
-func (l FileLink) Validate(opts ValidateOptions) error {
-	if err := l.Link.Validate(opts); err != nil {
-		return err
-	}
-
-	target, ok := l.TargetFile()
-	if !ok {
-		return nil
-	}
-
-	info, err := os.Stat(target.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if info.IsDir() {
-		return fmt.Errorf("resolved link target %s is not a file", target.Path())
-	}
-
-	return nil
-}
-
-// TargetDir returns the resolved link target as a Dir handle.
-func (l DirLink) TargetDir() (Dir, bool) {
-	targetPath, ok := l.ResolvedTargetPath()
-	if !ok {
-		return Dir{}, false
-	}
-	return NewDir(targetPath), true
-}
-
-// MustTargetDir returns the resolved link target as a Dir handle or panics
-// when no target is cached.
-func (l *DirLink) MustTargetDir() Dir {
-	target, ok := l.TargetDir()
-	if !ok {
-		panic("link target is not loaded")
-	}
-	return target
-}
-
-// Validate reports an error when Path exists but is not a symlink, or when a
-// cached resolved target exists and is not a directory.
-func (l DirLink) Validate(opts ValidateOptions) error {
-	if err := l.Link.Validate(opts); err != nil {
-		return err
-	}
-
-	target, ok := l.TargetDir()
-	if !ok {
-		return nil
-	}
-
-	info, err := os.Stat(target.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("resolved link target %s is not a directory", target.Path())
-	}
-
-	return nil
-}
-
 // Compose
 
 // ComposePath binds the link to path and resets cached target and state.
 func (l *Link) ComposePath(path string) {
-	l.path = filepath.Clean(path)
-	l.composeBase = ""
-	l.composedBase = false
-	l.declaredPath = ""
-	l.hasDeclared = false
+	l.node.ComposePath(path)
 	l.target = nil
-	l.disk = DiskUnknown
-	l.memory = MemoryUnknown
-}
-
-func (l *Link) setComposeBase(path string) {
-	l.composeBase = filepath.Clean(path)
-	l.composedBase = true
-}
-
-func (l *Link) setDeclaredPath(path string) {
-	l.declaredPath = path
-	l.hasDeclared = true
+	l.cacheState = cacheState{}
 }
 
 // Load
-
-// Load reads the raw symlink target from disk into memory.
-//
-// Load succeeds for dangling symlinks because the raw target string is still
-// readable through os.Readlink.
-func (l *Link) Load() (bool, error) {
-	target, state, err := l.readTarget()
-	if err != nil {
-		l.target = nil
-		l.disk = state
-		l.memory = MemoryUnknown
-		return false, err
-	}
-	if state == DiskMissing {
-		l.target = nil
-		l.disk = DiskMissing
-		l.memory = MemoryUnknown
-		return false, nil
-	}
-	l.target = &target
-	l.disk = DiskPresent
-	l.memory = MemoryLoaded
-	return true, nil
-}
 
 // Unload clears the cached target and resets memory state.
 //
@@ -495,58 +303,6 @@ func (l *Link) Load() (bool, error) {
 func (l *Link) Unload() {
 	l.target = nil
 	l.memory = MemoryUnknown
-}
-
-// Discover
-
-// Discover refreshes disk-state metadata without replacing the cached target.
-//
-// For Link, Discover has the same local effect as Scan.
-func (l *Link) Discover() (DiskState, error) {
-	return l.Scan()
-}
-
-// Sync
-
-// Sync creates or rewrites the symlink from the cached target when policy
-// allows the current state.
-//
-// Sync ensures the parent directory for the link itself but does not create or
-// validate the link target payload.
-func (l *Link) Sync(ctx Context) (ResultCode, error) {
-	if l.target == nil {
-		return SyncSkippedNoContent, nil
-	}
-	if !ctx.syncPolicy().allows(l.memory, l.disk) {
-		return SyncSkippedPolicy, nil
-	}
-	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
-		return SyncFailed, err
-	}
-	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
-		return SyncFailed, err
-	}
-	if err := l.replace(*l.target); err != nil {
-		return SyncFailed, err
-	}
-	l.disk = DiskPresent
-	l.memory = MemorySynced
-	return SyncWritten, nil
-}
-
-// Scan
-
-// Scan refreshes disk-state metadata without replacing the cached target.
-//
-// Scan fails if Path exists but is not a symlink.
-func (l *Link) Scan() (DiskState, error) {
-	_, state, err := l.readTarget()
-	if err != nil {
-		l.disk = state
-		return state, err
-	}
-	l.disk = state
-	return state, nil
 }
 
 func (l Link) isSymlink() (bool, error) {
@@ -558,24 +314,6 @@ func (l Link) isSymlink() (bool, error) {
 		return false, err
 	}
 	return info.Mode()&os.ModeSymlink != 0, nil
-}
-
-func (l *Link) readTarget() (string, DiskState, error) {
-	info, err := os.Lstat(l.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", DiskMissing, nil
-		}
-		return "", DiskUnknown, err
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		return "", DiskUnknown, fmt.Errorf("path %s is not a symlink", l.Path())
-	}
-	target, err := os.Readlink(l.Path())
-	if err != nil {
-		return "", DiskUnknown, err
-	}
-	return target, DiskPresent, nil
 }
 
 func (l Link) replace(target string) error {
@@ -592,4 +330,206 @@ func (l Link) replace(target string) error {
 	}
 
 	return os.Symlink(target, l.Path())
+}
+
+func (Link) ensureKind() policy.Ensure { return policy.EnsureStateful }
+
+// Ensure creates a missing link from its cached target without invoking Seed.
+func (l *Link) Ensure(ctx Context) error {
+	_, err := l.EnsureWithResult(ctx)
+	return err
+}
+
+// EnsureWithResult preserves an existing link and never creates its referent.
+func (l *Link) EnsureWithResult(ctx Context) (ResultCode, error) {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
+		return EnsureFailed, err
+	}
+	if !ctx.EnsurePolicy.Has(l.ensureKind()) {
+		return EnsureSkippedPolicy, nil
+	}
+	o, err := l.Observe(ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if o.disk == DiskPresent {
+		return EffectAlreadySatisfied, nil
+	}
+	if l.target == nil {
+		return EnsureFailed, ErrEnsureNoTarget
+	}
+	if err := guardPathMutation(l.Path(), ctx.PathSafetyPolicy, expectLink); err != nil {
+		return EnsureFailed, err
+	}
+	if err := os.MkdirAll(filepath.Dir(l.Path()), ctx.DirMode); err != nil {
+		return EnsureFailed, err
+	}
+	if err := os.Symlink(*l.target, l.Path()); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return EnsureFailed, err
+		}
+		present, checkErr := ensurePresence(l.Path(), expectLink, ctx)
+		if checkErr != nil {
+			return EnsureFailed, checkErr
+		}
+		if !present {
+			return EnsureFailed, err
+		}
+		return EffectAlreadySatisfied, nil
+	}
+	post, err := l.Observe(ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EnsureFailed, fmt.Errorf("created link missing during observation: %s", l.Path())
+	}
+	l.acceptBaseline(post)
+	l.markSynced()
+	return EnsureEnsured, nil
+}
+
+// Load reads a link's raw target, including dangling links, under ctx.
+func (l *Link) Load(ctx Context) (ResultCode, error) {
+	if err := validateLocalLoad(ctx); err != nil {
+		return EffectFailed, err
+	}
+	o, err := l.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if o.disk == DiskMissing {
+		return loadMissing(ctx, l.Path(), l.ClearContents)
+	}
+	target, err := fsys.ReadLink(l.Path(), ctx.PathSafetyPolicy)
+	if err != nil {
+		return EffectFailed, fmt.Errorf("read link %s: %w", l.Path(), err)
+	}
+	if l.memory == MemoryDirty && l.target != nil && *l.target != target {
+		result, err := loadConflict(ctx, l.Path())
+		if err != nil || result != EffectApplied {
+			return result, err
+		}
+	}
+	l.target = &target
+	l.memory = MemoryLoaded
+	return EffectApplied, nil
+}
+
+// Save writes the cached raw link target.
+func (l *Link) Save(ctx Context) (ResultCode, error) {
+	if err := validateLocalSave(ctx); err != nil {
+		return EffectFailed, err
+	}
+	o, err := l.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if l.target == nil {
+		return EffectFailed, ErrSaveNoTarget
+	}
+	if o.disk == DiskPresent {
+		target, err := fsys.ReadLink(l.Path(), ctx.PathSafetyPolicy)
+		if err != nil {
+			return EffectFailed, err
+		}
+		if target == *l.target {
+			l.acceptBaseline(o)
+			l.markSynced()
+			return EffectAlreadySatisfied, nil
+		}
+	}
+	result, err := saveMutationAllowed(ctx, l.Path(), l.Baseline(), o)
+	if err != nil || result != EffectApplied {
+		return result, err
+	}
+	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
+		return EffectFailed, err
+	}
+	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
+		return EffectFailed, err
+	}
+	if err := l.replace(*l.target); err != nil {
+		return EffectFailed, err
+	}
+	post, err := l.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EffectFailed, fmt.Errorf("saved link missing during observation: %s", l.Path())
+	}
+	l.acceptBaseline(post)
+	l.markSynced()
+	return EffectApplied, nil
+}
+
+// FileLink is a Link that exposes the resolved target as a File handle.
+type FileLink struct {
+	Link
+	fileLinkRole
+}
+
+// TargetFile returns a checked handle for the cached target, even if it is missing.
+func (l FileLink) TargetFile(safety policy.PathSafety) (File, error) {
+	path, ok := l.ResolvedTargetPath()
+	if !ok {
+		return File{}, fmt.Errorf("link target is not loaded")
+	}
+	if err := l.validateTarget(safety, expectFile); err != nil {
+		return File{}, err
+	}
+	return NewFile(path), nil
+}
+
+// MustTargetFile returns the checked target or panics on error.
+func (l FileLink) MustTargetFile(safety policy.PathSafety) File {
+	target, err := l.TargetFile(safety)
+	if err != nil {
+		panic(err)
+	}
+	return target
+}
+
+// Validate checks the link and any cached target without loading either.
+func (l FileLink) Validate(opts ValidateOptions) error {
+	if err := l.Link.Validate(opts); err != nil {
+		return err
+	}
+	return l.validateTarget(opts.PathSafetyPolicy, expectFile)
+}
+
+// DirLink is a Link that exposes the resolved target as a Dir handle.
+type DirLink struct {
+	Link
+	dirLinkRole
+}
+
+// TargetDir returns a checked handle for the cached target, even if it is missing.
+func (l DirLink) TargetDir(safety policy.PathSafety) (Dir, error) {
+	path, ok := l.ResolvedTargetPath()
+	if !ok {
+		return Dir{}, fmt.Errorf("link target is not loaded")
+	}
+	if err := l.validateTarget(safety, expectDir); err != nil {
+		return Dir{}, err
+	}
+	return NewDir(path), nil
+}
+
+// MustTargetDir returns the checked target or panics on error.
+func (l DirLink) MustTargetDir(safety policy.PathSafety) Dir {
+	target, err := l.TargetDir(safety)
+	if err != nil {
+		panic(err)
+	}
+	return target
+}
+
+// Validate checks the link and any cached target without loading either.
+func (l DirLink) Validate(opts ValidateOptions) error {
+	if err := l.Link.Validate(opts); err != nil {
+		return err
+	}
+	return l.validateTarget(opts.PathSafetyPolicy, expectDir)
 }

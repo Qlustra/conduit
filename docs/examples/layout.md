@@ -13,15 +13,15 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	Root    layout.Dir                      `layout:"."`
-	Config  formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
-	Logs    layout.Dir                      `layout:"logs"`
-	Runner  layout.Exec                     `layout:"bin/run"`
+	Root    layout.Dir                      `conduit:"dir" path:"."`
+	Config  formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
+	Logs    layout.Dir                      `conduit:"dir" path:"logs"`
+	Runner  layout.Exec                     `conduit:"executable" path:"bin/run"`
 }
 
 type Workspace struct {
-	Root     layout.Dir            `layout:"."`
-	Services layout.Slot[*Service] `layout:"services"`
+	Root     layout.Dir            `conduit:"dir" path:"."`
+	Services layout.Slot[Service] `conduit:"dir-slot" path:"services"`
 }
 ```
 
@@ -44,9 +44,9 @@ workspace/
 
 Why this works well:
 
-- `Slot[*Service]` keeps each service isolated under its own root
+- `Slot[Service]` keeps each service isolated under its own root
 - `Dir`, `YAMLFile`, and `Exec` let one service describe both data and tooling
-- the same struct works for bootstrap, load, and sync flows
+- the same struct works for bootstrap, load, and save flows
 
 ## Deployment environment with static and dynamic parts
 
@@ -57,14 +57,14 @@ type AppManifest struct {
 }
 
 type Deployment struct {
-	Root      layout.Dir                     `layout:"."`
-	Env       formats.TOMLFile[map[string]string] `layout:"env.toml"`
-	Manifests layout.Slot[*ManifestDir]      `layout:"manifests"`
+	Root      layout.Dir                     `conduit:"dir" path:"."`
+	Env       formats.TOMLFile[map[string]string] `conduit:"format" path:"env.toml"`
+	Manifests layout.Slot[ManifestDir]       `conduit:"dir-slot" path:"manifests"`
 }
 
 type ManifestDir struct {
-	Root    layout.Dir                    `layout:"."`
-	Current formats.JSONFile[AppManifest] `layout:"current.json"`
+	Root    layout.Dir                    `conduit:"dir" path:"."`
+	Current formats.JSONFile[AppManifest] `conduit:"format" path:"current.json"`
 }
 ```
 
@@ -78,19 +78,19 @@ This gives you:
 
 ```go
 type Toolchain struct {
-	Root     layout.Dir                    `layout:"."`
-	Settings formats.YAMLFile[map[string]any] `layout:"settings.yaml"`
+	Root     layout.Dir                    `conduit:"dir" path:"."`
+	Settings formats.YAMLFile[map[string]any] `conduit:"format" path:"settings.yaml"`
 	Scripts struct {
-		Build  layout.Exec `layout:"build"`
-		Deploy layout.Exec `layout:"deploy"`
-	} `layout:"bin"`
+		Build  layout.Exec `conduit:"executable" path:"build"`
+		Deploy layout.Exec `conduit:"executable" path:"deploy"`
+	} `conduit:"junction" path:"bin"`
 }
 ```
 
 This is useful when the filesystem itself is the contract:
 
 - config lives with the scripts that act on it
-- `EnsureDeep` can create empty script files with executable permissions
+- explicit node-level `Ensure` calls can create empty script files with executable permissions
 - `Exec` lets the layout invoke those files without hard-coding extra paths elsewhere
 
 ## Inspect raw file content without loading it all at once
@@ -121,9 +121,9 @@ Why this works well:
 - Conduit handles the file open and path-safety behavior
 - you can stop as soon as your own logic has learned enough
 
-## Reuse the same matcher for files, bytes, and strings
+## Match meaningful lines on a file
 
-Use `MatchLines` when the check is line-oriented and the result should be a boolean:
+Use `File.MatchLines` when the check is line-oriented and the result should be a boolean:
 
 ```go
 hasMeaningfulContent := func(line string) (bool, error) {
@@ -134,27 +134,25 @@ hasMeaningfulContent := func(line string) (bool, error) {
 	return true, nil
 }
 
-matched, _ := layout.MatchLinesString("# note\n\nvalue\n", hasMeaningfulContent)
 present, _ := layout.NewFile("/srv/workspace/NOTES.txt").MatchLines(layout.DefaultContext, hasMeaningfulContent)
 
-_ = matched
 _ = present
 ```
 
 Why this works well:
 
-- the same matcher can be reused in tests, helpers, and real file checks
+- the same matcher function can be reused across file checks and tests
 - callers keep control of what counts as meaningful content
-- later convenience helpers can build on the same boolean shape
+- `MatchLinesIfExists` folds a missing file into `false, nil`
 
 ## Scan non-line tokens with a custom split
 
-Use token helpers when the input should be split some other way:
+Use `File.InspectTokens` when the input should be split some other way:
 
 ```go
 var words []string
 
-_ = layout.InspectTokensString("alpha beta\ngamma", layout.TokenOptions{
+_ = layout.NewFile("/srv/workspace/NOTES.txt").InspectTokens(layout.DefaultContext, layout.TokenOptions{
 	Split: bufio.ScanWords,
 }, func(token string) error {
 	words = append(words, token)
@@ -166,9 +164,8 @@ _ = words
 
 Why this works well:
 
-- the token helpers reuse the same callback shape across strings, bytes, readers, and files
 - `TokenOptions` exposes `bufio.Scanner` split and sizing controls without dropping back to low-level reader plumbing
-- line helpers stay available as the simplest case
+- `File.InspectLines` / `File.MatchLines` stay available for the common line-oriented case
 
 ## Flat config bundles with `FileSlot[T]`
 
@@ -179,8 +176,8 @@ type ServiceOverride struct {
 }
 
 type Environment struct {
-	Root      layout.Dir                                           `layout:"."`
-	Overrides layout.FileSlot[formats.YAMLFile[ServiceOverride]]   `layout:"overrides"`
+	Root      layout.Dir                                           `conduit:"dir" path:"."`
+	Overrides layout.FileSlot[formats.YAMLFile[ServiceOverride]]   `conduit:"file-slot" path:"overrides"`
 }
 ```
 
@@ -196,17 +193,17 @@ environment/
 Why this works well:
 
 - `FileSlot[T]` keeps the dynamic key space explicit without inventing an extra directory layer per item
-- each file still participates in the normal typed-file lifecycle (`Load`, `Discover`, `Sync`, `Scan`)
+- each file still participates in the normal typed-file lifecycle (`Load`, `Observe`, `Save`)
 - it matches cases where the filename itself is the contract, such as `*.yaml` overrides or per-tenant manifests
 
 ## Shared assets through links
 
 ```go
 type Service struct {
-	Root      layout.Dir      `layout:"."`
-	Config    formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
-	SharedEnv layout.FileLink `layout:".env"`
-	Cache     layout.DirLink  `layout:"cache"`
+	Root      layout.Dir      `conduit:"dir" path:"."`
+	Config    formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
+	SharedEnv layout.FileLink `conduit:"file-link" path:".env"`
+	Cache     layout.DirLink  `conduit:"dir-link" path:"cache"`
 }
 ```
 
@@ -214,24 +211,24 @@ This works well when the layout owns the link entry but not the target payload:
 
 - `SharedEnv` can point at a checked-in `.env` template or a generated secret file
 - `Cache` can point several services at one shared dependency cache directory
-- `SyncDeep` manages only the symlink nodes; the linked file or directory stays under separate ownership
+- `Link.Save` manages only the symlink entry; the linked file or directory stays under separate ownership
 
 ## Tenant directories
 
 ```go
 type Tenant struct {
-	Profile formats.YAMLFile[map[string]string] `layout:"profile.yaml"`
+	Profile formats.YAMLFile[map[string]string] `conduit:"format" path:"profile.yaml"`
 }
 
 type Tenants struct {
-	Root  layout.Dir             `layout:"."`
-	Items layout.Slot[*Tenant]   `layout:"tenants"`
+	Root  layout.Dir             `conduit:"dir" path:"."`
+	Items layout.Slot[Tenant]    `conduit:"dir-slot" path:"tenants"`
 }
 ```
 
-This pattern is useful when keys come from user input or disk discovery:
+This pattern is useful when keys come from user input or when the caller
+explicitly manages cached membership:
 
-- `Items.Add("acme", ctx)` creates a new tenant
-- `DiscoverDeep(&tenants, ctx)` discovers tenants already present on disk without loading their typed files
-- `LoadDeep(&tenants, ctx)` discovers tenants already present on disk and loads their typed files
+- `Items.At(name)` composes and caches one named tenant on demand; call `Ensure` on known nodes explicitly
+- callers can use `Items.Keys()` and `Items.Get(name)` to inspect cached membership
 - `Items.Keys()` gives you a stable list of cached tenant names

@@ -10,7 +10,7 @@ func TestFormatComposePathResetsState(t *testing.T) {
 	var f testMapFile
 
 	f.Set(map[string]string{"a": "b"})
-	f.disk = DiskPresent
+	f.applyObservation(Observation{kind: expectFile, disk: DiskPresent})
 
 	f.ComposePath("tmp/example.json")
 
@@ -43,8 +43,8 @@ func TestFormatSetClearAndGetTrackMemoryState(t *testing.T) {
 	if !f.IsDirty() {
 		t.Fatalf("IsDirty() = false, want true")
 	}
-	if !f.HasBeenLoaded() {
-		t.Fatalf("HasBeenLoaded() = false, want true")
+	if !f.HasKnownMemoryState() {
+		t.Fatalf("HasKnownMemoryState() = false, want true")
 	}
 
 	f.Clear()
@@ -77,7 +77,7 @@ func TestFormatDeleteClearsContentAndMarksMissing(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "state.json"))
 	f.Set(map[string]string{"a": "b"})
 
-	if err := f.Save(DefaultContext); err != nil {
+	if _, err := f.Save(DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 	if err := f.Delete(DefaultContext); err != nil {

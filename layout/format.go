@@ -1,8 +1,11 @@
 package layout
 
 import (
+	"bytes"
 	"fmt"
-	"os"
+
+	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // Format is a codec-backed typed file with explicit disk and memory state.
@@ -16,9 +19,9 @@ import (
 // formats.TOMLFile, and formats.EnvFile embed Format with a fixed codec.
 type Format[T any, C Codec[T]] struct {
 	File
+	formatRole
 	content *T
-	disk    DiskState
-	memory  MemoryState
+	cacheState
 }
 
 // Ops
@@ -65,6 +68,26 @@ func (f *Format[T, C]) Clear() {
 	f.memory = MemoryUnknown
 }
 
+// ClearContents removes cached content while preserving disk knowledge.
+func (f *Format[T, C]) ClearContents() { f.Clear() }
+
+// IsEmpty reports whether cached content is absent.
+func (f Format[T, C]) IsEmpty() bool { return !f.HasContent() }
+
+func (f *Format[T, C]) hasDefault(subject any) bool {
+	_, ok := subject.(DefaultProvider[T])
+	return ok
+}
+
+func (f *Format[T, C]) seedDefault(subject any) bool {
+	if !f.HasContent() {
+		if provider, ok := subject.(DefaultProvider[T]); ok {
+			return f.SetDefault(provider.Default())
+		}
+	}
+	return false
+}
+
 // Delete removes the file from disk when it exists, clears cached content, and
 // marks disk state missing.
 func (f *Format[T, C]) Delete(ctx Context) error {
@@ -72,7 +95,7 @@ func (f *Format[T, C]) Delete(ctx Context) error {
 		return err
 	}
 	f.Clear()
-	f.disk = DiskMissing
+	f.applyPresenceObservation(expectFile, DiskMissing)
 	return nil
 }
 
@@ -89,11 +112,20 @@ func (f Format[T, C]) codec() C {
 	return c
 }
 
+// Codec returns the node's Codec[T] implementation.
+func (f Format[T, C]) Codec() Codec[T] {
+	var c C
+	return c
+}
+
 // Write marshals value and writes it directly to disk.
 //
-// Unlike Save and Sync, Write does not update the cached content or tracked
-// disk and memory state.
-func (f Format[T, C]) Write(value T, ctx Context) error {
+// Write does not update cached content, observation, or the protective baseline.
+// Retained evidence may no longer describe disk after the attempt.
+func (f *Format[T, C]) Write(value T, ctx Context) error {
+	if err := validateWritePolicies(ctx); err != nil {
+		return err
+	}
 	data, err := f.codec().Marshal(value)
 	if err != nil {
 		return err
@@ -128,53 +160,20 @@ func (f Format[T, C]) ReadIfExists() (T, bool, error) {
 // LoadOrInit loads existing content or installs defaultValue in memory when
 // the file is missing.
 //
-// When the file is missing, the default is cached and memory state becomes
-// MemoryDirty. Nothing is written until Save, Sync, or SyncDeep is called.
-func (f *Format[T, C]) LoadOrInit(defaultValue T) error {
-	loaded, err := f.Load()
+// When stale-clear is selected and the source is missing, the cleared cache
+// receives the default and becomes dirty. Preserved results and errors from Load
+// are returned without initializing the cache.
+// Nothing is written until Save is called.
+func (f *Format[T, C]) LoadOrInit(defaultValue T, ctx Context) (ResultCode, error) {
+	result, err := f.Load(ctx)
 	if err != nil {
-		return err
+		return result, err
 	}
-	if !loaded {
+	if result == EffectApplied && f.Observation().DiskState() == DiskMissing && !f.HasContent() {
 		f.Set(defaultValue)
+		return EffectApplied, nil
 	}
-	return nil
-}
-
-// Save writes the currently cached value to disk.
-//
-// Save fails when no cached content is present. On success it marks disk state
-// present and memory state synced.
-func (f *Format[T, C]) Save(ctx Context) error {
-	if f.content == nil {
-		return fmt.Errorf("file content is not loaded")
-	}
-	return f.saveLoaded(ctx)
-}
-
-func (f *Format[T, C]) saveLoaded(ctx Context) error {
-	if err := f.Write(*f.content, ctx); err != nil {
-		return err
-	}
-	f.disk = DiskPresent
-	f.memory = MemorySynced
-	return nil
-}
-
-// EnsureDeep materializes the backing file for a syncable typed file when the
-// current ensure policy allows syncable nodes.
-func (f Format[T, C]) EnsureDeep(ctx Context) (ResultCode, error) {
-	if !ctx.ensurePolicy().allowsSyncable() {
-		return EnsureSkippedPolicy, nil
-	}
-
-	fileCtx := ctx.withEnsurePolicy(EnsureFiles)
-	err := f.File.Ensure(fileCtx)
-	result := EnsureEnsured
-	if err != nil {
-		result = EnsureFailed
-	}
-	return result, err
+	return result, nil
 }
 
 // Compose
@@ -183,33 +182,10 @@ func (f Format[T, C]) EnsureDeep(ctx Context) (ResultCode, error) {
 func (f *Format[T, C]) ComposePath(path string) {
 	f.File = NewFile(path)
 	f.content = nil
-	f.disk = DiskUnknown
-	f.memory = MemoryUnknown
+	f.cacheState = cacheState{}
 }
 
 // Load
-
-// Load reads the file from disk into the cached typed value.
-//
-// It returns whether the file existed. When the file is missing, cached
-// content is cleared, disk state becomes DiskMissing, and memory state becomes
-// MemoryUnknown.
-func (f *Format[T, C]) Load() (bool, error) {
-	value, exists, err := f.ReadIfExists()
-	if err != nil {
-		return false, err
-	}
-	if !exists {
-		f.content = nil
-		f.disk = DiskMissing
-		f.memory = MemoryUnknown
-		return false, nil
-	}
-	f.content = &value
-	f.disk = DiskPresent
-	f.memory = MemoryLoaded
-	return true, nil
-}
 
 // HasContent reports whether a typed value is currently cached in memory.
 func (f Format[T, C]) HasContent() bool {
@@ -224,40 +200,23 @@ func (f *Format[T, C]) Unload() {
 	f.memory = MemoryUnknown
 }
 
-// Discover
-
-// Discover refreshes disk-state metadata without replacing cached content.
-//
-// For Format, Discover has the same local effect as Scan.
-func (f *Format[T, C]) Discover() (DiskState, error) {
-	return f.Scan()
-}
-
-// Sync
-
-// Sync writes the cached value when content is present and ctx.SyncPolicy
-// allows the current memory and disk state.
-//
-// Sync returns a skip result instead of an error when no content is cached or
-// when policy excludes the current state.
-func (f *Format[T, C]) Sync(ctx Context) (ResultCode, error) {
-	if f.content == nil {
-		return SyncSkippedNoContent, nil
-	}
-	if !ctx.syncPolicy().allows(f.memory, f.disk) {
-		return SyncSkippedPolicy, nil
-	}
-	if err := f.saveLoaded(ctx); err != nil {
-		return SyncFailed, err
-	}
-	return SyncWritten, nil
-}
-
 // States
+
+// Baseline returns the independent retained protective evidence without IO.
+func (f Format[T, C]) Baseline() Observation { return f.cacheState.baseline }
+
+// AcceptBaseline accepts evidence for this subject, without IO or syncing memory.
+func (f *Format[T, C]) AcceptBaseline(o Observation) error {
+	if o.disk == DiskUnknown || o.kind != expectFile || o.path != f.Path() {
+		return fmt.Errorf("baseline does not describe file %s", f.Path())
+	}
+	f.acceptBaseline(o)
+	return nil
+}
 
 // DiskState returns the last known disk-state metadata.
 func (f Format[T, C]) DiskState() DiskState {
-	return f.disk
+	return f.current.disk
 }
 
 // MemoryState returns the last known memory-state metadata.
@@ -268,18 +227,18 @@ func (f Format[T, C]) MemoryState() MemoryState {
 // HasKnownDiskState reports whether disk state is something other than
 // DiskUnknown.
 func (f Format[T, C]) HasKnownDiskState() bool {
-	return f.disk != DiskUnknown
+	return f.current.disk != DiskUnknown
 }
 
 // WasObservedOnDisk reports whether the last known disk state is DiskPresent.
 func (f Format[T, C]) WasObservedOnDisk() bool {
-	return f.disk == DiskPresent
+	return f.current.disk == DiskPresent
 }
 
-// HasBeenLoaded reports whether memory state has progressed beyond
-// MemoryUnknown.
-func (f Format[T, C]) HasBeenLoaded() bool {
-	return f.memory == MemoryLoaded || f.memory == MemorySynced || f.memory == MemoryDirty
+// HasKnownMemoryState reports whether memory state is something other than
+// MemoryUnknown. It does not imply a cached value is present; use HasContent.
+func (f Format[T, C]) HasKnownMemoryState() bool {
+	return f.memory != MemoryUnknown
 }
 
 // IsDirty reports whether the cached value was set or changed in memory since
@@ -288,18 +247,140 @@ func (f Format[T, C]) IsDirty() bool {
 	return f.memory == MemoryDirty
 }
 
-// Scan
+func (Format[T, C]) ensureKind() policy.Ensure { return policy.EnsureStateful }
 
-// Scan refreshes disk-state metadata without replacing cached content.
-func (f *Format[T, C]) Scan() (DiskState, error) {
-	_, err := os.Stat(f.Path())
-	if err == nil {
-		f.disk = DiskPresent
-		return f.disk, nil
+// Ensure materializes cached content without invoking Seed.
+func (f *Format[T, C]) Ensure(ctx Context) error {
+	_, err := f.EnsureWithResult(ctx)
+	return err
+}
+
+// EnsureWithResult creates a missing backing file and accepts its observed baseline.
+func (f *Format[T, C]) EnsureWithResult(ctx Context) (ResultCode, error) {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
+		return EnsureFailed, err
 	}
-	if os.IsNotExist(err) {
-		f.disk = DiskMissing
-		return f.disk, nil
+	if !ctx.EnsurePolicy.Has(f.ensureKind()) {
+		return EnsureSkippedPolicy, nil
 	}
-	return f.disk, err
+	o, err := f.Observe(ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if o.disk == DiskPresent {
+		return EffectAlreadySatisfied, nil
+	}
+	if err := validateWritePolicies(ctx); err != nil {
+		return EnsureFailed, err
+	}
+	var data []byte
+	if f.content != nil {
+		data, err = f.codec().Marshal(*f.content)
+		if err != nil {
+			return EnsureFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
+		}
+	}
+	created, err := fsys.CreateFileOnly(f.Path(), data, ctx.writeOptions())
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if !created {
+		return EffectAlreadySatisfied, nil
+	}
+	post, err := f.Observe(ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EnsureFailed, fmt.Errorf("created file missing during observation: %s", f.Path())
+	}
+	f.acceptBaseline(post)
+	f.markSynced()
+	return EnsureEnsured, nil
+}
+
+// Load observes and loads disk content according to ctx without accepting a baseline.
+func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
+	if err := validateLocalLoad(ctx); err != nil {
+		return EffectFailed, err
+	}
+	o, err := f.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if o.disk == DiskMissing {
+		return loadMissing(ctx, f.Path(), f.ClearContents)
+	}
+	data, err := readFileContent(f.Path())
+	if err != nil {
+		return EffectFailed, fmt.Errorf("load %s: %w", f.Path(), err)
+	}
+	if f.memory == MemoryDirty && f.content != nil {
+		intended, err := f.codec().Marshal(*f.content)
+		if err != nil {
+			return EffectFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
+		}
+		if !bytes.Equal(intended, data) {
+			result, err := loadConflict(ctx, f.Path())
+			if err != nil || result != EffectApplied {
+				return result, err
+			}
+		}
+	}
+	value, err := f.codec().Unmarshal(data)
+	if err != nil {
+		return EffectFailed, fmt.Errorf("decode %s: %w", f.Path(), err)
+	}
+	f.content = &value
+	f.memory = MemoryLoaded
+	return EffectApplied, nil
+}
+
+// Save writes cached typed content, or an empty file when content is absent.
+func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
+	if err := validateLocalSave(ctx); err != nil {
+		return EffectFailed, err
+	}
+	o, err := f.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	var data []byte
+	if f.content != nil {
+		data, err = f.codec().Marshal(*f.content)
+		if err != nil {
+			return EffectFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
+		}
+	}
+	if o.disk == DiskPresent {
+		disk, err := readFileContent(f.Path())
+		if err != nil {
+			return EffectFailed, err
+		}
+		if bytes.Equal(data, disk) {
+			f.acceptBaseline(o)
+			f.markSynced()
+			return EffectAlreadySatisfied, nil
+		}
+	}
+	result, err := saveMutationAllowed(ctx, f.Path(), f.Baseline(), o)
+	if err != nil || result != EffectApplied {
+		return result, err
+	}
+	if err := validateWritePolicies(ctx); err != nil {
+		return EffectFailed, err
+	}
+	if err := f.File.WriteBytes(data, ctx); err != nil {
+		return EffectFailed, err
+	}
+	post, err := f.Observe(ctx)
+	if err != nil {
+		return EffectFailed, err
+	}
+	if post.disk != DiskPresent {
+		return EffectFailed, fmt.Errorf("saved file missing during observation: %s", f.Path())
+	}
+	f.acceptBaseline(post)
+	f.markSynced()
+	return EffectApplied, nil
 }

@@ -2,23 +2,25 @@ package layout
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
+
+	"github.com/qlustra/conduit/internal/composition/binding"
+	icopy "github.com/qlustra/conduit/internal/copy"
+	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
-// Dir is a stateless handle to a directory path.
+// Dir is a directory handle with optional last-observed evidence.
 //
 // A Dir may be created directly or attached to a composed layout. When it is
-// attached through Compose, it can also report declared-path and
+// attached through ComposeLayout, it can also report declared-path and
 // compose-base-relative metadata in addition to its filesystem path.
 type Dir struct {
-	path         string
-	composeBase  string
-	composedBase bool
-	declaredPath string
-	hasDeclared  bool
+	node
+	directoryRole
 }
 
 // NewDir returns a standalone directory handle for path.
@@ -27,157 +29,26 @@ func NewDir(path string) Dir {
 }
 
 func newDirWithCompose(path string, composeBase string, composed bool) Dir {
-	dir := Dir{path: filepath.Clean(path)}
+	dir := Dir{
+		node: node{
+			path: filepath.Clean(path),
+		},
+	}
 	if composed {
-		dir.composeBase = filepath.Clean(composeBase)
-		dir.composedBase = true
+		dir.compositionAnchor = binding.WithBase(composeBase)
 	}
 	return dir
 }
 
-// Path returns the bound filesystem path.
-func (d Dir) Path() string {
-	return d.path
+// Validate reports an error when Path exists but is not a directory, or
+// when validation policy rejects any symlink parent in the path.
+func (d Dir) Validate(opts ValidateOptions) error {
+	return d.node.validate(opts, expectDir)
 }
 
-// Base returns the final path element.
-func (d Dir) Base() string {
-	return filepath.Base(d.path)
-}
-
-// Stem returns the final path element without its final extension.
-func (d Dir) Stem() string {
-	stem, _ := splitBaseExt(d.Base())
-	return stem
-}
-
-// ParentPath returns filepath.Dir(Path()).
-func (d Dir) ParentPath() string {
-	return filepath.Dir(d.Path())
-}
-
-// ParentDir returns the parent directory handle.
-func (d Dir) ParentDir() Dir {
-	return newDirWithCompose(d.ParentPath(), d.composeBase, d.composedBase)
-}
-
-// ComposedBaseDir returns the root directory that anchored composition, when
-// the handle belongs to a composed tree.
-func (d Dir) ComposedBaseDir() (Dir, bool) {
-	if !d.composedBase {
-		return Dir{}, false
-	}
-	return newDirWithCompose(d.composeBase, d.composeBase, true), true
-}
-
-// DeclaredPath returns the node's own layout tag fragment when the handle was
-// attached through Compose.
-func (d Dir) DeclaredPath() (string, bool) {
-	if !d.hasDeclared {
-		return "", false
-	}
-	return d.declaredPath, true
-}
-
-// JoinDeclaredPath joins parts onto the node's declared layout fragment.
-func (d Dir) JoinDeclaredPath(parts ...string) (string, bool) {
-	declared, ok := d.DeclaredPath()
-	if !ok {
-		return "", false
-	}
-	return joinDeclaredPath(declared, parts...), true
-}
-
-// ComposedRelativePath returns the path relative to the tree's compose base.
-func (d Dir) ComposedRelativePath() (string, bool) {
-	if !d.composedBase {
-		return "", false
-	}
-	rel, err := filepath.Rel(d.composeBase, d.path)
-	if err != nil {
-		return "", false
-	}
-	return rel, true
-}
-
-// JoinComposedPath joins parts onto the compose-base-relative path.
-func (d Dir) JoinComposedPath(parts ...string) (string, bool) {
-	rel, ok := d.ComposedRelativePath()
-	if !ok {
-		return "", false
-	}
-	if len(parts) == 0 {
-		return rel, true
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), true
-}
-
-// RelTo returns the path relative to base.
-func (d Dir) RelTo(base Pather) (string, error) {
-	if base == nil {
-		return "", fmt.Errorf("base path must not be nil")
-	}
-	return filepath.Rel(base.Path(), d.Path())
-}
-
-// JoinRelTo joins parts onto the path relative to base.
-func (d Dir) JoinRelTo(base Pather, parts ...string) (string, error) {
-	rel, err := d.RelTo(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelToPath returns the path relative to base.
-func (d Dir) RelToPath(base string) (string, error) {
-	return filepath.Rel(filepath.Clean(base), d.Path())
-}
-
-// JoinRelToPath joins parts onto the path relative to base.
-func (d Dir) JoinRelToPath(base string, parts ...string) (string, error) {
-	rel, err := d.RelToPath(base)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// RelPathTo returns the target path relative to Path().
-func (d Dir) RelPathTo(target string) (string, error) {
-	return filepath.Rel(d.Path(), filepath.Clean(target))
-}
-
-// JoinRelPathTo joins parts onto the target path relative to Path().
-func (d Dir) JoinRelPathTo(target string, parts ...string) (string, error) {
-	rel, err := d.RelPathTo(target)
-	if err != nil {
-		return "", err
-	}
-	if len(parts) == 0 {
-		return rel, nil
-	}
-	return filepath.Join(append([]string{rel}, parts...)...), nil
-}
-
-// Exists reports whether a filesystem entry currently exists at Path.
-func (d Dir) Exists() bool {
-	_, err := os.Stat(d.Path())
-	return err == nil
-}
-
-// Chown applies os.Chown to the directory path.
-func (d Dir) Chown(uid int, gid int, ctx Context) error {
-	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
-		return err
-	}
-	return os.Chown(d.Path(), uid, gid)
+// Observe acquires and publishes fresh directory evidence.
+func (d *Dir) Observe(ctx Context) (Observation, error) {
+	return d.node.updateObservation(expectDir, ctx)
 }
 
 // ChangeTo changes the process working directory to Path.
@@ -242,24 +113,20 @@ func (d Dir) DirList() ([]Dir, error) {
 
 // Dir returns a child directory handle under the receiver.
 func (d Dir) Dir(name string) Dir {
-	return newDirWithCompose(filepath.Join(d.path, name), d.composeBase, d.composedBase)
+	base, ok := binding.Base(d.compositionAnchor)
+	return newDirWithCompose(filepath.Join(d.path, name), base, ok)
 }
 
 // File returns a child file handle under the receiver.
 func (d Dir) File(name string) File {
-	return newFileWithCompose(filepath.Join(d.path, name), d.composeBase, d.composedBase)
+	base, ok := binding.Base(d.compositionAnchor)
+	return newFileWithCompose(filepath.Join(d.path, name), base, ok)
 }
 
 // DeleteIfExists removes the directory tree when it exists.
 func (d Dir) DeleteIfExists(ctx Context) error {
-	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
-		return err
-	}
-	_, err := os.Lstat(d.Path())
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
+	entry, err := fsys.Inspect(d.Path(), expectDir, ctx.pathSafetyPolicy())
+	if err != nil || !entry.Present {
 		return err
 	}
 	return os.RemoveAll(d.Path())
@@ -293,42 +160,12 @@ func (d Dir) Empty(ctx Context) error {
 	return nil
 }
 
-// Compose
-
-// ComposePath binds the handle to path and resets composition metadata.
-func (d *Dir) ComposePath(path string) {
-	d.path = filepath.Clean(path)
-	d.composeBase = ""
-	d.composedBase = false
-}
-
-func (d *Dir) setComposeBase(path string) {
-	d.composeBase = filepath.Clean(path)
-	d.composedBase = true
-}
-
-func (d *Dir) setDeclaredPath(path string) {
-	d.declaredPath = path
-	d.hasDeclared = true
-}
-
 // Ensure
 
 // Ensure creates the directory tree using ctx.DirMode.
 func (d Dir) Ensure(ctx Context) error {
-	if !ctx.ensurePolicy().allowsDir() {
-		return nil
-	}
-	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
-		return err
-	}
-	return os.MkdirAll(d.path, ctx.DirMode)
-}
-
-// Validate reports an error when Path exists but is not a directory, or when
-// validation policy rejects any symlink parent in the path.
-func (d Dir) Validate(opts ValidateOptions) error {
-	return guardPathMutation(d.Path(), opts.PathSafetyPolicy, expectDir)
+	_, err := d.EnsureWithResult(ctx)
+	return err
 }
 
 // Copy
@@ -338,18 +175,7 @@ func (d Dir) Validate(opts ValidateOptions) error {
 // The destination must differ from the source and must not be inside the
 // source tree.
 func (d Dir) CopyToPath(path string, opts CopyOptions) error {
-	dst := filepath.Clean(path)
-	if samePath(d.Path(), dst) {
-		return fmt.Errorf("source and destination must differ: %s", d.Path())
-	}
-	if pathWithin(dst, d.Path()) {
-		return fmt.Errorf("destination path %s must not be inside source directory %s", dst, d.Path())
-	}
-	if err := guardNodeKind(d.Path(), expectDir); err != nil {
-		return err
-	}
-
-	return newCopier(opts).copyDir(d.Path(), dst)
+	return icopy.Dir(d.Path(), path, opts.toCopyOptions())
 }
 
 // CopyToDir copies the directory tree onto dst.Path().
@@ -361,4 +187,74 @@ func (d Dir) CopyToDir(dst Dir, opts CopyOptions) error {
 // basename.
 func (d Dir) CopyIntoDir(parent Dir, opts CopyOptions) error {
 	return d.CopyToPath(parent.Dir(d.Base()).Path(), opts)
+}
+
+// Chown applies os.Chown to the directory path after checking path safety and kind.
+func (d Dir) Chown(uid int, gid int, ctx Context) error {
+	return d.node.chown(uid, gid, ctx, expectDir)
+}
+
+// Chmod changes the directory mode using os.Chmod.
+func (d Dir) Chmod(mode os.FileMode, ctx Context) error {
+	return d.node.chmod(mode, ctx, expectDir)
+}
+
+// Open opens the directory path and returns its file descriptor.
+func (d Dir) Open(ctx Context) (*os.File, error) {
+	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
+		return nil, err
+	}
+	return os.Open(d.Path())
+}
+
+// OpenRoot opens the directory as an os.Root.
+func (d Dir) OpenRoot(ctx Context) (*os.Root, error) {
+	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(d.Path())
+}
+
+// Chtimes changes the directory access and modification times using os.Chtimes.
+func (d Dir) Chtimes(atime time.Time, mtime time.Time, ctx Context) error {
+	if err := guardPathMutation(d.Path(), ctx.pathSafetyPolicy(), expectDir); err != nil {
+		return err
+	}
+	return os.Chtimes(d.Path(), atime, mtime)
+}
+
+func (Dir) ensureKind() policy.Ensure { return policy.EnsureDirs }
+
+// EnsureWithResult ensures the directory without reporting it.
+func (d Dir) EnsureWithResult(ctx Context) (ResultCode, error) {
+	if err := ctx.EnsurePolicy.Validate(); err != nil {
+		return EnsureFailed, err
+	}
+	if !ctx.EnsurePolicy.Has(d.ensureKind()) {
+		return EnsureSkippedPolicy, nil
+	}
+	present, err := ensurePresence(d.Path(), expectDir, ctx)
+	if err != nil {
+		return EnsureFailed, err
+	}
+	if present {
+		return EffectAlreadySatisfied, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(d.Path()), ctx.DirMode); err != nil {
+		return EnsureFailed, err
+	}
+	if err := os.Mkdir(d.Path(), ctx.DirMode); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return EnsureFailed, err
+		}
+		present, checkErr := ensurePresence(d.Path(), expectDir, ctx)
+		if checkErr != nil {
+			return EnsureFailed, checkErr
+		}
+		if !present {
+			return EnsureFailed, err
+		}
+		return EffectAlreadySatisfied, nil
+	}
+	return EnsureEnsured, nil
 }

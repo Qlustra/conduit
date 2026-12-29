@@ -1,16 +1,20 @@
 # Layout usage
 
-Conduit layouts are plain Go structs with `layout` tags. `Compose` walks the struct, resolves each tagged field relative to a root path, and binds the corresponding filesystem handle or typed file.
+Conduit layouts are plain Go structs with `conduit` role and `path` tags. `ComposeLayout` resolves declared fields
+relative to a root path and binds the corresponding filesystem handles or typed files.
 
 In code, that usually means:
 
-- import `github.com/qlustra/conduit` for operations such as `Compose`
-- import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, and `TextTemplate[C]`
+- import `github.com/qlustra/conduit` for operations such as `ComposeLayout`, `Ensure`, `Load`, `Save`, and `Refresh`
+- import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `TextTemplate[C]`, `Context`, and `DefaultContext`
+- import `github.com/qlustra/conduit/policy` for policy values such as `policy.LoadStaleClear` or `policy.WriteAtomicReplace`
+- import `github.com/qlustra/conduit/scope` for declaration tag selectors (`Context.Scope`)
+- import `github.com/qlustra/conduit/recipe` for composite procedures (`Detect`, `Scaffold`, `ScaffoldMember`, `Generate`, `Update`)
 - import `github.com/qlustra/conduit/formats` for `JSONFile[T]`, `YAMLFile[T]`, `TOMLFile[T]`, and `EnvFile`
 
 ## Defining a layout
 
-Use `layout:"."` for the root and relative paths for children:
+Use `path:"."` for the root and relative paths for children:
 
 ```go
 type ServiceConfig struct {
@@ -19,27 +23,69 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	Root   layout.Dir                      `layout:"."`
-	Config formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
-	Logs   layout.Dir                      `layout:"logs"`
+	Root   layout.Dir                      `conduit:"dir" path:"."`
+	Config formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
+	Logs   layout.Dir                      `conduit:"dir" path:"logs"`
 }
 
 type Workspace struct {
-	Root     layout.Dir             `layout:"."`
-	Services layout.Slot[*Service]  `layout:"services"`
+	Root     layout.Dir             `conduit:"dir" path:"."`
+	Services layout.Slot[Service]   `conduit:"dir-slot" path:"services"`
 }
 
 var ws Workspace
-err := conduit.Compose("/srv/workspace", &ws)
+err := conduit.ComposeLayout("/srv/workspace", &ws)
 ```
 
-`Compose` requires a non-nil pointer to a struct. Tagged pointer fields are allocated automatically if needed.
+`ComposeLayout` requires a non-nil pointer to a struct. Selected declaration fields must be values, not pointers.
+
+## `ComposeLayout`
+
+`ComposeLayout` uses Sail-backed tags: `conduit:"junction"` marks a nested declaration struct, while handler fields use
+their role (for example, `conduit:"dir"` or `conduit:"file"`) and a separate `path:"..."` tag.
+
+```go
+type Config struct {
+	File layout.File `conduit:"file" path:"config.yaml"`
+}
+
+type Application struct {
+	Root   layout.Dir `conduit:"dir" path:"."`
+	Config Config     `conduit:"junction" path:"settings"`
+}
+
+var app Application
+err := conduit.ComposeLayout("/srv/app", &app)
+```
+
+Junctions add path context but do not represent filesystem handlers. Declare a handler such as `Dir` when operations on
+the junction's location are needed. A `path` tag is required; an empty value or `"."` means the current path. Path
+containment is checked lexically; this is not a claim about symlink resolution. Composition binds values in memory only,
+does not touch the filesystem, and may leave earlier fields bound if a later field fails.
+
+Any junction or handler field may also carry an optional `scope:"a,b"` tag (comma-separated `[A-Za-z0-9_-]+` names)
+validated during `ComposeLayout`. Scope tags are non-hereditary: they mark only their direct node, while junctions and
+slots participate as ancestor hops for `scope.Selector` combinators in deep operations (see [Scope API](../api/scope.md)).
+
+Leaf handlers may also declare an optional `steward:"seeded"` or `steward:"auto-generated"` tag (orthogonal to `scope`)
+and any Carrier role may carry a `marker` qualifier (such as `conduit:"dir,marker"`) for composite procedures in
+[Recipe API](../api/recipe.md).
+
+This API uses the project's Go 1.27 requirement. Its supported declaration forms are not
+exhaustive. The current Sail-backed traversal supports handler tags on value fields, but does not imply support for every
+carrier shape.
+`ComposeLayout` also accepts a direct carrier or slot root. Slots bound this way, including declared and nested slots,
+construct cold members using the `conduit`/`path` grammar; direct carrier members are bound at their member paths.
+Member declarations remain contained within the original composition root. Rebinding clears the slot cache.
+A standalone slot can be configured with `conduit.ComposeLayout(root, &slot)`. Low-level constructors and raw
+`ComposePath` do not configure member construction: a cold `At` returns an error until the slot is composed.
+Cached members inserted with `Put` remain accessible without composition.
 
 ## Node types
 
 ### `Dir`
 
-`Dir` is a stateless handle to a directory path.
+`Dir` is a directory handle with optional last-observed evidence.
 
 Useful methods:
 
@@ -54,7 +100,7 @@ Useful methods:
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the node's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose compose-base-relative paths when the handle belongs to a composed tree.
 - `Exists()` reports whether the directory currently exists on disk.
-- `Stat()` and `Lstat()` expose `os.Stat` and `os.Lstat` for the directory path.
+- `Stat()` exposes `os.Stat` for the directory path; use `os.Lstat(dir.Path())` to inspect the path itself without following symlinks.
 - `Chown(uid, gid, ctx)` applies `os.Chown` to the directory path.
 - `Chmod(mode, ctx)` and `Chtimes(atime, mtime, ctx)` apply mode and timestamp changes.
 - `Open(ctx)` opens the directory as an `*os.File`.
@@ -70,7 +116,7 @@ Useful methods:
 
 ### `File`
 
-`File` is a stateless handle to a regular file path.
+`File` is a regular file handle with optional last-observed evidence.
 
 Useful methods:
 
@@ -82,7 +128,7 @@ Useful methods:
 - `DeclaredPath()` and `JoinDeclaredPath(...)` for local declared layout fragments
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` for compose-base-relative path fragments
 - `ReadBytes()` and `ReadBytesIfExists()`
-- `Stat()` and `Lstat()` expose `os.Stat` and `os.Lstat` for the file path
+- `Stat()` exposes `os.Stat` for the file path; use `os.Lstat(file.Path())` to inspect the path itself without following symlinks.
 - `Chown(uid, gid, ctx)` for ownership changes
 - `Chmod(mode, ctx)` and `Chtimes(atime, mtime, ctx)` for mode and timestamp changes
 - `IsExecutable()` to check execute bits on regular files
@@ -106,17 +152,15 @@ Useful methods:
 
 Use `File` when you want raw bytes and do not need codec-backed state tracking.
 
-`layout.OpenPolicy` controls whether file open helpers require an existing file or add creation flags:
+`policy.Open` controls whether file open helpers require an existing file or add creation flags:
 
-- `OpenExisting` adds no creation flags.
-- `OpenOrCreate` adds `os.O_CREATE`.
-- `OpenOrCreateExclusive` adds `os.O_CREATE | os.O_EXCL`.
+- `policy.OpenExisting` adds no creation flags.
+- `policy.OpenOrCreate` adds `os.O_CREATE`.
+- `policy.OpenOrCreateExclusive` adds `os.O_CREATE | os.O_EXCL`.
 
 When creation is enabled, the open helpers create parent directories with `Context.DirMode`. Existing symlink leaves are rejected, and symlink parents follow `Context.PathSafetyPolicy`.
 
-The package-level helpers `layout.ConcatReaders`, `layout.ConcatBytes`, `layout.ConcatStrings`, `layout.TransformReader`, `layout.TransformBytes`, `layout.TransformString`, `layout.InspectReader`, `layout.InspectBytes`, `layout.InspectString`, `layout.MatchReader`, `layout.MatchBytes`, `layout.MatchString`, `layout.InspectTokensReader`, `layout.InspectTokensBytes`, `layout.InspectTokensString`, `layout.MatchTokensReader`, `layout.MatchTokensBytes`, `layout.MatchTokensString`, `layout.InspectLinesReader`, `layout.InspectLinesBytes`, `layout.InspectLinesString`, `layout.MatchLinesReader`, `layout.MatchLinesBytes`, `layout.MatchLinesString`, and the `layout.Hash*` functions are useful when you want the same processing behavior without writing through a `File` handle.
-
-Use `TokenOptions` when you want a different `bufio.Scanner` split function or need to raise the maximum token size for long lines or other large tokens.
+Use `TokenOptions` when you want a different `bufio.Scanner` split function or need to raise the maximum token size for long lines or other large tokens on `File.InspectTokens` / `File.MatchTokens`.
 
 `File.Fingerprint()` gives you a stateful scan loop without making `File` itself stateful:
 
@@ -153,9 +197,11 @@ if fp.Changed() {
 
 Mutating `File`, `Dir`, and `Exec` operations are type-strict: they expect the on-disk leaf to match the handle kind and reject symlink leaves instead of following them. `Link` is the type that intentionally manages symlink leaves.
 
-`Context.PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution. The default is `layout.PathSafetyRejectSymlinkParents`; set `layout.PathSafetyFollowSymlinks` only when following symlink parents is intentional.
+`Context.PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
+`layout.DefaultContext` explicitly selects `policy.RejectSymlinkParents`; zero is unspecified.
+Select `policy.FollowSymlinks` only when following symlink parents is intentional.
 
-Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `layout.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `layout.CopySymlinkFollow` or `layout.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `layout.PathSafetyFollowSymlinks` when destination symlink parents are intentional.
+Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `policy.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `policy.CopySymlinkFollow` or `policy.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `policy.FollowSymlinks` when destination symlink parents are intentional.
 
 ### `Exec`
 
@@ -164,7 +210,7 @@ Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves sou
 Useful methods:
 
 - `Ensure(ctx)` and `EnsureExecutable(ctx)` create the file with executable permissions.
-- raw `File` helpers such as `Stat`, `Lstat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*` are promoted from the embedded `File`.
+- raw `File` helpers such as `Stat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*` are promoted from the embedded `File`.
 - `Base()`, `Ext()`, and `Stem()` are inherited from `File`.
 - `RelTo(...)`, `JoinRelTo(...)`, `RelToPath(...)`, `JoinRelToPath(...)`, `RelPathTo(...)`, and `JoinRelPathTo(...)` are inherited from `File`.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` are inherited from `File`.
@@ -194,25 +240,30 @@ Useful methods on `Link`:
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the node's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose compose-base-relative path fragments.
 - `Exists()` reports whether a symlink exists at the path. It does not require the target to resolve.
-- `Lstat()` exposes `os.Lstat` for the symlink path.
+- `Stat()` exposes `os.Lstat` for the symlink path, including dangling links.
 - `Readlink()` exposes `os.Readlink` for the symlink path.
 - `Target()`, `MustTarget()`, `SetTarget(...)`, `SetDefaultTarget(...)`, `HasTarget()`, and `ClearTarget()` manage the in-memory target string.
 - `ResolvedTargetPath()` resolves relative targets from the link's parent directory.
 - `TargetExists()` and `IsDangling()` inspect the current in-memory target.
-- `Load()`, `Discover()`, `Scan()`, `Sync(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
+- `Load(ctx)`, `Observe(ctx)`, `Save(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
 
 Useful methods on the typed wrappers:
 
-- `FileLink.TargetFile()` / `MustTargetFile()`
-- `DirLink.TargetDir()` / `MustTargetDir()`
+- `FileLink.TargetFile(policy)` and `DirLink.TargetDir(policy)` validate and return a target handle or an error.
+  Their `MustTargetFile(policy)` and `MustTargetDir(policy)` counterparts panic on error.
+- `Link.AsFileLink(policy)` and `Link.AsDirLink(policy)` convert a `Link` to the corresponding typed link after validation.
 
 Notable behavior:
 
-- `Link` does not implement ensure semantics. `EnsureDeep` leaves declared links alone.
-- `Load()` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
-- `Scan()` and `Load()` fail when the path exists but is not a symlink.
-- `Sync(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
+- Local `Ensure(ctx)` and `EnsureWithResult(ctx)` create a missing link from its cached target without invoking Seed;
+  an absent target returns `ErrEnsureNoTarget`. They preserve an existing link and never create its referent.
+  A dangling target is valid. `Save` can also create or update the link entry under its policies.
+- `Load(ctx)` succeeds for dangling symlinks and loads the raw target string from `os.Readlink`.
+- `Observe(ctx)` and `Load(ctx)` fail when the path exists but is not a symlink.
+- `Save(ctx)` manages only the symlink entry at the declared path. It never creates or validates the target payload.
 - `FileLink` and `DirLink` describe how you intend to use the target handle; they do not change the fact that the node at `Path()` is a symlink.
+- Conversions validate the link and any cached target; target access validates the cached target and errors if none is
+  cached. Missing filesystem entries are allowed. Path-safety policy does not protect against concurrent filesystem changes.
 
 ### Typed files
 
@@ -222,7 +273,7 @@ They behave like regular layout nodes, but also keep typed content in memory:
 
 ```go
 type App struct {
-	Config formats.JSONFile[map[string]any] `layout:"config.json"`
+	Config formats.JSONFile[map[string]any] `conduit:"format" path:"config.json"`
 }
 ```
 
@@ -234,15 +285,17 @@ See [Formats usage](formats.md) for the full content API.
 
 ```go
 type Service struct {
-	Config formats.YAMLFile[ServiceConfig] `layout:"config.yaml"`
+	Config formats.YAMLFile[ServiceConfig] `conduit:"format" path:"config.yaml"`
 }
 
 type Workspace struct {
-	Services layout.Slot[*Service] `layout:"services"`
+	Services layout.Slot[Service] `conduit:"dir-slot" path:"services"`
 }
 ```
 
-Each key becomes a child root under the slot path:
+Each key becomes a child root under the slot path. The type argument `T` is the
+member type; the slot stores and exposes each member as `*T`. For example, use
+`Slot[Service]` (not `Slot[*Service]`) to store `*Service` members.
 
 ```text
 services/
@@ -256,24 +309,35 @@ Useful methods:
 
 - `At(name)` composes and caches an item lazily.
 - `MustAt(name)` is the panicking version of `At`.
-- `Add(name, ctx)` creates the child root on disk, composes the item, and ensures its declared structure.
 - `Delete(name)` removes the child tree from disk when it exists and evicts the cached item.
-- `Get(name)` reads the cache without composing.
+- `Get(name)` reads the cache without composing and returns the stored `*T`.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the slot field's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose the slot root relative to the tree's compose base.
 - `Entries()` returns a sorted snapshot of cached `{Name, Item}` pairs.
 - `All()` iterates cached items in sorted key order with `for name, item := range slot.All()`.
-- `Put(name, item)`, `Remove(name)`, `Clear()`, `Len()`, and `Keys()` manage the cache. `Remove(name)` is cache-only.
+- `Put(name, item)` inserts or replaces the cached member pointer and returns an error for a nil pointer; a rejected
+  insertion leaves existing membership unchanged. `Remove(name)`, `Empty()`, `IsEmpty()`, `Len()`, and `Keys()` manage the cache.
+  `Remove(name)` is cache-only.
 - `Require(name)` fails unless the child directory already exists on disk.
 - `Root()` returns the slot root as a `Dir`.
 
-`Entries()` and `All()` are cache-based only. They do not discover from disk or lazily compose missing items.
+`Entries()` and `All()` are cache-based only; they neither discover from disk nor compose missing items. A present `Get`
+and a successful `At` or `Require` return non-nil pointers, and enumeration returns the original non-nil pointers.
+`Entries()` snapshots membership and pointers, not member state. The slot's mutex protects membership, not arbitrary
+mutation of member objects. Members may themselves contain slots, accessed through their shared member pointers.
+
+All three slot kinds expose `MemberEvidence(name)` for the last complete collection refresh enumeration associated with a
+cached member. Its boolean indicates membership; `DiskUnknown` means no evidence has been established for that member.
+`DiskMissing` means the member entry was absent, while `DiskPresent` and `Mode` retain the actual entry kind, including an
+ineligible kind. This is last-established evidence, not a live check or an observation of descendant handlers. Replacing
+or removing a member and rebinding the slot discard its evidence. Collection-level `RefreshMembers`, `Unaccounted`, and
+`MemberEligible` reconcile membership for one slot; use root `conduit.Refresh` for deep population and observation.
 
 Slot item names must identify one direct child only. Empty names, absolute paths, `.` / `..`, and names containing path separators are rejected.
 
-The composed-path helpers return `ok == false` until a node has been attached through `Compose`. When they are available, the compose base is the same root that anchored the whole composed tree, not the nearest nested struct or slot item.
+The composed-path helpers return `ok == false` until a node has been attached through `ComposeLayout`. When they are available, the compose base is the same root that anchored the whole composed tree, not the nearest nested struct or slot item.
 
-The declared-path helpers are different: they return the node's own declared layout fragment only. They do not reconstruct ancestor fragments. For example, a field declared as `layout:"build"` reports `build`, not `bin/build`, even when it lives inside a nested struct rooted at `layout:"bin"`.
+The declared-path helpers are different: they return the node's own declared path fragment only. They do not reconstruct ancestor fragments. For example, a field declared as `path:"build"` reports `build`, not `bin/build`, even when it lives inside a nested junction rooted at `path:"bin"`.
 
 The ordinary relative helpers are different again: they ignore composition metadata and declared layout metadata entirely. They just perform `filepath.Rel` and optional joining against another path-bearing node or a raw base path.
 
@@ -283,11 +347,13 @@ The ordinary relative helpers are different again: they ignore composition metad
 
 ```go
 type Workspace struct {
-	Configs layout.FileSlot[formats.YAMLFile[ServiceConfig]] `layout:"configs"`
+	Configs layout.FileSlot[formats.YAMLFile[ServiceConfig]] `conduit:"file-slot" path:"configs"`
 }
 ```
 
-Each key becomes a file path directly under the slot path:
+Each key becomes a file path directly under the slot path. `T` is the member
+type; the slot stores and exposes each member as `*T` (for example,
+`FileSlot[formats.YAMLFile[ServiceConfig]]`).
 
 ```text
 configs/
@@ -295,15 +361,17 @@ configs/
   worker.yaml
 ```
 
-Useful methods mirror `Slot[T]`, but with file semantics:
+Useful methods include `At` lookup and cache management, but no `Add`:
 
 - `At(name)` composes and caches an item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root, composes the file-backed item, and ensures it.
 - `Delete(name)` removes the child file from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless the child path already exists on disk as a regular file.
-- `LoadDeep(ctx)` and `DiscoverDeep(ctx)` enumerate direct child regular files and ignore subdirectories and symlinks.
+- `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
+  children recursively.
 
-As with `Slot[T]`, `Entries()`, `All()`, `Len()`, and `Keys()` are cache-based only.
+As with `Slot[T]`, `Entries()`, `All()`, `Len()`, and `Keys()` are cache-based only. `Put(name, item)` stores the supplied
+`*T` and returns an error for nil; a rejected insertion leaves existing membership unchanged. The non-nil shared pointer,
+snapshot, and membership-lock guarantees described for `Slot[T]` apply here too.
 
 File slot item names follow the same direct-child restriction as `Slot[T]`.
 
@@ -313,11 +381,13 @@ File slot item names follow the same direct-child restriction as `Slot[T]`.
 
 ```go
 type Workspace struct {
-	Context layout.LinkSlot[layout.Link] `layout:"context"`
+	Context layout.LinkSlot[layout.Link] `conduit:"link-slot" path:"context"`
 }
 ```
 
-Each key becomes one symlink path directly under the slot path:
+Each key becomes one symlink path directly under the slot path. `T` is the
+member type; the slot stores and exposes each member as `*T` (for example,
+`LinkSlot[layout.Link]` stores `*layout.Link`).
 
 ```text
 context/
@@ -328,10 +398,10 @@ context/
 Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
-- `Add(name, ctx)` ensures the slot root, composes the link item, and caches it. The link itself is still materialized by `Sync` or `SyncDeep`.
-- `Delete(name)` removes the child symlink from disk when it exists and evicts the cached item.
+- `Delete(name, ctx)` removes the child symlink from disk when it exists and evicts the cached item.
 - `Require(name)` fails unless a symlink already exists at the child path.
-- `LoadDeep(ctx)` and `DiscoverDeep(ctx)` enumerate direct child symlink entries and ignore regular files and directories.
+- `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
+  children recursively.
 
 `LinkSlot[T]` is restricted to the built-in link family:
 
@@ -342,32 +412,36 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 Use `LinkSlot[layout.Link]` when targets may vary between files and directories.
 
 Link slot item names follow the same direct-child restriction as `Slot[T]`.
+`Put(name, item)` stores the supplied `*T` and returns an error for nil; a rejected insertion leaves existing membership
+unchanged. The non-nil shared pointer, snapshot, and membership-lock guarantees described for `Slot[T]` apply here too.
 
 ## Composition rules
 
-`Compose` only binds:
+`ComposeLayout` binds:
 
 - exported fields
-- fields tagged with `layout:"..."`
+- fields tagged with a `conduit` role and `path`
 
-The tag is always resolved relative to the containing struct's root. `layout:"."` means "bind this field to the current root".
+The path is resolved relative to the containing junction. `path:"."` means "bind this field to the current root".
 
-Tags must remain inside the original `Compose` root. Absolute tags are rejected, and relative tags that would resolve outside the compose root fail composition.
+Paths must remain inside the original `ComposeLayout` root. Absolute fragments are rejected, and relative fragments that would resolve outside the compose root fail composition.
 
-The deep operations (`EnsureDeep`, `DiscoverDeep`, `LoadDeep`, `SyncDeep`, `ScanDeep`) also recurse through anonymous embedded fields.
+Root `conduit.Render` and `conduit.Validate` traverse declared handlers and cached
+slot members. Node operations, such as `Ensure`, `Format.Save`, and `Link.Save`, remain local.
+Obtain members with `At` before invoking them explicitly, or use deep `conduit.Save` for cached topology.
 
 Nested structs work naturally:
 
 ```go
 type Tooling struct {
 	Scripts struct {
-		Build layout.Exec `layout:"build"`
-		Test  layout.Exec `layout:"test"`
-	} `layout:"bin"`
+		Build layout.Exec `conduit:"executable" path:"build"`
+		Test  layout.Exec `conduit:"executable" path:"test"`
+	} `conduit:"junction" path:"bin"`
 }
 ```
 
-After `Compose("/workspace", &tooling)`, the executables resolve to:
+After `ComposeLayout("/workspace", &tooling)`, the executables resolve to:
 
 - `/workspace/bin/build`
 - `/workspace/bin/test`
@@ -378,9 +452,9 @@ Static structure:
 
 ```go
 type Repo struct {
-	Root   layout.Dir                 `layout:"."`
-	Config formats.TOMLFile[Settings] `layout:"settings.toml"`
-	Hooks  layout.Dir                 `layout:"hooks"`
+	Root   layout.Dir                 `conduit:"dir" path:"."`
+	Config formats.TOMLFile[Settings] `conduit:"format" path:"settings.toml"`
+	Hooks  layout.Dir                 `conduit:"dir" path:"hooks"`
 }
 ```
 
@@ -388,12 +462,12 @@ Static structure plus dynamic children:
 
 ```go
 type Project struct {
-	Config formats.YAMLFile[ProjectConfig] `layout:"project.yaml"`
+	Config formats.YAMLFile[ProjectConfig] `conduit:"format" path:"project.yaml"`
 }
 
 type Monorepo struct {
-	Root     layout.Dir             `layout:"."`
-	Projects layout.Slot[*Project]  `layout:"projects"`
+	Root     layout.Dir             `conduit:"dir" path:"."`
+	Projects layout.Slot[Project]   `conduit:"dir-slot" path:"projects"`
 }
 ```
 
@@ -401,8 +475,8 @@ Managed tools next to data:
 
 ```go
 type Environment struct {
-	Root   layout.Dir                  `layout:"."`
-	Env    formats.YAMLFile[EnvConfig] `layout:"env.yaml"`
-	Deploy layout.Exec                 `layout:"bin/deploy"`
+	Root   layout.Dir                  `conduit:"dir" path:"."`
+	Env    formats.YAMLFile[EnvConfig] `conduit:"format" path:"env.yaml"`
+	Deploy layout.Exec                 `conduit:"executable" path:"bin/deploy"`
 }
 ```

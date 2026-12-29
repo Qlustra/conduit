@@ -1,565 +1,122 @@
 # Operations API
 
-This page documents the exported `github.com/qlustra/conduit` package-level operations and configuration types.
+This page documents the exported `github.com/qlustra/conduit` package.
 
-## Variables
+The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md); scope selectors live in [Scope API](scope.md); higher-level composite procedures live in [Recipe API](recipe.md).
 
-### `DefaultContext`
+## Shared Deep-Operation Contract
 
-Type:
+Every deep operation accepts `(target any, ctx layout.Context)` and returns `(layout.Completion, error)`:
 
-```go
-var DefaultContext conduit.Context
-```
-
-Default value:
-
-```go
-conduit.Context{
-	DirMode:          0o755,
-	FileMode:         0o644,
-	ExecMode:         0o755,
-	EnsurePolicy:     conduit.EnsureAll,
-	SyncPolicy:       conduit.SyncRewrite,
-	PathSafetyPolicy: conduit.PathSafetyRejectSymlinkParents,
-	WritePolicy:      conduit.WriteDirect,
-}
-```
-
-Notable behavior:
-
-- used as the default permission set in most examples
-- `ExecMode` is applied by `Exec` operations
-- `SyncPolicy` defaults to `SyncRewrite`
-- `PathSafetyPolicy` defaults to rejecting symlink parents during mutating path resolution
-- `WritePolicy` defaults to direct rewrites
-- atomic writes stage temporary files in the system temp directory by default
-
-## Types
-
-### `Context`
-
-```go
-type Context struct {
-	DirMode          os.FileMode
-	FileMode         os.FileMode
-	ExecMode         os.FileMode
-	EnsurePolicy     conduit.EnsurePolicy
-	SyncPolicy       conduit.SyncPolicy
-	PathSafetyPolicy conduit.PathSafetyPolicy
-	WritePolicy       conduit.WritePolicy
-	TempFilePlacement conduit.TempFilePlacement
-	TempDir           conduit.Dir
-	Reporter         conduit.Reporter
-}
-```
-
-Fields:
-
-- `DirMode`: mode used when creating directories
-- `FileMode`: mode used when creating regular files
-- `ExecMode`: mode used when creating or ensuring `Exec` files
-- `EnsurePolicy`: selects which node kinds `Ensure` and `EnsureDeep` may materialize
-- `SyncPolicy`: selects which stateful memory states `Sync` and `SyncDeep` may write, with optional disk-state filters
-- `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
-- `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
-- `TempFilePlacement`: selects where atomic writes create their temporary file
-- `TempDir`: custom staging directory used when `TempFilePlacement` is `TempFileDir`
-- `Reporter`: optional sink for per-path deep-operation results
-
-Notable behavior:
-
-- when `ExecMode` is zero, `Exec` falls back to `FileMode` and adds execute bits automatically
-- when `EnsurePolicy` is zero, ensure operations fall back to `EnsureAll`
-- when `SyncPolicy` has no memory-state bits, sync operations fall back to `SyncRewrite`
-- when `SyncPolicy` has no disk-state bits, sync operations do not restrict by disk state
-- when `PathSafetyPolicy` is zero, mutating typed filesystem operations reject symlink parents
-- when `WritePolicy` is zero, `File.WriteBytes` rewrites directly
-- when `TempFilePlacement` is zero, atomic writes use the system temp directory
-- when `Reporter` is nil, deep operations do not collect traversal reports
-
-### `EnsurePolicy`
-
-```go
-type EnsurePolicy uint8
-```
-
-Description:
-
-- bitmask policy that filters which node kinds `Ensure` and `EnsureDeep` may materialize
-
-Constants:
-
-- `EnsureDirs`: include raw directories
-- `EnsureFiles`: include raw files
-- `EnsureExecs`: include executable files
-- `EnsureSyncables`: include syncable stateful wrappers such as typed files
-- `EnsureAll`: historical ensure behavior
-- `EnsureScaffold`: raw `Dir`, `File`, and `Exec` scaffolding only
-- `EnsureNone`: explicit no-op ensure policy
-
-Methods:
-
-- `Allow(bits EnsurePolicy) EnsurePolicy`: enables public ensure-policy bits
-- `Deny(bits EnsurePolicy) EnsurePolicy`: disables public ensure-policy bits
-- `Has(bits EnsurePolicy) bool`: reports whether all requested public bits are enabled
-
-### `PathSafetyPolicy`
-
-```go
-type PathSafetyPolicy uint8
-```
-
-Description:
-
-- policy that controls how mutating typed filesystem operations treat symlinks encountered while resolving destination paths
-
-Constants:
-
-- `PathSafetyRejectSymlinkParents`: reject existing symlink parents during mutating path resolution
-- `PathSafetyFollowSymlinks`: preserve path-following behavior for mutating operations
-
-### `WritePolicy`
-
-```go
-type WritePolicy uint8
-```
-
-Description:
-
-- controls how `File.WriteBytes`, typed file `Save`, and sync operations replace destination file content
-
-Constants:
-
-- `WriteDirect`: rewrite the destination path directly
-- `WriteAtomicReplace`: write to a temporary file, then atomically replace the destination when the filesystem can guarantee an atomic rename
-
-### `TempFilePlacement`
-
-```go
-type TempFilePlacement uint8
-```
-
-Description:
-
-- controls where atomic writes stage their temporary file
-
-Constants:
-
-- `TempFileSystem`: create temporary files in the system temp directory
-- `TempFileDir`: create temporary files in `Context.TempDir`
-- `TempFileAdjacent`: create temporary files next to the destination file
-
-`TempFileSystem` avoids watcher noise near destination paths. If the staged temp
-file cannot be atomically renamed over the destination, the operation fails with
-corrective actions instead of falling back to adjacent temp files.
-
-### `OpenPolicy`
-
-```go
-type OpenPolicy uint8
-```
-
-Description:
-
-- root-package alias for `layout.OpenPolicy`, used by `layout.File` open helpers
-
-Constants:
-
-- `OpenExisting`: add no creation flags
-- `OpenOrCreate`: add `os.O_CREATE`
-- `OpenOrCreateExclusive`: add `os.O_CREATE | os.O_EXCL`
-
-### `ValidateOptions`
-
-```go
-type ValidateOptions struct {
-	Reporter conduit.Reporter
-	PathSafetyPolicy conduit.PathSafetyPolicy
-}
-```
-
-Fields:
-
-- `Reporter`: optional sink for per-path validation results
-- `PathSafetyPolicy`: controls whether built-in typed filesystem nodes reject symlink parents during validation
-
-Notable behavior:
-
-- the zero value is ready to use
-- validation reporting is separate from `Context` because validation does not need file modes or sync policy
-- the zero-value path policy is `PathSafetyRejectSymlinkParents`
-
-### `Reporter`
-
-```go
-type Reporter interface {
-	Record(conduit.Entry)
-}
-```
-
-Description:
-
-- optional sink used by `Context.Reporter` and `ValidateOptions.Reporter` for
-  path-level reporting
-- built-in `conduit.Report` implements this interface
-
-### `Report`
-
-```go
-type Report struct { ... }
-```
-
-Description:
-
-- in-memory collector for operation entries recorded during deep traversal
-
-Notable methods:
-
-- `Record(Entry)`
-- `Entries() []Entry`
-- `Len() int`
-- `HasErrors() bool`
-- `Filter(func(Entry) bool) []Entry`
-- `Sort(func(Entry, Entry) bool)`
-- `SortByPath()`
-- `RenderTree() string`
-
-### `Entry`
-
-```go
-type Entry struct {
-	Op     conduit.Operation
-	Path   string
-	Result conduit.ResultCode
-	Err    error
-}
-```
-
-Description:
-
-- one reported path-level outcome for a deep operation
-
-Methods:
-
-- `IsError() bool`: reports whether the entry carries an error
-- `IsSkipped() bool`: reports whether the result represents a visited-but-not-applied outcome
-- `IsSuccess() bool`: reports whether the entry completed without error
-- `ResultName() string`: returns a stable lowercase result name relative to `Op`
-
-Notable behavior:
-
-- `Result` is interpreted relative to `Op`
-- `Err` is populated on failures
-
-### `Operation`
-
-```go
-type Operation uint8
-```
-
-Constants:
-
-- `OpEnsure`
-- `OpLoad`
-- `OpDiscover`
-- `OpScan`
-- `OpSync`
-- `OpValidate`
-
-Methods:
-
-- `String() string`: returns the lowercase operation name used in reports
-
-### `ResultCode`
-
-```go
-type ResultCode uint8
-```
-
-Description:
-
-- operation-specific outcome code returned by deep operations and recorded in reports
-- interpret values relative to the operation that produced them
-
-Constants:
-
-- ensure results: `EnsureEnsured`, `EnsureSkippedPolicy`, `EnsureFailed`
-- load results: `LoadLoaded`, `LoadMissing`, `LoadTraversed`, `LoadNotApplicable`, `LoadFailed`
-- discover results: `DiscoverPresent`, `DiscoverMissing`, `DiscoverTraversed`, `DiscoverNotApplicable`, `DiscoverFailed`
-- scan results: `ScanPresent`, `ScanMissing`, `ScanTraversed`, `ScanNotApplicable`, `ScanFailed`
-- sync results: `SyncWritten`, `SyncTraversed`, `SyncNotApplicable`, `SyncSkippedNoContent`, `SyncSkippedPolicy`, `SyncFailed`
-- validate results: `ValidateOK`, `ValidateTraversed`, `ValidateNotApplicable`, `ValidateFailed`
-
-### `SyncPolicy`
-
-```go
-type SyncPolicy uint8
-```
-
-Description:
-
-- bitmask policy that filters which stateful memory states are writable during `Sync` and `SyncDeep`, with optional disk-state gates
-
-Constants:
-
-- `SyncOnLoaded`: include `MemoryLoaded`
-- `SyncOnSynced`: include `MemorySynced`
-- `SyncOnDirty`: include `MemoryDirty`
-- `SyncOnDiskUnknown`: include `DiskUnknown`
-- `SyncOnDiskMissing`: include `DiskMissing`
-- `SyncOnDiskPresent`: include `DiskPresent`
-- `SyncRewrite`: include loaded, synced, and dirty states
-- `SyncIfDirty`: include only dirty state
-- `SyncIfUnsynced`: include loaded and dirty states
-- `SyncIfMissing`: include any writable memory state, but only when the last known disk state is missing
+- `target` must be a non-nil pointer to a composed layout struct or a direct carrier/collection root.
+- Relevant policies and `ctx.Scope` are validated upfront via `ctx.ValidateFor(op)`; unspecified zero values on irrelevant policies are ignored.
+- When `ctx.Scope` is non-zero, traversal pre-filters nodes against their declared `scope` tags and enclosing `Junction`/`Slot` ancestor trail before invoking operation hooks; unselected nodes are wholesale ignored (no hooks, no `Reporter` entries, no effect on `Completion`), while traversal still descends through unselected junctions and collections to reach selected descendants.
+- `layout.CompletionComplete` and `layout.CompletionIncomplete` report effect completeness separately from execution errors (`ResultCode.IsIncomplete()` governs policy/conflict preservation).
+- Deep operations are sequential, fail-fast, and non-transactional: on the first execution error traversal stops while earlier completed effects remain in place.
+- When `ctx.Reporter` is non-nil, the framework records one `layout.Entry` per attempted/performed subject action; local handler hooks do not report automatically.
 
 ## Functions
 
-### `Compose`
+### `ComposeLayout`
 
 ```go
-func Compose(root string, target any) error
+func ComposeLayout(root string, target any) error
 ```
 
-Description:
+Binds a direct carrier or layout struct to a filesystem root and configures slots for member construction.
 
-- binds a layout struct to a filesystem root by assigning resolved paths to tagged fields
+- Does not touch the filesystem.
+- Returns an error if `target` is nil, not a pointer, or does not point to a struct.
+- Declared handlers use `conduit` role and `path` tags; nested declaration structs use `conduit:"junction"`. Optional `scope:"..."` tags, `steward:"..."` tags, and `marker` role qualifiers (`conduit:"dir,marker"`) are validated early during composition.
+- Selected declaration fields must be values, not pointers.
+- Paths must stay within the original compose root; absolute fragments and escaping paths return an error.
+- Binding is sequential; an error can leave earlier fields bound.
 
-Arguments:
-
-- `root`: base path for the layout
-- `target`: non-nil pointer to a struct
-
-Notable behavior:
-
-- does not touch the filesystem
-- returns an error if `target` is nil, not a pointer, or does not point to a struct
-- allocates tagged pointer-to-struct fields as needed
-- only fields tagged with `layout:"..."` are composed
-- layout tags must stay within the original compose root; absolute tags and escaping relative tags return an error
-
-### `EnsureDeep`
+### `Ensure`
 
 ```go
-func EnsureDeep(target any, ctx Context) (conduit.ResultCode, error)
+func Ensure(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+Seeds eligible missing leaves and materializes the existing topology without replacing existing entries.
 
-- recursively materializes declared structure on disk
+- Validates `ctx.EnsurePolicy`; `policy.EnsureNone` returns `(layout.CompletionComplete, nil)` without navigating or performing IO.
+- At each collection, ensures its root, invokes its optional `Seed` hook even when the root already exists or `policy.EnsureDirs` is excluded, then descends into cached members.
+- At each leaf handler, checks eligibility via `ctx.AllowsEnsure(node)`, observes and seeds eligible missing leaves before local materialization, and delegates to `EnsureWithResult(ctx)`.
+- Existing entries and kind exclusions complete successfully (`layout.EffectAlreadySatisfied` / `layout.EnsureSkippedPolicy`); preserving an existing entry or create-race collision does not accept a baseline or mark memory synced. A new content-bearing entry does so only after successful `DiskPresent` post-observation.
 
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: directory and file permission settings
-
-Returns:
-
-- `ResultCode`: semantic ensure outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- creates `layout.Dir`, `layout.File`, and `layout.Exec` nodes as required by the layout
-- ensures syncable stateful wrappers only when `ctx.EnsurePolicy` includes them
-- records `EnsureSkippedPolicy` for visited nodes skipped by `ctx.EnsurePolicy`
-- only ensures cached slot items such as `layout.Slot[T]`, `layout.FileSlot[T]`, and `layout.LinkSlot[T]`
-- does not load stateful content
-- does not discover new slot items from disk
-- returns an error if `target` is nil
-
-### `LoadDeep`
+### `Status`
 
 ```go
-func LoadDeep(target any, ctx Context) (conduit.ResultCode, error)
+func Status(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+Refreshes observations over the existing cached topology without changing content, membership, or baselines. Validates `ObservationPolicy` and `PathSafetyPolicy`.
 
-- recursively loads stateful content from disk into memory
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: passed through to deep loaders
-
-Returns:
-
-- `ResultCode`: semantic load outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- loads stateful nodes such as `layout.Link`, `layout.TextTemplate[C]`, and `layout.Format`-backed files
-- discovers slot-backed entries from disk according to slot kind
-- composes and loads discovered children recursively
-- does not create missing files
-- leaves uncached missing slot entries undiscovered until they exist on disk
-- returns an error if `target` is nil
-
-### `DiscoverDeep`
+### `Refresh`
 
 ```go
-func DiscoverDeep(target any, ctx Context) (conduit.ResultCode, error)
+func Refresh(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+Reconciles dynamic collection membership and refreshes observations, optionally loading content when `ctx.RefreshContentPolicy == policy.RefreshContentOn`.
 
-- recursively discovers slot-backed structure from disk without loading stateful content
+- Validates `ObservationPolicy`, `PathSafetyPolicy`, `RefreshStalePolicy`, `RefreshContentPolicy`, and (only when `RefreshContentOn`) `ConflictPolicy`. `LoadStalePolicy` and `LoadUnaccountedPolicy` are irrelevant to `Refresh`.
+- Observes and reconciles each collection before descending, including newly adopted nested slots.
+- A complete directory enumeration is required before modifying cached membership or `MemberEvidence`; an unreadable or wrong-kind root errors without mutating membership. A confirmed missing root makes its cached members stale.
+- `policy.RefreshStaleMark` retains stale membership and payload while skipping descent into marked stale subtrees; `policy.RefreshStalePrune` removes dynamic membership without deleting disk entries.
+- Membership report entries set `HasMemberEvidence: true` and carry the acquired `MemberEvidence` alongside `RefreshRetained`, `RefreshMarked`, `RefreshPruned`, `RefreshAdopted`, or `RefreshMemberFailure`.
+- With `policy.RefreshContentOn`, eligible present sources load under `ConflictPolicy`; missing fixed declarations stay intact and complete (`layout.EffectAlreadySatisfied`). Refresh never accepts Save baselines.
 
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: passed through to deep discoverers
-
-Returns:
-
-- `ResultCode`: semantic discover outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- discovers slot-backed entries from disk according to slot kind
-- composes discovered children recursively
-- updates disk state for stateful nodes such as links, text templates, and format-backed files without loading bytes or target strings into memory
-- preserves existing in-memory values, targets, and memory state
-- does not create missing files
-- returns an error if `target` is nil
-
-### `SyncDeep`
+### `Load`
 
 ```go
-func SyncDeep(target any, ctx Context) (conduit.ResultCode, error)
+func Load(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+Preflights existing topology and eligible unaccounted collection entries before loading content into cached handlers.
 
-- recursively writes sync-eligible in-memory state back to disk
+- Validates `ObservationPolicy`, `PathSafetyPolicy`, `LoadStalePolicy`, `LoadUnaccountedPolicy`, and `ConflictPolicy`.
+- Never adopts members, modifies disk, or accepts Save baselines.
+- Preflight errors wrap `layout.ErrLoadPreflight` alongside `layout.ErrLoadStale` or `layout.ErrLoadUnaccounted` (inspectable with `errors.Is`). Application-pass errors do not carry `ErrLoadPreflight`.
+- Ignored unaccounted entries keep completion complete; ignored stale load targets (`layout.EffectPreservedPolicy`) and conflict-preserved content (`layout.EffectPreservedConflict`) succeed with `layout.CompletionIncomplete`.
+- Dirty typed content is compared by encoded bytes; `errors.Is` recognizes `layout.ErrLoadConflict`.
+- Local `Load` returns `layout.LoadPreservedMissing` when stale-ignore preserves a missing source; deep `Load` records that as `layout.EffectPreservedPolicy` (`CompletionIncomplete`). Non-loader observers report `layout.LoadTraversed` or `layout.LoadMissing` / `layout.EffectPreservedPolicy`.
 
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: directory and file permission settings
-
-Returns:
-
-- `ResultCode`: semantic sync outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- writes stateful nodes such as links, text templates, and format-backed files only when they currently have a syncable in-memory value
-- applies `ctx.SyncPolicy` to memory state and optional disk-state filters before writing
-- only syncs cached slot items
-- `layout.Slot[T]`, `layout.FileSlot[T]`, and `layout.LinkSlot[T]` ensure cached children before syncing them, and that ensure pass respects `ctx.EnsurePolicy`
-- does not materialize standalone raw `layout.Dir` or `layout.File` nodes
-- does not delete files or directories
-- returns an error if `target` is nil
-
-### `ScanDeep`
+### `Save` and `AcceptBaseline`
 
 ```go
-func ScanDeep(target any, ctx Context) (conduit.ResultCode, error)
+func Save(target any, ctx layout.Context) (layout.Completion, error)
+func AcceptBaseline(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+- `Save` validates `ObservationPolicy`, `PathSafetyPolicy`, `SaveExistingPolicy`, and `ConflictPolicy`, then persists cached stateful intent through the existing topology without adopting membership.
+- `Save` checks actual content for convergence before applying existing-destination and baseline conflict policies. A missing `Format` cache intends empty bytes; a `Link` requires a cached target. A failed write or post-write observation retains the previous baseline and does not mark memory synced.
+- `AcceptBaseline` validates `ObservationPolicy` and `PathSafetyPolicy`, observes each stateful node, and accepts the fresh observation as its protective baseline without writing or syncing memory.
 
-- recursively refreshes disk-presence metadata for composed items
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `ctx`: passed through to deep scanners
-
-Returns:
-
-- `ResultCode`: semantic scan outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- updates disk state for stateful nodes without loading file content or replacing cached link targets
-- preserves current in-memory values, targets, and memory state
-- only scans cached slot items
-- does not discover new slot entries from disk
-- returns an error if `target` is nil
-
-### `ValidateDeep`
+### `Render` and `Validate`
 
 ```go
-func ValidateDeep(target any, opts ValidateOptions) (conduit.ResultCode, error)
+func Render(target any, ctx layout.Context) (layout.Completion, error)
+func Validate(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+- Both traverse declared handlers and already-cached slot members without discovering members.
+- `Render` prefers `layout.Renderable` over `layout.Templatable`, installs rendered text only after a successful render, and does not write disk.
+- `Validate` validates `ctx.PathSafetyPolicy` upfront before visiting any handler, then forwards `PathSafetyPolicy` and `Reporter` to each `layout.Validator`.
 
-- recursively validates an already composed or cached layout without mutating disk or memory state
-
-Arguments:
-
-- `target`: composed struct or node tree
-- `opts`: validation reporting options
-
-Returns:
-
-- `ResultCode`: semantic validation outcome for the visited root
-- `error`: first failure encountered during traversal
-
-Notable behavior:
-
-- calls `Validate(opts) error` on nodes that implement `layout.Validator`
-- calls `ValidateDeep(opts)` on nodes that implement `layout.DeepValidator`
-- only visits already composed or cached children
-- does not discover new slot entries from disk
-- does not read from disk into stateful memory
-- does not render templates or write to disk
-- built-in `File`, `Dir`, `Exec`, and link nodes apply `opts.PathSafetyPolicy` during validation
-- returns an error if `target` is nil
-
-### `RenderDeep`
+### `Seed`, `Clear`, `Empty`, and `Reset`
 
 ```go
-func RenderDeep(target any) error
+func Seed(target any, ctx layout.Context) (layout.Completion, error)
+func Clear(target any, ctx layout.Context) (layout.Completion, error)
+func Empty(target any, ctx layout.Context) (layout.Completion, error)
+func Reset(target any, ctx layout.Context) (layout.Completion, error)
 ```
 
-Description:
+In-memory traversals over declarations and cached members:
 
-- recursively renders text-template wrappers into in-memory file content
-
-Arguments:
-
-- `target`: composed struct or node tree
-
-Notable behavior:
-
-- calls `Render() (string, error)` on nodes that implement `layout.Renderable`
-- otherwise, calls `Template()` and `RenderTemplate(...)` on nodes that implement `layout.Templatable`
-- stores rendered text in memory via `SetRendered(string)`
-- only visits cached dynamic children such as `layout.Slot[T]` and `layout.FileSlot[T]`
-- does not discover new slot entries from disk
-- does not write to disk; pair it with `SyncDeep` to persist rendered content
-- `layout.Renderable` takes precedence over `layout.Templatable` when a type implements both
-- returns an error if `target` is nil
-
-### `DefaultDeep`
-
-```go
-func DefaultDeep(target any) error
-```
-
-Description:
-
-- recursively applies defaults to already composed or cached items in memory
-
-Arguments:
-
-- `target`: composed struct or node tree
-
-Notable behavior:
-
-- calls `Default() error` on nodes that implement `layout.Defaulter`
-- only visits cached dynamic children such as `layout.Slot[T]` and `layout.FileSlot[T]`
-- does not discover new slot entries from disk
-- does not read from disk
-- does not write to disk; pair it with `RenderDeep` or `SyncDeep` as needed
-- returns an error if `target` is nil
+- `Seed` invokes custom `layout.Seeder` before the typed `Default() T` fallback on empty caches, seeding collections before descending into cached members.
+- `Clear` clears cached content (`layout.ContentClearer`) on handlers and collections without changing membership or disk evidence (clearing both render context and rendered content on `TextTemplate`).
+- `Empty` clears cached membership on collections without touching disk; emptying a parent makes its former nested members unreachable in that pass.
+- `Reset` runs a complete `Clear` pass followed by a `Seed` pass, reporting all actions under `layout.OpReset`.

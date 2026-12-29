@@ -17,7 +17,7 @@ func TestEnvFileSaveAndLoad(t *testing.T) {
 		"MESSAGE": "hello world",
 	})
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -31,11 +31,11 @@ func TestEnvFileSaveAndLoad(t *testing.T) {
 
 	var loaded EnvFile
 	loaded.ComposePath(f.Path())
-	ok, err := loaded.Load()
+	ok, err := loaded.Load(layout.DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !ok {
+	if ok != layout.EffectApplied {
 		t.Fatalf("Load() ok = false, want true")
 	}
 	if got := loaded.MustGet()["COUNT"]; got != "2" {
@@ -55,11 +55,11 @@ func TestEnvFileLoadAcceptsRelaxedSyntaxAndNormalizesOnSave(t *testing.T) {
 	var f EnvFile
 	f.ComposePath(path)
 
-	ok, err := f.Load()
+	ok, err := f.Load(layout.DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !ok {
+	if ok != layout.EffectApplied {
 		t.Fatalf("Load() ok = false, want true")
 	}
 
@@ -74,7 +74,7 @@ func TestEnvFileLoadAcceptsRelaxedSyntaxAndNormalizesOnSave(t *testing.T) {
 		t.Fatalf("MustGet()[\"FOO\"] = %q, want %q", got["FOO"], "bar")
 	}
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -94,17 +94,17 @@ func TestEnvFilePreservesLiteralExpressionsAcrossRoundTrip(t *testing.T) {
 		"EXAMPLE_VAR": "${EXAMPLE_VAR:-default}",
 	})
 
-	if err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
 	var loaded EnvFile
 	loaded.ComposePath(f.Path())
-	ok, err := loaded.Load()
+	ok, err := loaded.Load(layout.DefaultContext)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !ok {
+	if ok != layout.EffectApplied {
 		t.Fatalf("Load() ok = false, want true")
 	}
 	if got := loaded.MustGet()["EXAMPLE_VAR"]; got != "${EXAMPLE_VAR:-default}" {

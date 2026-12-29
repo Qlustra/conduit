@@ -7,14 +7,22 @@ import (
 	"sync"
 )
 
+// Reporter receives path-level outcomes explicitly recorded by callers.
+type Reporter interface {
+	Record(Entry)
+}
+
 // Entry
 
-// Entry records one path-level outcome from a deep traversal operation.
+// Entry records one path-level outcome supplied by a caller.
 type Entry struct {
 	Op     Operation
 	Path   string
 	Result ResultCode
 	Err    error
+	// HasMemberEvidence distinguishes Refresh membership evidence from an absent value.
+	HasMemberEvidence bool
+	MemberEvidence    MemberEvidence
 }
 
 // IsError reports whether the entry carries an error.
@@ -26,7 +34,7 @@ func (e Entry) IsError() bool {
 // outcome.
 func (e Entry) IsSkipped() bool {
 	switch e.Result {
-	case EnsureSkippedPolicy, LoadNotApplicable, DiscoverNotApplicable, ScanNotApplicable, SyncNotApplicable, SyncSkippedNoContent, SyncSkippedPolicy, ValidateNotApplicable:
+	case EffectPreserved, EffectPreservedConflict, EffectPreservedPolicy, EffectPreservedUnverifiable, EnsureSkippedPolicy, LoadPreservedMissing:
 		return true
 	default:
 		return false
@@ -41,6 +49,22 @@ func (e Entry) IsSuccess() bool {
 // ResultName returns a stable lowercase name for the result code relative to
 // the entry's operation.
 func (e Entry) ResultName() string {
+	switch e.Result {
+	case EffectApplied:
+		return "applied"
+	case EffectAlreadySatisfied:
+		return "already_satisfied"
+	case EffectPreserved:
+		return "preserved"
+	case EffectPreservedConflict:
+		return "preserved_conflict"
+	case EffectPreservedPolicy:
+		return "preserved_policy"
+	case EffectPreservedUnverifiable:
+		return "preserved_unverifiable"
+	case EffectFailed:
+		return "failed"
+	}
 	switch e.Op {
 	case OpEnsure:
 		switch e.Result {
@@ -53,68 +77,38 @@ func (e Entry) ResultName() string {
 		}
 	case OpLoad:
 		switch e.Result {
-		case LoadLoaded:
-			return "loaded"
 		case LoadMissing:
 			return "missing"
 		case LoadTraversed:
 			return "traversed"
-		case LoadNotApplicable:
-			return "not_applicable"
-		case LoadFailed:
-			return "failed"
-		}
-	case OpDiscover:
-		switch e.Result {
-		case DiscoverPresent:
-			return "present"
-		case DiscoverMissing:
-			return "missing"
-		case DiscoverTraversed:
-			return "traversed"
-		case DiscoverNotApplicable:
-			return "not_applicable"
-		case DiscoverFailed:
-			return "failed"
-		}
-	case OpScan:
-		switch e.Result {
-		case ScanPresent:
-			return "present"
-		case ScanMissing:
-			return "missing"
-		case ScanTraversed:
-			return "traversed"
-		case ScanNotApplicable:
-			return "not_applicable"
-		case ScanFailed:
-			return "failed"
-		}
-	case OpSync:
-		switch e.Result {
-		case SyncWritten:
-			return "written"
-		case SyncTraversed:
-			return "traversed"
-		case SyncNotApplicable:
-			return "not_applicable"
-		case SyncSkippedNoContent:
-			return "skipped_no_content"
-		case SyncSkippedPolicy:
-			return "skipped_policy"
-		case SyncFailed:
-			return "failed"
+		case LoadPreservedMissing:
+			return "preserved_missing"
 		}
 	case OpValidate:
 		switch e.Result {
 		case ValidateOK:
 			return "ok"
-		case ValidateTraversed:
-			return "traversed"
-		case ValidateNotApplicable:
-			return "not_applicable"
 		case ValidateFailed:
 			return "failed"
+		}
+	case OpRefresh:
+		switch e.Result {
+		case LoadMissing:
+			return "missing"
+		case LoadTraversed:
+			return "traversed"
+		case LoadPreservedMissing:
+			return "preserved_missing"
+		case RefreshRetained:
+			return "retained"
+		case RefreshMarked:
+			return "marked"
+		case RefreshPruned:
+			return "pruned"
+		case RefreshAdopted:
+			return "adopted"
+		case RefreshMemberFailure:
+			return "member_failed"
 		}
 	}
 
@@ -123,7 +117,7 @@ func (e Entry) ResultName() string {
 
 // Report
 
-// Report collects Entry values produced during deep traversal.
+// Report collects Entry values recorded by callers.
 //
 // A Report is safe for concurrent Record calls.
 type Report struct {
@@ -291,71 +285,6 @@ func (r *Report) RenderTree() string {
 	return strings.Join(lines, "\n")
 }
 
-// Helpers
-
-func recordResult(ctx Context, op Operation, path string, result ResultCode, err error) (ResultCode, error) {
-	return recordResultWithReporter(ctx.Reporter, op, path, result, err)
-}
-
-func recordValidateResult(opts ValidateOptions, op Operation, path string, result ResultCode, err error) (ResultCode, error) {
-	return recordResultWithReporter(opts.Reporter, op, path, result, err)
-}
-
-func recordResultWithReporter(reporter Reporter, op Operation, path string, result ResultCode, err error) (ResultCode, error) {
-	recordEntryWithReporter(reporter, Entry{
-		Op:     op,
-		Path:   path,
-		Result: result,
-		Err:    err,
-	})
-	return result, err
-}
-
-func recordEntryWithReporter(reporter Reporter, entry Entry) {
-	if reporter == nil {
-		return
-	}
-	reporter.Record(entry)
-}
-
-func pathOf(target any) (string, bool) {
-	pather, ok := target.(Pather)
-	if !ok {
-		return "", false
-	}
-	return pather.Path(), true
-}
-
-func resultFromDiskState(present ResultCode, missing ResultCode, fallback ResultCode, state DiskState) ResultCode {
-	switch state {
-	case DiskPresent:
-		return present
-	case DiskMissing:
-		return missing
-	default:
-		return fallback
-	}
-}
-
-func resultForDiscoverFromScanResult(result ResultCode, err error) ResultCode {
-	if err != nil {
-		return DiscoverFailed
-	}
-
-	switch result {
-	case ScanPresent:
-		return DiscoverPresent
-	case ScanMissing:
-		return DiscoverMissing
-	case ScanTraversed:
-		return DiscoverTraversed
-	case ScanNotApplicable:
-		return DiscoverNotApplicable
-	default:
-		return DiscoverTraversed
-	}
-}
-
 func splitReportPath(path string) []string {
 	clean := filepath.Clean(path)
 	volume := filepath.VolumeName(clean)
@@ -422,3 +351,141 @@ func renderReportNode(n *reportTreeNode, prefix string, lines *[]string) {
 		renderReportNode(child, nextPrefix, lines)
 	}
 }
+
+// Operation identifies which deep traversal operation produced a report entry
+// or root result.
+type Operation uint8
+
+const (
+	// OpEnsure identifies a node-level Ensure operation.
+	OpEnsure Operation = iota + 1
+
+	// OpLoad identifies a load operation.
+	OpLoad
+
+	// OpValidate identifies validation.
+	OpValidate Operation = 6
+	// Operation names identify report entries; a name alone does not imply an
+	// implemented deep driver.
+	OpStatus         Operation = 7
+	OpRefresh        Operation = 8
+	OpSave           Operation = 9
+	OpSeed           Operation = 10
+	OpClear          Operation = 11
+	OpEmpty          Operation = 12
+	OpReset          Operation = 13
+	OpRender         Operation = 14
+	OpAcceptBaseline Operation = 15
+)
+
+// String returns the lowercase operation name used in reports.
+func (op Operation) String() string {
+	switch op {
+	case OpEnsure:
+		return "ensure"
+	case OpLoad:
+		return "load"
+	case OpValidate:
+		return "validate"
+	case OpStatus:
+		return "status"
+	case OpRefresh:
+		return "refresh"
+	case OpSave:
+		return "save"
+	case OpAcceptBaseline:
+		return "accept_baseline"
+	case OpSeed:
+		return "seed"
+	case OpClear:
+		return "clear"
+	case OpEmpty:
+		return "empty"
+	case OpReset:
+		return "reset"
+	case OpRender:
+		return "render"
+	default:
+		return "unknown"
+	}
+}
+
+// ResultCode is an operation-specific outcome code returned by deep
+// traversal operations and recorded in reports.
+//
+// Interpret a ResultCode together with the Operation that produced it.
+type ResultCode uint8
+
+// IsIncomplete reports whether r represents a failed or policy-preserved
+// outcome that leaves an operation's intended effect incomplete.
+func (r ResultCode) IsIncomplete() bool {
+	switch r {
+	case EffectFailed, EnsureFailed, ValidateFailed, RefreshMemberFailure,
+		EffectPreserved, EffectPreservedPolicy, EffectPreservedConflict,
+		EffectPreservedUnverifiable, LoadPreservedMissing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Completion describes effect fulfillment separately from execution error.
+// A completion accompanying a non-nil error is not a successful outcome.
+type Completion uint8
+
+const (
+	CompletionComplete Completion = iota + 1
+	CompletionIncomplete
+)
+
+// General effect results can be reported for any operation. Preserved denotes
+// an intended effect declined by policy, not an execution failure.
+const (
+	EffectApplied ResultCode = iota + 96
+	EffectAlreadySatisfied
+	EffectPreserved
+	EffectFailed
+	EffectPreservedConflict
+	EffectPreservedPolicy
+	EffectPreservedUnverifiable
+)
+
+const (
+	// EnsureEnsured reports that the visited node was ensured successfully.
+	EnsureEnsured ResultCode = iota + 1
+
+	// EnsureSkippedPolicy reports that ensure was skipped by the current ensure
+	// policy.
+	EnsureSkippedPolicy
+
+	// EnsureFailed reports that ensure failed.
+	EnsureFailed
+)
+
+const (
+	// LoadMissing reports that the target was observed missing on disk.
+	LoadMissing ResultCode = 17
+
+	// LoadTraversed reports that traversal continued through a container node.
+	LoadTraversed ResultCode = 18
+
+	// LoadPreservedMissing reports that a local Load retained a missing source's content.
+	LoadPreservedMissing ResultCode = 21
+)
+
+const (
+	RefreshRetained ResultCode = iota + 32
+	RefreshMarked
+	RefreshPruned
+	RefreshAdopted
+	RefreshMemberFailure
+)
+
+const (
+	// ValidateOK reports that validation completed successfully for the visited
+	// node.
+	ValidateOK ResultCode = 80
+
+	// ValidateFailed reports that validation failed.
+	ValidateFailed ResultCode = 83
+)

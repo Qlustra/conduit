@@ -21,23 +21,23 @@ type ServiceConfig struct {
 }
 
 type Service struct {
-	YAML formats.YAMLFile[ServiceConfig] `layout:"service.yaml"`
-	JSON formats.JSONFile[ServiceConfig] `layout:"service.json"`
-	TOML formats.TOMLFile[ServiceConfig] `layout:"service.toml"`
-	Env  formats.EnvFile                 `layout:".env"`
+	YAML formats.YAMLFile[ServiceConfig] `conduit:"format" path:"service.yaml"`
+	JSON formats.JSONFile[ServiceConfig] `conduit:"format" path:"service.json"`
+	TOML formats.TOMLFile[ServiceConfig] `conduit:"format" path:"service.toml"`
+	Env  formats.EnvFile                 `conduit:"format" path:".env"`
 }
 ```
 
 ## Loading and reading content
 
-`Load()` reads from disk into memory and reports whether the file existed:
+`Load(ctx)` observes and reads according to the stale and conflict policies, returning an effect result:
 
 ```go
-loaded, err := service.YAML.Load()
+result, err := service.YAML.Load(layout.DefaultContext)
 if err != nil {
 	return err
 }
-if loaded {
+if result == layout.EffectApplied {
 	cfg := service.YAML.MustGet()
 	_ = cfg
 }
@@ -51,25 +51,33 @@ cfg, ok := service.YAML.Get()
 
 Useful read-side methods:
 
-- `Load() (bool, error)`
-- `LoadOrInit(defaultValue T) error`
+- `Load(ctx layout.Context) (layout.ResultCode, error)`
+- `LoadOrInit(defaultValue T, ctx layout.Context) (layout.ResultCode, error)`
 - `Get() (T, bool)`
 - `MustGet() T`
 - `HasContent() bool`
-- `HasBeenLoaded() bool`
+- `HasKnownMemoryState() bool`
+
+`HasKnownMemoryState` reports whether memory state is not unknown; it does not imply `HasContent` or a disk read.
+An absent cache can be synced after Save writes or verifies its empty-byte intent.
 
 `LoadOrInit` is useful for "load if present, otherwise start with this default":
 
 ```go
-err := service.YAML.LoadOrInit(ServiceConfig{
+loadCtx := layout.DefaultContext
+loadCtx.LoadStalePolicy = policy.LoadStaleClear
+result, err := service.YAML.LoadOrInit(ServiceConfig{
 	Name: "billing",
 	Port: 8080,
-})
+}, loadCtx)
 ```
 
-If the file is missing, the default is stored in memory and marked dirty. It is not written until you call `Save`, `Sync`, or `SyncDeep`.
+When missing, stale-clear clears the cache and installs the default; stale-ignore preserves the cache and reports
+`LoadPreservedMissing`, including when the cache is empty. Stale-fail returns an error. Stale-clear also replaces any
+dirty cached content. No value is written until `Save`.
 
-When you want to apply defaults without touching disk, wrappers can use `SetDefault(...)` inside `Default() error` and then participate in `DefaultDeep(...)`.
+For in-memory defaults, wrappers may implement `Default() T` and call `conduit.Seed`. A custom `Seed(layout.Context) error`
+hook takes precedence. Existing values, including zero values, are not replaced by the built-in typed fallback.
 
 ## Mutating content
 
@@ -92,11 +100,10 @@ Other write-side methods:
 
 ## Persisting content
 
-There are three ways to write typed files:
+There are two ways to write typed files:
 
 - `Write(value, ctx)` marshals and writes a supplied value directly
-- `Save(ctx)` writes the cached value
-- `Sync(ctx)` writes the cached value when `ctx.SyncPolicy` allows the current memory and disk state, or returns a skip result otherwise
+- `Save(ctx)` persists cached intent with a baseline guard
 
 Example:
 
@@ -106,34 +113,12 @@ service.YAML.Set(ServiceConfig{
 	Port: 9000,
 })
 
-err := service.YAML.Save(conduit.DefaultContext)
+result, err := service.YAML.Save(layout.DefaultContext)
 ```
 
-Or as part of a larger layout:
-
-```go
-_, err := conduit.SyncDeep(&workspace, conduit.DefaultContext)
-```
-
-To avoid rewriting already-synced or freshly-loaded files during a larger pass:
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncIfDirty
-
-_, err := conduit.SyncDeep(&workspace, ctx)
-```
-
-To persist initialization defaults only after the file has been observed missing:
-
-```go
-ctx := conduit.DefaultContext
-ctx.SyncPolicy = conduit.SyncOnDiskMissing
-
-_, err := service.YAML.Sync(ctx)
-```
-
-When a sync policy does not include memory-state bits, Conduit defaults that side to `conduit.SyncRewrite`. Disk-state bits remain optional.
+Save avoids rewriting when an independent payload read verifies intended bytes. It accepts fresh observation evidence
+on success. Observation and payload reads do not constitute an atomic snapshot. A missing cache represents empty bytes,
+not an encoded zero value. Use `conduit.Save` for the existing topology and `conduit.AcceptBaseline` for manual acceptance.
 
 ## State model
 
@@ -146,26 +131,23 @@ The important behavioral rules are:
 
 - `Set` marks the value dirty.
 - `Load` marks the value loaded when the file exists.
-- `Save` and `Sync` mark the value synced after a successful write.
-- `Discover` updates disk knowledge without overwriting in-memory content.
-- `Scan` updates disk knowledge without overwriting in-memory content.
-- loading a missing file clears in-memory content and marks disk as missing.
+- `Save` marks intent synced after a successful write and post-write observation, or verified fulfillment, even when the cache is absent.
+- `Observe` updates disk evidence without overwriting cached content or the baseline.
+- loading a missing file preserves, clears, or rejects cached content according to stale policy.
 
 This separation is what lets Conduit avoid implicit reconciliation.
 
 For the full state model and transitions, see [States usage](states.md).
 
-## Scanning
+## Observing
 
-`Scan()` checks whether the file exists on disk and updates only the disk side of the state model:
+`Observe(ctx)` acquires disk evidence according to the context without changing cached content:
 
 ```go
-_, err := service.YAML.Scan()
+_, err := service.YAML.Observe(layout.DefaultContext)
 ```
 
-That makes it safe to ask "is this file present?" without loading or replacing the current cached value.
-
-`Discover()` has the same typed-file behavior as `Scan()`. The distinction shows up during deep traversal: `DiscoverDeep` discovers slot items from disk, while `ScanDeep` only visits already cached items.
+This acts on one typed file. For cached topology, `conduit.Status` observes nodes without adopting members.
 
 ## Codec behavior
 
@@ -186,7 +168,7 @@ Choose the format based on how the file will be consumed:
 `formats.EnvFile` is intentionally a managed map format rather than a source-preserving editor:
 
 - `Load()` accepts `godotenv`-compatible input syntax
-- `Save()` and `Sync()` rewrite the file into normalized managed key/value output
+- `Save()` writes normalized managed key/value output when a write is needed
 - comments, duplicate entries, original quoting, separator style, and original line ordering are not preserved
 - no interpolation or shell expression evaluation is performed
 
@@ -276,30 +258,32 @@ func (f *ReadmeFile) Template() string {
 
 You can use it in two ways:
 
-- implement `Template() string` and let `RenderDeep` use the built-in `text/template` path
-- implement `Render() (string, error)` for custom rendering logic; this takes precedence over `Template()`
+- implement `Template() string` and pass it to `RenderTemplate` for the built-in `text/template` path
+- implement `Render() (string, error)` and call it directly for custom rendering logic
 
 Typical flow:
 
 ```go
 file.SetContext(ReadmeContext{Name: "billing"})
 
-if err := conduit.RenderDeep(&workspace); err != nil {
+rendered, err := file.RenderTemplate(file.Template())
+if err != nil {
 	return err
 }
+file.SetRendered(rendered)
 
-_, err := conduit.SyncDeep(&workspace, conduit.DefaultContext)
+_, err = file.Save(layout.DefaultContext)
 return err
 ```
 
 This keeps rendering explicit:
 
 - `SetContext` prepares render inputs in memory
-- `RenderDeep` derives raw text into cached file content
-- `SyncDeep` persists the rendered text to disk
+- `RenderTemplate` derives raw text; `SetRendered` stores it in cached file content
+- `Save` on the text-template node persists the rendered text to disk
 
 Defaults fit into the same phase model:
 
-- implement `Default() error` on wrappers that should seed missing typed content or missing render context
-- use `SetDefault(...)` on typed files and `SetDefaultContext(...)` on text templates to avoid overwriting existing memory
-- call `DefaultDeep(&workspace)` before `RenderDeep(&workspace)` when defaults should feed rendering
+- implement `Default() C` on a template wrapper to supply its render context; this does not set rendered text
+- call `conduit.Seed` before rendering when defaults should feed rendering
+- use a custom `Seed(layout.Context) error` for specialized or multi-cache initialization

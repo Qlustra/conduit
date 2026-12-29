@@ -1,0 +1,347 @@
+package fsys
+
+import (
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+
+	"github.com/qlustra/conduit/policy"
+)
+
+func testWriteOptions() map[string]WriteOptions {
+	direct := WriteOptions{
+		DirMode:       0o755,
+		FileMode:      0o644,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteDirect,
+		TempPlacement: policy.TempSystem,
+	}
+	atomic := direct
+	atomic.Mode = policy.WriteAtomicReplace
+	atomic.TempPlacement = policy.TempAdjacent
+	return map[string]WriteOptions{"direct": direct, "atomic": atomic}
+}
+
+func TestCreateFileOnly(t *testing.T) {
+	for name, opts := range testWriteOptions() {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "child", "file")
+			created, err := CreateFileOnly(path, []byte("first"), opts)
+			if !created || err != nil {
+				t.Fatalf("create = %v, %v", created, err)
+			}
+			created, err = CreateFileOnly(path, []byte("second"), opts)
+			if created || err != nil {
+				t.Fatalf("collision = %v, %v", created, err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || string(data) != "first" {
+				t.Fatalf("content = %q, %v", data, err)
+			}
+			entries, err := os.ReadDir(filepath.Dir(path))
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("entries = %v, %v", entries, err)
+			}
+			info, err := os.Stat(path)
+			if err != nil || info.Mode().Perm() != opts.FileMode.Perm() {
+				t.Fatalf("mode = %v, %v", info, err)
+			}
+		})
+	}
+}
+
+func TestCreateFileOnlyPreservesEmptyAndCleansExplicitTemp(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "existing")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := WriteOptions{
+		DirMode:       0o755,
+		FileMode:      0o644,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteAtomicReplace,
+		TempPlacement: policy.TempDir,
+		TempDir:       filepath.Join(dir, "temp"),
+	}
+	created, err := CreateFileOnly(path, []byte("not empty"), opts)
+	if created || err != nil {
+		t.Fatalf("collision = %v, %v", created, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) != 0 {
+		t.Fatalf("content = %q, %v", data, err)
+	}
+	entries, err := os.ReadDir(opts.TempDir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("temporary entries = %v, %v", entries, err)
+	}
+}
+
+func TestCheckCreateCollisionClassification(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "entry")
+	if _, err := checkCreateCollision(path, os.ErrPermission); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("unrelated error = %v", err)
+	}
+	if _, err := checkCreateCollision(path, os.ErrExist); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("vanished collision = %v", err)
+	}
+	if err := os.Symlink("missing", path); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if created, err := checkCreateCollision(path, os.ErrExist); created || err == nil {
+		t.Fatalf("wrong-kind collision = %v, %v", created, err)
+	}
+}
+
+func TestCreateFileOnlyWrongKind(t *testing.T) {
+	for name, opts := range testWriteOptions() {
+		for _, kind := range []string{"directory", "dangling"} {
+			t.Run(name+"/"+kind, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "entry")
+				var err error
+				if kind == "directory" {
+					err = os.Mkdir(path, 0o700)
+				} else {
+					err = os.Symlink("missing", path)
+				}
+				if err != nil {
+					t.Skipf("cannot create fixture: %v", err)
+				}
+				created, err := CreateFileOnly(path, []byte("new"), opts)
+				if created || err == nil {
+					t.Fatalf("wrong kind = %v, %v", created, err)
+				}
+				if kind == "dangling" {
+					target, err := os.Readlink(path)
+					if err != nil || target != "missing" {
+						t.Fatalf("link = %q, %v", target, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCreateFileOnlyConcurrent(t *testing.T) {
+	for name, opts := range testWriteOptions() {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "file")
+			type result struct {
+				created bool
+				err     error
+			}
+			results := make(chan result, 32)
+			var wg sync.WaitGroup
+			for i := 0; i < cap(results); i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					created, err := CreateFileOnly(path, []byte("complete"), opts)
+					results <- result{created, err}
+				}()
+			}
+			wg.Wait()
+			close(results)
+			wins := 0
+			for r := range results {
+				if r.err != nil {
+					t.Fatal(r.err)
+				}
+				if r.created {
+					wins++
+				}
+			}
+			if wins != 1 {
+				t.Fatalf("winners = %d", wins)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || string(data) != "complete" {
+				t.Fatalf("content = %q, %v", data, err)
+			}
+			entries, err := os.ReadDir(filepath.Dir(path))
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("entries = %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+type failingWriteCloser struct {
+	n                  int
+	writeErr, closeErr error
+	closed             bool
+}
+
+func (w *failingWriteCloser) Write([]byte) (int, error) { return w.n, w.writeErr }
+func (w *failingWriteCloser) Close() error              { w.closed = true; return w.closeErr }
+
+func TestWriteAndCloseFailure(t *testing.T) {
+	writeErr, closeErr := errors.New("write"), errors.New("close")
+	w := &failingWriteCloser{n: 1, writeErr: writeErr, closeErr: closeErr}
+	err := writeAndClose(w, []byte("data"))
+	if !w.closed || !errors.Is(err, writeErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("error = %v, closed = %v", err, w.closed)
+	}
+	w = &failingWriteCloser{n: 1}
+	if err := writeAndClose(w, []byte("data")); !errors.Is(err, io.ErrShortWrite) || !w.closed {
+		t.Fatalf("short write = %v", err)
+	}
+}
+
+func TestCreateFileOnlyCrossDevice(t *testing.T) {
+	probe, err := os.CreateTemp("/dev/shm", "conduit-create-probe-")
+	if err != nil {
+		t.Skipf("cross-device fixture unavailable: %v", err)
+	}
+	probePath := probe.Name()
+	probe.Close()
+	defer os.Remove(probePath)
+	dir := t.TempDir()
+	probeLink := filepath.Join(dir, "probe")
+	err = os.Link(probePath, probeLink)
+	if err == nil {
+		os.Remove(probeLink)
+		t.Skip("fixture is on the same filesystem")
+	}
+	if !errors.Is(err, syscall.EXDEV) {
+		t.Skipf("cross-device fixture unsupported: %v", err)
+	}
+	tempDir, err := os.MkdirTemp("/dev/shm", "conduit-create-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tempDir) })
+	for _, placement := range []policy.TempPlacement{policy.TempDir, policy.TempSystem} {
+		opts := WriteOptions{
+			DirMode:       0o755,
+			FileMode:      0o644,
+			Safety:        policy.RejectSymlinkParents,
+			Mode:          policy.WriteAtomicReplace,
+			TempPlacement: placement,
+			TempDir:       tempDir,
+		}
+		t.Setenv("TMPDIR", tempDir)
+		path := filepath.Join(dir, "out")
+		created, err := CreateFileOnly(path, []byte("data"), opts)
+		if created || !errors.Is(err, syscall.EXDEV) {
+			t.Fatalf("cross-device = %v, %v", created, err)
+		}
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("destination exists or stat failed: %v", err)
+		}
+		entries, err := os.ReadDir(tempDir)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("temporary entries = %v, %v", entries, err)
+		}
+	}
+}
+
+func TestAtomicReplaceErrorIncludesCorrectiveActions(t *testing.T) {
+	err := atomicReplaceError("/workspace/out.txt", "/tmp/conduit-out", os.ErrInvalid)
+	text := err.Error()
+	for _, want := range []string{
+		"atomic replace failed",
+		"TempAdjacent",
+		"TempDir",
+		"WriteDirect",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("atomicReplaceError() = %q, want %q", text, want)
+		}
+	}
+}
+
+func TestMeasureFileIsIndependentAndDemandDriven(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := MeasureFile(path, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !metadata.Present || metadata.Size != 4 || metadata.HasContent || metadata.Checksum != "" {
+		t.Fatalf("unexpected metadata measurement: %+v", metadata)
+	}
+	if metadata.Permissions != 0o600 {
+		t.Fatalf("permissions = %v, want 0600", metadata.Permissions)
+	}
+	content, err := MeasureFile(path, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !content.HasContent || content.Checksum == "" || content.Permissions != metadata.Permissions {
+		t.Fatalf("unexpected content measurement: %+v", content)
+	}
+	if metadata.HasContent || metadata.Checksum != "" {
+		t.Fatal("later acquisition changed earlier value")
+	}
+	missing, err := MeasureFile(path+"-missing", true, nil)
+	if err != nil || missing.Present || !missing.HasContent {
+		t.Fatalf("missing measurement = %+v, %v", missing, err)
+	}
+}
+
+func TestInspectAndEnumerateDir(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "a.txt")
+	subDir := filepath.Join(dir, "sub")
+	linkPath := filepath.Join(dir, "ln")
+	if err := os.WriteFile(filePath, []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.txt", linkPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if entry, err := Inspect(filePath, KindFile, policy.RejectSymlinkParents); err != nil || !entry.Present {
+		t.Fatalf("Inspect file = %+v, %v", entry, err)
+	}
+	if _, err := Inspect(linkPath, KindFile, policy.RejectSymlinkParents); err == nil {
+		t.Fatal("Inspect link as file succeeded, want error")
+	}
+	if entry, err := Inspect(filepath.Join(dir, "missing"), KindFile, policy.RejectSymlinkParents); err != nil || entry.Present {
+		t.Fatalf("Inspect missing = %+v, %v", entry, err)
+	}
+	if target, err := ReadLink(linkPath, policy.RejectSymlinkParents); err != nil || target != "a.txt" {
+		t.Fatalf("ReadLink = %q, %v", target, err)
+	}
+	entries, present, err := EnumerateDir(dir, policy.RejectSymlinkParents)
+	if err != nil || !present || len(entries) != 3 {
+		t.Fatalf("EnumerateDir = %+v, %v, %v", entries, present, err)
+	}
+	if !KindFile.Matches(entries["a.txt"]) || !KindDir.Matches(entries["sub"]) || !KindLink.Matches(entries["ln"]) {
+		t.Fatalf("unexpected enumerated kinds: %+v", entries)
+	}
+}
+
+func TestEnumerateDirEntriesDiscardsPartialAcquisition(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a", "b"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirEntries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "b")); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := enumerateDirEntries(root, dirEntries)
+	if !errors.Is(err, os.ErrNotExist) || facts != nil {
+		t.Fatalf("partial facts %#v error %v", facts, err)
+	}
+}
