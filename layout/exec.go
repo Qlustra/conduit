@@ -194,15 +194,9 @@ func execTargetPath(p string) string {
 
 // Validate
 
-// Validate reports an error when Path exists but is not an executable regular
-// file, or when validation policy rejects the path shape.
+// Validate reports an error when Path is empty, when Path exists but is not an
+// executable regular file, or when validation policy rejects the path shape.
 func (e Exec) Validate(opts ValidateOptions) error {
-	if err := opts.PathSafetyPolicy.Validate(); err != nil {
-		return err
-	}
-	if e.Path() == "" {
-		return nil
-	}
 	entry, err := fsys.Inspect(e.Path(), expectFile, opts.PathSafetyPolicy)
 	if err != nil || !entry.Present {
 		return err

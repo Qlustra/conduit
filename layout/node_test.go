@@ -862,3 +862,66 @@ func TestFileCopyToPathCanFollowSymlinkDestinationParentWhenEnabled(t *testing.T
 		t.Fatalf("real dest content = %q, want %q", got, "payload")
 	}
 }
+
+func TestEmptyPathPreservedAndRejectedByOperations(t *testing.T) {
+	dir := NewDir("")
+	file := NewFile("")
+	exec := NewExec("")
+	link := NewLink("")
+
+	if dir.Path() != "" || file.Path() != "" || exec.Path() != "" || link.Path() != "" {
+		t.Fatalf("empty constructors normalized to non-empty paths: dir=%q file=%q exec=%q link=%q", dir.Path(), file.Path(), exec.Path(), link.Path())
+	}
+
+	boundDir := NewDir(filepath.Join(t.TempDir(), "x"))
+	boundDir.ComposePath("")
+	if boundDir.Path() != "" {
+		t.Fatalf("ComposePath(\"\") = %q, want empty", boundDir.Path())
+	}
+
+	// Validate checks PathSafetyPolicy before rejecting empty paths across all handlers.
+	for name, v := range map[string]Validator{
+		"dir":  dir,
+		"file": file,
+		"exec": exec,
+		"link": link,
+	} {
+		if err := v.Validate(ValidateOptions{}); err == nil || !strings.Contains(err.Error(), "PathSafetyPolicy") {
+			t.Errorf("%s.Validate(zero policy) = %v, want PathSafetyPolicy error", name, err)
+		}
+		if err := v.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}); err == nil || !strings.Contains(err.Error(), "empty") {
+			t.Errorf("%s.Validate(empty path) = %v, want empty-path error", name, err)
+		}
+	}
+
+	// Empty Dir must never touch CWD on destructive or mutating operations.
+	cwd := t.TempDir()
+	sentinel := filepath.Join(cwd, "keep.txt")
+	if err := os.WriteFile(sentinel, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(cwd); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	if dir.Exists() {
+		t.Fatal("NewDir(\"\").Exists() = true, want false")
+	}
+	if err := dir.DeleteIfExists(DefaultContext); err == nil {
+		t.Fatal("NewDir(\"\").DeleteIfExists() succeeded, want error")
+	}
+	if err := dir.Empty(DefaultContext); err == nil {
+		t.Fatal("NewDir(\"\").Empty() succeeded, want error")
+	}
+	if err := file.WriteBytes([]byte("x"), DefaultContext); err == nil {
+		t.Fatal("NewFile(\"\").WriteBytes() succeeded, want error")
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("sentinel in CWD was affected: %v", err)
+	}
+}

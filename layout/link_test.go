@@ -347,28 +347,51 @@ func TestLinkConversionAllowsMissingLinkWithoutCachedTarget(t *testing.T) {
 }
 
 func TestLinkValidationRequiresPathPolicyEvenWithoutTarget(t *testing.T) {
-	for _, link := range []Link{{}, NewLink(filepath.Join(t.TempDir(), "missing"))} {
-		for _, safety := range []policy.PathSafety{0, 99} {
-			if err := link.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
-				t.Errorf("Validate accepted policy %d", safety)
-			}
-			if _, err := link.AsFileLink(safety); err == nil {
-				t.Errorf("AsFileLink accepted policy %d", safety)
-			}
-			if _, err := link.AsDirLink(safety); err == nil {
-				t.Errorf("AsDirLink accepted policy %d", safety)
-			}
+	unbound := Link{}
+	for _, safety := range []policy.PathSafety{0, 99} {
+		if err := unbound.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
+			t.Errorf("unbound Validate accepted policy %d", safety)
 		}
-		for _, safety := range []policy.PathSafety{policy.RejectSymlinkParents, policy.FollowSymlinks} {
-			if err := link.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
-				t.Errorf("Validate(%d): %v", safety, err)
-			}
-			if _, err := link.AsFileLink(safety); err != nil {
-				t.Errorf("AsFileLink(%d): %v", safety, err)
-			}
-			if _, err := link.AsDirLink(safety); err != nil {
-				t.Errorf("AsDirLink(%d): %v", safety, err)
-			}
+		if _, err := unbound.AsFileLink(safety); err == nil {
+			t.Errorf("unbound AsFileLink accepted policy %d", safety)
+		}
+		if _, err := unbound.AsDirLink(safety); err == nil {
+			t.Errorf("unbound AsDirLink accepted policy %d", safety)
+		}
+	}
+	for _, safety := range []policy.PathSafety{policy.RejectSymlinkParents, policy.FollowSymlinks} {
+		if err := unbound.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
+			t.Errorf("unbound Validate(%d) succeeded, want empty-path error", safety)
+		}
+		if _, err := unbound.AsFileLink(safety); err == nil {
+			t.Errorf("unbound AsFileLink(%d) succeeded, want empty-path error", safety)
+		}
+		if _, err := unbound.AsDirLink(safety); err == nil {
+			t.Errorf("unbound AsDirLink(%d) succeeded, want empty-path error", safety)
+		}
+	}
+
+	bound := NewLink(filepath.Join(t.TempDir(), "missing"))
+	for _, safety := range []policy.PathSafety{0, 99} {
+		if err := bound.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
+			t.Errorf("bound Validate accepted policy %d", safety)
+		}
+		if _, err := bound.AsFileLink(safety); err == nil {
+			t.Errorf("bound AsFileLink accepted policy %d", safety)
+		}
+		if _, err := bound.AsDirLink(safety); err == nil {
+			t.Errorf("bound AsDirLink accepted policy %d", safety)
+		}
+	}
+	for _, safety := range []policy.PathSafety{policy.RejectSymlinkParents, policy.FollowSymlinks} {
+		if err := bound.Validate(ValidateOptions{PathSafetyPolicy: safety}); err != nil {
+			t.Errorf("bound Validate(%d): %v", safety, err)
+		}
+		if _, err := bound.AsFileLink(safety); err != nil {
+			t.Errorf("bound AsFileLink(%d): %v", safety, err)
+		}
+		if _, err := bound.AsDirLink(safety); err != nil {
+			t.Errorf("bound AsDirLink(%d): %v", safety, err)
 		}
 	}
 }

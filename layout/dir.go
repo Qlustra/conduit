@@ -31,7 +31,7 @@ func NewDir(path string) Dir {
 func newDirWithCompose(path string, composeBase string, composed bool) Dir {
 	dir := Dir{
 		node: node{
-			path: filepath.Clean(path),
+			path: cleanBoundPath(path),
 		},
 	}
 	if composed {

@@ -40,6 +40,12 @@ func File(src, dst string, opts Options) error {
 	if err := opts.Validate(); err != nil {
 		return err
 	}
+	if src == "" {
+		return fmt.Errorf("source path must not be empty")
+	}
+	if dst == "" {
+		return fmt.Errorf("destination path must not be empty")
+	}
 	dst = filepath.Clean(dst)
 	if fsys.SamePath(src, dst) {
 		return fmt.Errorf("source and destination must differ: %s", src)
@@ -57,6 +63,12 @@ func File(src, dst string, opts Options) error {
 func Dir(src, dst string, opts Options) error {
 	if err := opts.Validate(); err != nil {
 		return err
+	}
+	if src == "" {
+		return fmt.Errorf("source path must not be empty")
+	}
+	if dst == "" {
+		return fmt.Errorf("destination path must not be empty")
 	}
 	dst = filepath.Clean(dst)
 	if fsys.SamePath(src, dst) {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/qlustra/conduit/policy"
@@ -158,12 +159,17 @@ func TestExecCommandNormalizesBareAndDashRelativePaths(t *testing.T) {
 func TestExecValidateRequiresPathPolicyEvenWhenEmpty(t *testing.T) {
 	var empty Exec
 	for _, safety := range []policy.PathSafety{0, 99} {
-		if err := empty.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
-			t.Fatalf("empty Exec.Validate accepted invalid policy %d", safety)
+		err := empty.Validate(ValidateOptions{PathSafetyPolicy: safety})
+		if err == nil || !strings.Contains(err.Error(), "PathSafetyPolicy") {
+			t.Fatalf("empty Exec.Validate(%d) = %v, want PathSafetyPolicy error", safety, err)
 		}
 	}
-	if err := empty.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}); err != nil {
-		t.Fatalf("empty Exec.Validate rejected valid policy: %v", err)
+	if err := empty.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("empty Exec.Validate(valid) = %v, want empty-path error", err)
+	}
+	bound := NewExec(filepath.Join(t.TempDir(), "missing"))
+	if err := bound.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}); err != nil {
+		t.Fatalf("bound missing Exec.Validate = %v, want nil", err)
 	}
 }
 

@@ -204,10 +204,18 @@ func (f node) chmod(mode os.FileMode, ctx Context, kind expectedNodeKind) error 
 // Compose
 
 // ComposePath binds the handle to path and resets composition metadata.
+// An empty path leaves the handle unbound rather than normalizing to ".".
 func (n *node) ComposePath(path string) {
 	n.observationState = observationState{}
 	n.compositionAnchor = compositionAnchor{}
-	n.path = filepath.Clean(path)
+	n.path = cleanBoundPath(path)
+}
+
+func cleanBoundPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	return filepath.Clean(path)
 }
 
 type observationState struct{ current Observation }

@@ -33,7 +33,7 @@ func NewLink(path string) Link {
 func newLinkWithCompose(path string, composeBase string, composed bool) Link {
 	link := Link{
 		node: node{
-			path: filepath.Clean(path),
+			path: cleanBoundPath(path),
 		},
 	}
 	if composed {
@@ -178,15 +178,9 @@ func (l Link) IsDangling() (bool, error) {
 	return !exists, nil
 }
 
-// Validate reports an error when Path exists but is not a symlink, or when
-// validation policy rejects any symlink parent in the path.
+// Validate reports an error when Path is empty, when Path exists but is not a
+// symlink, or when validation policy rejects any symlink parent in the path.
 func (l Link) Validate(opts ValidateOptions) error {
-	if err := opts.PathSafetyPolicy.Validate(); err != nil {
-		return err
-	}
-	if l.Path() == "" {
-		return nil
-	}
 	return l.node.validate(opts, expectLink)
 }
 

@@ -47,6 +47,9 @@ func GuardParents(path string, safety policy.PathSafety) error {
 	if err := safety.Validate(); err != nil {
 		return err
 	}
+	if path == "" {
+		return fmt.Errorf("path must not be empty")
+	}
 	if safety == policy.FollowSymlinks {
 		return nil
 	}
@@ -85,6 +88,9 @@ func Inspect(path string, kind Kind, safety policy.PathSafety) (Entry, error) {
 }
 
 func inspectEntry(path string, kind Kind) (Entry, error) {
+	if path == "" {
+		return Entry{}, fmt.Errorf("path must not be empty")
+	}
 	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

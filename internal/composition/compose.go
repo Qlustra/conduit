@@ -26,6 +26,12 @@ func ComposeAt(path, root string, target any) error {
 }
 
 func compose(path, root string, target any) error {
+	if strings.TrimSpace(root) == "" {
+		return fmt.Errorf("composition: root path must not be empty")
+	}
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("composition: path must not be empty")
+	}
 	root, path = filepath.Clean(root), filepath.Clean(path)
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {

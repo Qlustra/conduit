@@ -405,3 +405,33 @@ func TestComposeLayoutEmptyJunctionIsInertButLeafEnsureCreatesParents(t *testing
 		t.Fatalf("leaf Ensure did not create file: info=%v err=%v", info, err)
 	}
 }
+
+func TestComposeLayoutRejectsEmptyRootButAllowsExplicitDotAndEmptyFieldTag(t *testing.T) {
+	type tree struct {
+		Root layout.Dir  `conduit:"dir" path:""`
+		Leaf layout.File `conduit:"file" path:"leaf.txt"`
+	}
+	for _, bad := range []string{"", "   "} {
+		var l tree
+		if err := conduit.ComposeLayout(bad, &l); err == nil {
+			t.Fatalf("ComposeLayout(%q) succeeded, want error", bad)
+		}
+	}
+
+	var dot tree
+	if err := conduit.ComposeLayout(".", &dot); err != nil {
+		t.Fatalf("ComposeLayout(\".\") error = %v", err)
+	}
+	if dot.Root.Path() != "." || dot.Leaf.Path() != "leaf.txt" {
+		t.Fatalf("ComposeLayout(\".\") paths = %q, %q", dot.Root.Path(), dot.Leaf.Path())
+	}
+
+	root := t.TempDir()
+	var full tree
+	if err := conduit.ComposeLayout(root, &full); err != nil {
+		t.Fatalf("ComposeLayout(root) with path:\"\" field tag error = %v", err)
+	}
+	if full.Root.Path() != root {
+		t.Fatalf("empty field tag path = %q, want %q", full.Root.Path(), root)
+	}
+}

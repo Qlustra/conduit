@@ -5,7 +5,6 @@ import (
 	"errors"
 	"hash"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/qlustra/conduit/internal/composition/binding"
@@ -33,7 +32,7 @@ func NewFile(path string) File {
 func newFileWithCompose(path string, composeBase string, composed bool) File {
 	file := File{
 		node: node{
-			path: filepath.Clean(path),
+			path: cleanBoundPath(path),
 		},
 	}
 	if composed {

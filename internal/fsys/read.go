@@ -32,6 +32,8 @@ func ReadFile(path string, safety policy.PathSafety) ([]byte, error) {
 		if err := GuardParents(path, safety); err != nil {
 			return nil, err
 		}
+	} else if path == "" {
+		return nil, fmt.Errorf("path must not be empty")
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -71,6 +73,8 @@ func ReadLink(path string, safety policy.PathSafety) (string, error) {
 		if err := GuardParents(path, safety); err != nil {
 			return "", err
 		}
+	} else if path == "" {
+		return "", fmt.Errorf("path must not be empty")
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -87,6 +91,9 @@ func ReadLink(path string, safety policy.PathSafety) (string, error) {
 // files (rejecting symlinks, directories, FIFOs, and special files) and checks
 // via os.SameFile that the opened file matches the inspected entry.
 func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeasurement, error) {
+	if path == "" {
+		return FileMeasurement{}, fmt.Errorf("path must not be empty")
+	}
 	if expected == nil {
 		info, err := os.Lstat(path)
 		if errors.Is(err, os.ErrNotExist) {
