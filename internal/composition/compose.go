@@ -44,6 +44,9 @@ func compose(path, root string, target any) error {
 			if _, err := grammar.ParseScope(token.Scope); err != nil {
 				return err
 			}
+			if err := grammar.ValidateJunctionSteward(token); err != nil {
+				return err
+			}
 			declared = token.Path.Get()
 		case grammar.Carrier:
 			feature := token.PathFeature()
@@ -51,6 +54,9 @@ func compose(path, root string, target any) error {
 				return fmt.Errorf("path feature is required")
 			}
 			if _, err := grammar.ParseScope(token.ScopeFeature()); err != nil {
+				return err
+			}
+			if _, err := grammar.ParseSteward(token); err != nil {
 				return err
 			}
 			declared = feature.Get()

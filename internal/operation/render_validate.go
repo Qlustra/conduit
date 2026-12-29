@@ -4,7 +4,12 @@ import "github.com/qlustra/conduit/layout"
 
 // Render renders applicable handlers through the existing cached topology.
 func Render(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpRender, "render", ctx)
+	return RenderFiltered(target, ctx, nil)
+}
+
+// RenderFiltered runs Render restricted to nodes matching filter (in addition to ctx.Scope).
+func RenderFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpRender, "render", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
@@ -31,7 +36,12 @@ func Render(target any, ctx layout.Context) (layout.Completion, error) {
 
 // Validate invokes local validators through the existing cached topology.
 func Validate(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpValidate, "validate", ctx)
+	return ValidateFiltered(target, ctx, nil)
+}
+
+// ValidateFiltered runs Validate restricted to nodes matching filter (in addition to ctx.Scope).
+func ValidateFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpValidate, "validate", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}

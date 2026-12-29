@@ -17,19 +17,29 @@ import (
 	"github.com/qlustra/sail/live"
 )
 
+// NodeFilter optionally restricts which Carrier nodes participate in a
+// traversal pass (in addition to ctx.Scope). For direct standalone roots,
+// token is nil and steward is grammar.StewardUser.
+type NodeFilter func(token grammar.Carrier, steward grammar.Steward) bool
+
 // traversal owns one deep operation's execution over a live layout tree:
-// upfront Context policy validation, scope pre-filtering, Reporter emission,
-// Completion state, and the shared compiled Sail Navigator.
+// upfront Context policy validation, scope and optional node pre-filtering,
+// Reporter emission, Completion state, and the shared compiled Sail Navigator.
 type traversal struct {
 	op       layout.Operation
 	name     string
 	scope    scope.Selector
+	filter   NodeFilter
 	reporter layout.Reporter
 	complete layout.Completion
 	nav      *sail.Navigator[grammar.Layout]
 }
 
 func newTraversal(op layout.Operation, name string, ctx layout.Context) (*traversal, error) {
+	return newFilteredTraversal(op, name, ctx, nil)
+}
+
+func newFilteredTraversal(op layout.Operation, name string, ctx layout.Context, filter NodeFilter) (*traversal, error) {
 	if err := ctx.ValidateFor(op); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -41,10 +51,18 @@ func newTraversal(op layout.Operation, name string, ctx layout.Context) (*traver
 		op:       op,
 		name:     name,
 		scope:    ctx.Scope,
+		filter:   filter,
 		reporter: ctx.Reporter,
 		complete: layout.CompletionComplete,
 		nav:      nav,
 	}, nil
+}
+
+func (t *traversal) matches(ancestors []scope.Tags, tags scope.Tags, token grammar.Carrier, steward grammar.Steward) bool {
+	if t.filter != nil && !t.filter(token, steward) {
+		return false
+	}
+	return t.scope.IsZero() || t.scope.Matches(ancestors, tags)
 }
 
 func appendTags(ancestors []scope.Tags, tags scope.Tags) []scope.Tags {
@@ -126,12 +144,16 @@ func newEncounterRoute[C any](run func(*traversal, *capture.ValueInterrogator) e
 		run:      run,
 		rule: func(t *traversal, base live.Selector[grammar.Carrier]) live.Rule[[]scope.Tags] {
 			return base.Field[C]().Encounter(func(at live.Encounter, ancestors []scope.Tags, token grammar.Carrier, _ C) ([]scope.Tags, error) {
-				if !t.scope.IsZero() {
+				if !t.scope.IsZero() || t.filter != nil {
 					tags, err := grammar.ParseScope(token.ScopeFeature())
 					if err != nil {
 						return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
 					}
-					if !t.scope.Matches(ancestors, tags) {
+					steward, err := grammar.ParseSteward(token)
+					if err != nil {
+						return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+					}
+					if !t.matches(ancestors, tags, token, steward) {
 						return ancestors, nil
 					}
 				}
@@ -338,10 +360,16 @@ func (t *traversal) RunRaw(target any, p pass) error {
 			if err != nil {
 				return ancestors, fmt.Errorf("field path %q: %w", token.Path.Get(), err)
 			}
+			if err := grammar.ValidateJunctionSteward(token); err != nil {
+				return ancestors, fmt.Errorf("field path %q: %w", token.Path.Get(), err)
+			}
 			return appendTags(ancestors, tags), nil
 		}),
 		carrierSpot.Encounter(func(_ live.Encounter, ancestors []scope.Tags, token grammar.Carrier) ([]scope.Tags, error) {
 			if _, err := grammar.ParseScope(token.ScopeFeature()); err != nil {
+				return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+			}
+			if _, err := grammar.ParseSteward(token); err != nil {
 				return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
 			}
 			return ancestors, nil
@@ -361,7 +389,11 @@ func (t *traversal) RunRaw(target any, p pass) error {
 		if err != nil {
 			return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
 		}
-		selected := t.scope.IsZero() || t.scope.Matches(ancestors, tags)
+		steward, err := grammar.ParseSteward(token)
+		if err != nil {
+			return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
+		}
+		selected := t.matches(ancestors, tags, token, steward)
 		if err := t.descendMembers(at.Field(), p, rules, selected, appendTags(ancestors, tags)); err != nil {
 			return ancestors, fmt.Errorf("field path %q: %w", token.PathFeature().Get(), err)
 		}
@@ -390,7 +422,7 @@ func (t *traversal) walk(target any, p pass, rules []live.Rule[[]scope.Tags], an
 }
 
 func (t *traversal) handleDirect(field *capture.ValueInterrogator, typ reflect.Type, p pass, rules []live.Rule[[]scope.Tags], ancestors []scope.Tags) error {
-	selected := t.scope.IsZero() || t.scope.Matches(ancestors, scope.Tags{})
+	selected := t.matches(ancestors, scope.Tags{}, nil, grammar.StewardUser)
 	isCarrier := carrier.IsCarrierType(typ)
 	isCollection := inspect.Satisfies[carrier.Collection](typ).OK()
 

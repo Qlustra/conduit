@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/qlustra/conduit/internal/carrier"
+	"github.com/qlustra/conduit/internal/grammar"
 	"github.com/qlustra/conduit/layout"
 	"github.com/qlustra/conduit/scope"
 )
@@ -607,5 +608,55 @@ func TestTraversalRejectsMalformedScopeTagsEvenOnUnmatchedCarriers(t *testing.T)
 	// Invalid Context.Scope fails upfront in newTraversal before walking.
 	if _, err := newTraversal(layout.OpSeed, "seed", layout.Context{Scope: scope.Has("bad tag")}); err == nil {
 		t.Fatal("expected invalid Context.Scope to fail upfront")
+	}
+
+	// Malformed/forbidden steward tags fail fast even on an empty pass.
+	var badDirSteward struct {
+		Dir layout.Dir `conduit:"dir" path:"d" steward:"seeded"`
+	}
+	if err := tr.RunRaw(&badDirSteward, pass{}); err == nil || !strings.Contains(err.Error(), "steward tag") {
+		t.Fatalf("bad dir steward = %v, want steward tag error", err)
+	}
+	var badJunctionSteward struct {
+		G struct {
+			F layout.File `conduit:"file" path:"f"`
+		} `conduit:"junction" path:"g" steward:"seeded"`
+	}
+	if err := tr.RunRaw(&badJunctionSteward, pass{}); err == nil || !strings.Contains(err.Error(), "steward tag") {
+		t.Fatalf("bad junction steward = %v, want steward tag error", err)
+	}
+}
+
+func TestTraversalNodeFilterComposesOrthogonallyWithScope(t *testing.T) {
+	var tree struct {
+		Docs struct {
+			User   traversalFile `conduit:"file" path:"user.md" scope:"docs"`
+			Seeded traversalFile `conduit:"file" path:"README.md" scope:"docs" steward:"seeded"`
+		} `conduit:"junction" path:"docs"`
+		Other traversalFile `conduit:"file" path:"other.md" scope:"other" steward:"seeded"`
+	}
+	tree.Docs.User.ComposePath("docs/user.md")
+	tree.Docs.Seeded.ComposePath("docs/README.md")
+	tree.Other.ComposePath("other.md")
+
+	tr, err := newFilteredTraversal(layout.OpSeed, "seed", layout.Context{
+		Scope: scope.Has("docs"),
+	}, func(_ grammar.Carrier, s grammar.Steward) bool {
+		return s == grammar.StewardSeeded
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var visited []string
+	var p pass
+	p.EncounterHandler().Apply[layout.Pather]("visit", func(n layout.Pather) error {
+		visited = append(visited, n.Path())
+		return nil
+	})
+	if err := tr.RunRaw(&tree, p); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(visited, []string{"docs/README.md"}) {
+		t.Fatalf("visited = %v, want [docs/README.md]", visited)
 	}
 }

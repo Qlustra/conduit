@@ -54,76 +54,100 @@ type Entries struct {
 
 // Junction is the only role that opens nested static declarations; all handler roles, including slots, are terminal.
 // Junctions may carry an optional scope tag solely as an ancestor hop for scope selectors.
+// Junctions are structural only and reject steward tags.
 type Junction struct {
 	legend.Region `sail:"region" family:"junction"`
 	Path          legend.Feature `sail:"feature" symbol:"path"`
 	Scope         legend.Feature `sail:"feature" symbol:"scope"`
+	Steward       legend.Feature `sail:"feature" symbol:"steward"`
 	Entries       Entries        `sail:"lane"`
 }
 
 type Directory struct {
 	legend.Landmark `sail:"landmark" family:"dir"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type File struct {
 	legend.Landmark `sail:"landmark" family:"file"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type Exec struct {
 	legend.Landmark `sail:"landmark" family:"executable"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type Format struct {
 	legend.Landmark `sail:"landmark" family:"format"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type Template struct {
 	legend.Landmark `sail:"landmark" family:"template"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type Link struct {
 	legend.Landmark `sail:"landmark" family:"any-link"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type FileLink struct {
 	legend.Landmark `sail:"landmark" family:"file-link"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type DirLink struct {
 	legend.Landmark `sail:"landmark" family:"dir-link"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 // Slots are opaque member sources, not regions expanding member declarations.
 type Slot struct {
 	legend.Landmark `sail:"landmark" family:"dir-slot"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type FileSlot struct {
 	legend.Landmark `sail:"landmark" family:"file-slot"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }
 
 type LinkSlot struct {
 	legend.Landmark `sail:"landmark" family:"link-slot"`
-	Path            legend.Feature `sail:"feature" symbol:"path"`
-	Scope           legend.Feature `sail:"feature" symbol:"scope"`
+	Path            legend.Feature   `sail:"feature" symbol:"path"`
+	Scope           legend.Feature   `sail:"feature" symbol:"scope"`
+	Steward         legend.Feature   `sail:"feature" symbol:"steward"`
+	Marker          legend.Qualifier `sail:"qualifier" symbol:"marker"`
 }

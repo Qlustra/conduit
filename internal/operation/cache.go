@@ -33,7 +33,12 @@ func clearPass() pass {
 
 // Seed populates empty cached content and seeds collections before descending.
 func Seed(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpSeed, "seed", ctx)
+	return SeedFiltered(target, ctx, nil)
+}
+
+// SeedFiltered runs Seed restricted to nodes matching filter (in addition to ctx.Scope).
+func SeedFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpSeed, "seed", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
@@ -42,7 +47,12 @@ func Seed(target any, ctx layout.Context) (layout.Completion, error) {
 
 // Clear clears cached content on handlers and collections without changing membership.
 func Clear(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpClear, "clear", ctx)
+	return ClearFiltered(target, ctx, nil)
+}
+
+// ClearFiltered runs Clear restricted to nodes matching filter (in addition to ctx.Scope).
+func ClearFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpClear, "clear", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}

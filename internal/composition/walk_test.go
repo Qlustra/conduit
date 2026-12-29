@@ -310,3 +310,37 @@ func TestComposeValidatesScopeTagsEarly(t *testing.T) {
 		t.Fatalf("empty segment scope = %v, want scope tag error", err)
 	}
 }
+
+func TestComposeValidatesStewardAndMarkerEarly(t *testing.T) {
+	var valid struct {
+		Root    layout.Dir                  `conduit:"dir,marker" path:"."`
+		Readme  layout.File                 `conduit:"file" path:"README.md" scope:"docs" steward:"seeded"`
+		Summary layout.TextTemplate[string] `conduit:"template,marker" path:"SUMMARY.md" scope:"docs" steward:"auto-generated"`
+	}
+	if err := composition.Compose(t.TempDir(), &valid); err != nil {
+		t.Fatalf("valid steward+marker rejected: %v", err)
+	}
+
+	var dirSeeded struct {
+		Dir layout.Dir `conduit:"dir" path:"d" steward:"seeded"`
+	}
+	if err := composition.Compose(t.TempDir(), &dirSeeded); err == nil || !strings.Contains(err.Error(), "steward tag") {
+		t.Fatalf("dir steward = %v, want steward tag error", err)
+	}
+
+	var fileAuto struct {
+		File layout.File `conduit:"file" path:"f" steward:"auto-generated"`
+	}
+	if err := composition.Compose(t.TempDir(), &fileAuto); err == nil || !strings.Contains(err.Error(), "steward tag") {
+		t.Fatalf("file auto-generated = %v, want steward tag error", err)
+	}
+
+	var junctionSteward struct {
+		Group struct {
+			File layout.File `conduit:"file" path:"f"`
+		} `conduit:"junction" path:"g" steward:"seeded"`
+	}
+	if err := composition.Compose(t.TempDir(), &junctionSteward); err == nil || !strings.Contains(err.Error(), "steward tag") {
+		t.Fatalf("junction steward = %v, want steward tag error", err)
+	}
+}

@@ -15,7 +15,12 @@ type baselineAcceptor interface {
 
 // Save writes cached stateful content back to disk under conflict and existing-entry policies.
 func Save(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpSave, "save", ctx)
+	return SaveFiltered(target, ctx, nil)
+}
+
+// SaveFiltered runs Save restricted to nodes matching filter (in addition to ctx.Scope).
+func SaveFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpSave, "save", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}

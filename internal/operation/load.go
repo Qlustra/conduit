@@ -50,7 +50,12 @@ func loadObservedNode(n loadObserver, ctx layout.Context) (layout.ResultCode, er
 
 // Load reads disk state into the cached view after preflight policy checks.
 func Load(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpLoad, "load", ctx)
+	return LoadFiltered(target, ctx, nil)
+}
+
+// LoadFiltered runs Load restricted to nodes matching filter (in addition to ctx.Scope).
+func LoadFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpLoad, "load", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}

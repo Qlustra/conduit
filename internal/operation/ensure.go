@@ -68,7 +68,12 @@ func ensureCollectionRoot(root layout.EnsurerWithResult, ctx layout.Context) (la
 
 // Ensure projects the existing view onto disk, seeding before materialization.
 func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
-	t, err := newTraversal(layout.OpEnsure, "ensure", ctx)
+	return EnsureFiltered(target, ctx, nil)
+}
+
+// EnsureFiltered runs Ensure restricted to nodes matching filter (in addition to ctx.Scope).
+func EnsureFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	t, err := newFilteredTraversal(layout.OpEnsure, "ensure", ctx, filter)
 	if err != nil {
 		return layout.CompletionIncomplete, err
 	}
