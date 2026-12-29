@@ -290,3 +290,12 @@ func TestEnvFileResolveWithProcess(t *testing.T) {
 		}
 	})
 }
+
+func TestEnvCodecMarshalRejectsMalformedKeys(t *testing.T) {
+	var codec EnvCodec
+	for _, bad := range []string{"", "A=B", "A\nB", "A\rB", "A\x00B"} {
+		if _, err := codec.Marshal(map[string]string{bad: "val"}); err == nil {
+			t.Errorf("Marshal(key=%q) = nil error, want rejection", bad)
+		}
+	}
+}

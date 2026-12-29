@@ -50,6 +50,9 @@ type EnvResolveOptions struct {
 type EnvCodec struct{}
 
 func (c EnvCodec) Marshal(v map[string]string) ([]byte, error) {
+	if err := validateEnvKeys(v); err != nil {
+		return nil, err
+	}
 	content, err := godotenv.Marshal(v)
 	if err != nil {
 		return nil, err
@@ -58,6 +61,23 @@ func (c EnvCodec) Marshal(v map[string]string) ([]byte, error) {
 		return []byte(""), nil
 	}
 	return []byte(content + "\n"), nil
+}
+
+func validateEnvKeys(v map[string]string) error {
+	keys := make([]string, 0, len(v))
+	for k := range v {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if key == "" {
+			return fmt.Errorf("invalid env key %q: key must not be empty", key)
+		}
+		if strings.ContainsAny(key, "=\r\n\x00") {
+			return fmt.Errorf("invalid env key %q: key must not contain '=', newline, or NUL", key)
+		}
+	}
+	return nil
 }
 
 func (c EnvCodec) Unmarshal(data []byte) (map[string]string, error) {
