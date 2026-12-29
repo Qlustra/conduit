@@ -602,3 +602,16 @@ func TestRefreshEvidenceResetOnDeleteAndRebind(t *testing.T) {
 		t.Fatal("rebind retained membership evidence")
 	}
 }
+
+func TestSlotPutRejectsInvalidMemberNames(t *testing.T) {
+	var slot Slot[File]
+	composeTest(t, t.TempDir(), &slot)
+	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, "/abs", "bad\x00name"} {
+		if err := slot.Put(bad, &File{}); err == nil {
+			t.Errorf("Put(%q) succeeded, want error", bad)
+		}
+	}
+	if slot.Len() != 0 {
+		t.Fatalf("slot.Len() = %d, want 0 after rejected puts", slot.Len())
+	}
+}

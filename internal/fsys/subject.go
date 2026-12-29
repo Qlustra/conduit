@@ -142,3 +142,39 @@ func PathWithin(path, root string) bool {
 	}
 	return strings.HasPrefix(path, root)
 }
+
+// ValidateChildName verifies that name identifies a single, clean direct child
+// entry without path separators, NUL bytes, or volume prefixes.
+func ValidateChildName(kind, name string) error {
+	if name == "" {
+		return fmt.Errorf("invalid %s name %q: name must not be empty", kind, name)
+	}
+	if strings.ContainsRune(name, 0) {
+		return fmt.Errorf("invalid %s name %q: name must not contain NUL bytes", kind, name)
+	}
+	if filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+		return fmt.Errorf("invalid %s name %q: name must not be absolute or carry a volume prefix", kind, name)
+	}
+	if name == "." || name == ".." {
+		return fmt.Errorf("invalid %s name %q: name must identify a direct child", kind, name)
+	}
+	if strings.ContainsAny(name, `/\`) {
+		return fmt.Errorf("invalid %s name %q: name must identify a single direct child", kind, name)
+	}
+	if clean := filepath.Clean(name); clean != name {
+		return fmt.Errorf("invalid %s name %q: name must remain unchanged after path cleaning", kind, name)
+	}
+	return nil
+}
+
+// ValidateDeclaredRelativePath rejects NUL bytes, absolute paths, and volume
+// prefixes on declared relative layout path fragments.
+func ValidateDeclaredRelativePath(declared string) error {
+	if strings.ContainsRune(declared, 0) {
+		return fmt.Errorf("path %q must not contain NUL bytes", declared)
+	}
+	if filepath.IsAbs(declared) || filepath.VolumeName(declared) != "" {
+		return fmt.Errorf("path %q must be relative", declared)
+	}
+	return nil
+}

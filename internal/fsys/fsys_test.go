@@ -460,3 +460,23 @@ func TestMeasureFileRejectsNonRegularEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateChildNameAndDeclaredRelativePath(t *testing.T) {
+	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, "/abs", "a\x00b"} {
+		if err := ValidateChildName("member", bad); err == nil {
+			t.Errorf("ValidateChildName(%q) = nil, want error", bad)
+		}
+	}
+	if err := ValidateChildName("member", "valid-name.txt"); err != nil {
+		t.Fatalf("ValidateChildName(valid) = %v", err)
+	}
+	if err := ValidateDeclaredRelativePath("sub/file\x00.txt"); err == nil {
+		t.Fatal("ValidateDeclaredRelativePath accepted NUL byte")
+	}
+	if err := ValidateDeclaredRelativePath("/etc/passwd"); err == nil {
+		t.Fatal("ValidateDeclaredRelativePath accepted absolute path")
+	}
+	if err := ValidateDeclaredRelativePath("sub/file.txt"); err != nil {
+		t.Fatalf("ValidateDeclaredRelativePath(valid) = %v", err)
+	}
+}

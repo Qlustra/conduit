@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"iter"
 	"os"
-	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
@@ -128,9 +126,13 @@ func (s *slotCore[T, S]) Get(name string) (*T, bool) {
 	return carrier.StoreGet(&s.memberStore, name)
 }
 
-// Put inserts or replaces a cached item without touching disk. It rejects nil.
+// Put inserts or replaces a cached item without touching disk. It rejects
+// invalid member names and nil items.
 func (s *slotCore[T, S]) Put(name string, item *T) error {
 	var spec S
+	if err := validateSlotItemName(spec.itemLabel(), name); err != nil {
+		return err
+	}
 	if item == nil {
 		return fmt.Errorf("%s %q is nil", spec.itemLabel(), name)
 	}
@@ -339,22 +341,7 @@ func composeSlotMember[T any](composer binding.MemberComposer, path string, root
 }
 
 func validateSlotItemName(kind string, name string) error {
-	if name == "" {
-		return fmt.Errorf("invalid %s name %q: name must not be empty", kind, name)
-	}
-	if filepath.IsAbs(name) {
-		return fmt.Errorf("invalid %s name %q: name must not be absolute", kind, name)
-	}
-	if name == "." || name == ".." {
-		return fmt.Errorf("invalid %s name %q: name must identify a direct child", kind, name)
-	}
-	if strings.ContainsAny(name, `/\`) {
-		return fmt.Errorf("invalid %s name %q: name must identify a single direct child", kind, name)
-	}
-	if clean := filepath.Clean(name); clean != name {
-		return fmt.Errorf("invalid %s name %q: name must remain unchanged after path cleaning", kind, name)
-	}
-	return nil
+	return fsys.ValidateChildName(kind, name)
 }
 
 // unaccountedEntries never composes or changes members. Enumeration via

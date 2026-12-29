@@ -474,11 +474,5 @@ func composedBase(v any) (string, bool) {
 }
 
 func validateMemberName(name string) error {
-	if name == "" || name == "." || name == ".." {
-		return fmt.Errorf("invalid member name %q", name)
-	}
-	if filepath.IsAbs(name) || strings.ContainsAny(name, `/\`) {
-		return fmt.Errorf("member name %q must be a single direct child", name)
-	}
-	return nil
+	return fsys.ValidateChildName("member", name)
 }

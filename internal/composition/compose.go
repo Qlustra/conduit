@@ -8,6 +8,7 @@ import (
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
+	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/internal/grammar"
 )
 
@@ -70,8 +71,8 @@ func compose(path, root string, target any) error {
 		default:
 			return fmt.Errorf("unsupported composition declaration %T", v.Token)
 		}
-		if filepath.IsAbs(declared) {
-			return fmt.Errorf("path %q must be relative", declared)
+		if err := fsys.ValidateDeclaredRelativePath(declared); err != nil {
+			return err
 		}
 		if !withinRoot(v.Path, v.Prefix.Root) {
 			return fmt.Errorf("path %q resolves outside composition root %q", declared, v.Prefix.Root)

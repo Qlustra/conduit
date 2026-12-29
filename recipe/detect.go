@@ -166,8 +166,8 @@ func collectMarkers[L any](sel scope.Selector) ([]markerDecl, error) {
 				return p
 			}
 			declared := token.Path.Get()
-			if filepath.IsAbs(declared) {
-				surveyErr = fmt.Errorf("path %q must be relative", declared)
+			if err := fsys.ValidateDeclaredRelativePath(declared); err != nil {
+				surveyErr = err
 				return p
 			}
 			tags, err := grammar.ParseScope(token.Scope)
@@ -199,8 +199,8 @@ func collectMarkers[L any](sel scope.Selector) ([]markerDecl, error) {
 				return p
 			}
 			declared := pathFeat.Get()
-			if filepath.IsAbs(declared) {
-				surveyErr = fmt.Errorf("path %q must be relative", declared)
+			if err := fsys.ValidateDeclaredRelativePath(declared); err != nil {
+				surveyErr = err
 				return p
 			}
 			tags, err := grammar.ParseScope(token.ScopeFeature())
