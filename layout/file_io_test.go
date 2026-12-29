@@ -528,3 +528,30 @@ func TestFileWriteBytesRejectsUnsupportedAtomicOptions(t *testing.T) {
 		t.Fatalf("WriteBytes() error = %v, want unsupported temp file placement", err)
 	}
 }
+
+func TestFileAppendFileRejectsSourceSymlinkParentByDefault(t *testing.T) {
+	base := t.TempDir()
+	realDir := filepath.Join(base, "real")
+	if err := os.Mkdir(realDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(realDir, "src.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(realDir, alias); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	dst := NewFile(filepath.Join(base, "dst.txt"))
+	src := NewFile(filepath.Join(alias, "src.txt"))
+	if err := dst.AppendFile(src, DefaultContext); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("AppendFile(symlink parent src) = %v, want symlink-parent error", err)
+	}
+
+	ctx := DefaultContext
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
+	if err := dst.AppendFile(src, ctx); err != nil {
+		t.Fatalf("AppendFile(FollowSymlinks) error = %v", err)
+	}
+}

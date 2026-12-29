@@ -83,31 +83,29 @@ func ReadLink(path string, safety policy.PathSafety) (string, error) {
 }
 
 // MeasureFile acquires metadata and, when withChecksum is true, SHA-256 content
-// evidence for path. When expected is non-nil, MeasureFile verifies that the
-// opened file still matches expected (preventing hashing a replacement opened
-// after Lstat).
+// evidence for path. It verifies via Lstat that existing entries are regular
+// files (rejecting symlinks, directories, FIFOs, and special files) and checks
+// via os.SameFile that the opened file matches the inspected entry.
 func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeasurement, error) {
-	if !withChecksum {
-		if expected != nil {
-			return FileMeasurement{
-				Present:     true,
-				Size:        expected.Size(),
-				ModTime:     expected.ModTime(),
-				Permissions: expected.Mode().Perm(),
-			}, nil
-		}
-		info, err := os.Stat(path)
+	if expected == nil {
+		info, err := os.Lstat(path)
 		if errors.Is(err, os.ErrNotExist) {
-			return FileMeasurement{}, nil
+			return FileMeasurement{HasContent: withChecksum}, nil
 		}
 		if err != nil {
 			return FileMeasurement{}, err
 		}
+		if err := verifyKind(path, info.Mode(), KindFile); err != nil {
+			return FileMeasurement{}, err
+		}
+		expected = info
+	}
+	if !withChecksum {
 		return FileMeasurement{
 			Present:     true,
-			Size:        info.Size(),
-			ModTime:     info.ModTime(),
-			Permissions: info.Mode().Perm(),
+			Size:        expected.Size(),
+			ModTime:     expected.ModTime(),
+			Permissions: expected.Mode().Perm(),
 		}, nil
 	}
 
@@ -123,7 +121,7 @@ func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeas
 		_ = handle.Close()
 		return FileMeasurement{}, statErr
 	}
-	if expected != nil && (!KindFile.Matches(info.Mode()) || !os.SameFile(expected, info)) {
+	if !KindFile.Matches(info.Mode()) || !os.SameFile(expected, info) {
 		_ = handle.Close()
 		return FileMeasurement{}, fmt.Errorf("file changed during observation: %s", path)
 	}

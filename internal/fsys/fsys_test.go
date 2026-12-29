@@ -435,3 +435,28 @@ func TestWriteFileAtomicCleansPrivateStageDir(t *testing.T) {
 		t.Fatalf("leftover staging entries after WriteFile: %v, %v", entries, err)
 	}
 }
+
+func TestMeasureFileRejectsNonRegularEntries(t *testing.T) {
+	dir := t.TempDir()
+	regular := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(regular, []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(regular, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	for _, withChecksum := range []bool{false, true} {
+		if _, err := MeasureFile(sub, withChecksum, nil); err == nil {
+			t.Fatalf("MeasureFile(dir, checksum=%v) succeeded, want error", withChecksum)
+		}
+		if _, err := MeasureFile(link, withChecksum, nil); err == nil {
+			t.Fatalf("MeasureFile(symlink, checksum=%v) succeeded, want error", withChecksum)
+		}
+	}
+}

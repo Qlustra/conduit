@@ -311,7 +311,7 @@ func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
 	if o.disk == DiskMissing {
 		return loadMissing(ctx, f.Path(), f.ClearContents)
 	}
-	data, err := readFileContent(f.Path())
+	data, err := readFileContent(f.Path(), ctx.PathSafetyPolicy)
 	if err != nil {
 		return EffectFailed, fmt.Errorf("load %s: %w", f.Path(), err)
 	}
@@ -353,7 +353,7 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 		}
 	}
 	if o.disk == DiskPresent {
-		disk, err := readFileContent(f.Path())
+		disk, err := readFileContent(f.Path(), ctx.PathSafetyPolicy)
 		if err != nil {
 			return EffectFailed, err
 		}

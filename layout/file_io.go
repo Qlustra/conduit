@@ -166,7 +166,7 @@ func (f File) AppendFile(src File, ctx Context) (err error) {
 	if fsys.SamePath(f.Path(), src.Path()) {
 		return fmt.Errorf("source and destination must differ: %s", f.Path())
 	}
-	if err := guardNodeKind(src.Path(), expectFile); err != nil {
+	if err := guardPathMutation(src.Path(), ctx.PathSafetyPolicy, expectFile); err != nil {
 		return err
 	}
 	in, err := os.Open(src.Path())

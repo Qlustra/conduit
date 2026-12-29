@@ -110,8 +110,8 @@ func validateLocalLoad(ctx Context) error {
 }
 
 // readFileContent delegates safe regular-file reading to internal/fsys.
-func readFileContent(path string) ([]byte, error) {
-	return fsys.ReadFile(path, 0)
+func readFileContent(path string, safety policy.PathSafety) ([]byte, error) {
+	return fsys.ReadFile(path, safety)
 }
 
 func saveMutationAllowed(ctx Context, path string, baseline, fresh Observation) (ResultCode, error) {

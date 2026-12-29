@@ -271,7 +271,7 @@ func TestObservationAndFileContentAreIndependentAcquisitions(t *testing.T) {
 	if err := os.WriteFile(path, []byte("after"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	data, err := readFileContent(path)
+	data, err := readFileContent(path, policy.RejectSymlinkParents)
 	if err != nil || string(data) != "after" {
 		t.Fatalf("read: %q, %v", data, err)
 	}
@@ -282,7 +282,7 @@ func TestObservationAndFileContentAreIndependentAcquisitions(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readFileContent(path); !errors.Is(err, os.ErrNotExist) {
+	if _, err := readFileContent(path, policy.RejectSymlinkParents); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("read after removal: %v", err)
 	}
 	if f.Observation() != observed || f.Baseline() != observed || f.MustGet() != "memory" || f.MemoryState() != MemoryDirty {
