@@ -245,13 +245,18 @@ func TestSaveInvalidWritePolicyRetainsBaseline(t *testing.T) {
 	}
 }
 
-func TestSaveInvalidWritePoliciesPublishFreshObservation(t *testing.T) {
+func TestSaveInvalidWritePoliciesFailFastWithoutIO(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		configure func(*Context)
 	}{
 		{"write", func(ctx *Context) { ctx.WritePolicy = 0 }},
 		{"staging", func(ctx *Context) { ctx.WritePolicy = policy.WriteAtomicReplace; ctx.TempFilePlacement = 0 }},
+		{"tempdir", func(ctx *Context) {
+			ctx.WritePolicy = policy.WriteAtomicReplace
+			ctx.TempFilePlacement = policy.TempDir
+			ctx.TempDir = Dir{}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state")
@@ -278,8 +283,8 @@ func TestSaveInvalidWritePoliciesPublishFreshObservation(t *testing.T) {
 			if result != EffectFailed || err == nil {
 				t.Fatalf("%v %v", result, err)
 			}
-			if f.Observation() == baseline || f.Observation().Checksum() == baseline.Checksum() {
-				t.Fatal("fresh evidence not published")
+			if f.Observation() != baseline {
+				t.Fatal("upfront policy validation unexpectedly performed IO and changed observation")
 			}
 			if f.Baseline() != baseline || f.MemoryState() != MemoryDirty {
 				t.Fatal("baseline or memory changed")
@@ -295,7 +300,7 @@ func TestSaveInvalidWritePoliciesPublishFreshObservation(t *testing.T) {
 	}
 }
 
-func TestSaveIgnoresIrrelevantWritePolicy(t *testing.T) {
+func TestSaveDirectWriteIgnoresTempPlacement(t *testing.T) {
 	for _, converged := range []bool{false, true} {
 		t.Run(map[bool]string{false: "preserved", true: "converged"}[converged], func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state")
@@ -309,7 +314,8 @@ func TestSaveIgnoresIrrelevantWritePolicy(t *testing.T) {
 				f.Set("disk")
 			}
 			ctx := DefaultContext
-			ctx.WritePolicy = 0
+			ctx.WritePolicy = policy.WriteDirect
+			ctx.TempFilePlacement = 0
 			ctx.SaveExistingPolicy = policy.SaveExistingPreserve
 			want := EffectPreservedPolicy
 			if converged {

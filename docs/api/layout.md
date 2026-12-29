@@ -843,8 +843,8 @@ Fields:
 - `EnsurePolicy`: selects which node kinds `Ensure` may materialize
 - `SaveExistingPolicy`: selects whether existing destinations may be overwritten
 - `PathSafetyPolicy`: controls whether mutating typed filesystem operations reject symlink parents during path resolution
-- `WritePolicy`: selects direct rewrites or per-file atomic replacement for `File.WriteBytes`
-- `TempFilePlacement`: selects where atomic writes create their temporary file
+- `WritePolicy`: selects direct rewrites or atomic replacement for `File.WriteBytes`, `Format.Save`, `Link.Save`, and file-creating `Ensure`
+- `TempFilePlacement`: selects where atomic writes stage their temporary file or symlink
 - `TempDir`: custom staging directory used when `TempFilePlacement` is `policy.TempDir`
 - `Scope`: optional deep-operation traversal pre-filter selector (zero value is unfiltered); see [Scope API](scope.md)
 - `Reporter`: optional sink for path-level results recorded by deep operations or callers; local node operations do not invoke it automatically

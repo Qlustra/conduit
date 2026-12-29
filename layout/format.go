@@ -367,9 +367,6 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 	if err != nil || result != EffectApplied {
 		return result, err
 	}
-	if err := validateWritePolicies(ctx); err != nil {
-		return EffectFailed, err
-	}
 	if err := f.File.WriteBytes(data, ctx); err != nil {
 		return EffectFailed, err
 	}

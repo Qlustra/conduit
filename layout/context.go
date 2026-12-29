@@ -80,9 +80,31 @@ func (ctx Context) ValidateFor(op Operation) error {
 	case OpValidate:
 		return validatePolicies(ctx.PathSafetyPolicy)
 	case OpEnsure:
-		return validatePolicies(ctx.EnsurePolicy)
+		if err := ctx.EnsurePolicy.Validate(); err != nil {
+			return err
+		}
+		if ctx.EnsurePolicy == policy.EnsureNone {
+			return nil
+		}
+		if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+			return err
+		}
+		if ctx.EnsurePolicy&(policy.EnsureFiles|policy.EnsureExecs|policy.EnsureStateful) != 0 {
+			if err := validateWritePolicies(ctx); err != nil {
+				return err
+			}
+		}
+		if ctx.EnsurePolicy&policy.EnsureStateful != 0 {
+			if err := ctx.ObservationPolicy.Validate(); err != nil {
+				return err
+			}
+		}
+		return nil
 	case OpSave:
-		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.SaveExistingPolicy, ctx.ConflictPolicy)
+		if err := validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.SaveExistingPolicy, ctx.ConflictPolicy); err != nil {
+			return err
+		}
+		return validateWritePolicies(ctx)
 	case OpLoad:
 		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.LoadStalePolicy, ctx.LoadUnaccountedPolicy, ctx.ConflictPolicy)
 	case OpRefresh:

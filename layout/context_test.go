@@ -57,7 +57,7 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 	}
 	c = DefaultContext
 	c.PathSafetyPolicy = 0
-	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpRefresh, OpLoad, OpSave} {
+	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave} {
 		if err := c.ValidateFor(op); err == nil {
 			t.Errorf("ValidateFor(%s) accepted zero PathSafetyPolicy", op)
 		}
@@ -75,6 +75,130 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 			t.Errorf("ValidateFor(%s) accepted invalid Scope", op)
 		}
 	}
+}
+
+func TestValidateForOpEnsureAndOpSaveBitmasks(t *testing.T) {
+	t.Run("ensure none ignores unrelated policies", func(t *testing.T) {
+		ctx := Context{
+			EnsurePolicy:      policy.EnsureNone,
+			PathSafetyPolicy:  0,
+			WritePolicy:       0,
+			TempFilePlacement: 0,
+			ObservationPolicy: 0,
+		}
+		if err := ctx.ValidateFor(OpEnsure); err != nil {
+			t.Fatalf("EnsureNone rejected unrelated zero policies: %v", err)
+		}
+	})
+
+	t.Run("ensure dirs requires path safety only", func(t *testing.T) {
+		ctx := Context{
+			EnsurePolicy:      policy.EnsureDirs,
+			PathSafetyPolicy:  policy.RejectSymlinkParents,
+			WritePolicy:       0,
+			TempFilePlacement: 0,
+			ObservationPolicy: 0,
+		}
+		if err := ctx.ValidateFor(OpEnsure); err != nil {
+			t.Fatalf("EnsureDirs rejected unrelated zero write/observation policies: %v", err)
+		}
+		ctx.PathSafetyPolicy = 0
+		if err := ctx.ValidateFor(OpEnsure); err == nil {
+			t.Fatal("EnsureDirs accepted zero PathSafetyPolicy")
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		mask policy.Ensure
+	}{
+		{"files", policy.EnsureFiles},
+		{"execs", policy.EnsureExecs},
+		{"scaffold", policy.EnsureScaffold},
+	} {
+		t.Run("ensure "+tc.name+" requires write policies but not observation", func(t *testing.T) {
+			ctx := Context{
+				EnsurePolicy:      tc.mask,
+				PathSafetyPolicy:  policy.RejectSymlinkParents,
+				WritePolicy:       policy.WriteDirect,
+				TempFilePlacement: 0,
+				ObservationPolicy: 0,
+			}
+			if err := ctx.ValidateFor(OpEnsure); err != nil {
+				t.Fatalf("ValidateFor(%s) failed with direct write and zero observation: %v", tc.name, err)
+			}
+			badWrite := ctx
+			badWrite.WritePolicy = 0
+			if err := badWrite.ValidateFor(OpEnsure); err == nil {
+				t.Fatalf("ValidateFor(%s) accepted zero WritePolicy", tc.name)
+			}
+			badAtomic := ctx
+			badAtomic.WritePolicy = policy.WriteAtomicReplace
+			badAtomic.TempFilePlacement = 0
+			if err := badAtomic.ValidateFor(OpEnsure); err == nil {
+				t.Fatalf("ValidateFor(%s) accepted atomic write with zero TempFilePlacement", tc.name)
+			}
+			badTempDir := ctx
+			badTempDir.WritePolicy = policy.WriteAtomicReplace
+			badTempDir.TempFilePlacement = policy.TempDir
+			if err := badTempDir.ValidateFor(OpEnsure); err == nil {
+				t.Fatalf("ValidateFor(%s) accepted TempDir placement with empty TempDir", tc.name)
+			}
+		})
+	}
+
+	t.Run("ensure stateful requires path safety, write, and observation", func(t *testing.T) {
+		ctx := Context{
+			EnsurePolicy:      policy.EnsureStateful,
+			PathSafetyPolicy:  policy.RejectSymlinkParents,
+			WritePolicy:       policy.WriteDirect,
+			ObservationPolicy: policy.ObserveAll,
+		}
+		if err := ctx.ValidateFor(OpEnsure); err != nil {
+			t.Fatalf("EnsureStateful valid context failed: %v", err)
+		}
+		noObs := ctx
+		noObs.ObservationPolicy = 0
+		if err := noObs.ValidateFor(OpEnsure); err == nil {
+			t.Fatal("EnsureStateful accepted zero ObservationPolicy")
+		}
+		noWrite := ctx
+		noWrite.WritePolicy = 0
+		if err := noWrite.ValidateFor(OpEnsure); err == nil {
+			t.Fatal("EnsureStateful accepted zero WritePolicy")
+		}
+	})
+
+	t.Run("save validates write and atomic staging upfront", func(t *testing.T) {
+		ctx := DefaultContext
+		ctx.WritePolicy = 0
+		if err := ctx.ValidateFor(OpSave); err == nil {
+			t.Fatal("OpSave accepted zero WritePolicy")
+		}
+		ctx = DefaultContext
+		ctx.WritePolicy = policy.WriteDirect
+		ctx.TempFilePlacement = 0
+		if err := ctx.ValidateFor(OpSave); err != nil {
+			t.Fatalf("OpSave direct write rejected zero TempFilePlacement: %v", err)
+		}
+		ctx = DefaultContext
+		ctx.WritePolicy = policy.WriteAtomicReplace
+		ctx.TempFilePlacement = 0
+		if err := ctx.ValidateFor(OpSave); err == nil {
+			t.Fatal("OpSave atomic write accepted zero TempFilePlacement")
+		}
+		ctx = DefaultContext
+		ctx.WritePolicy = policy.WriteAtomicReplace
+		ctx.TempFilePlacement = policy.TempDir
+		ctx.TempDir = Dir{}
+		if err := ctx.ValidateFor(OpSave); err == nil {
+			t.Fatal("OpSave TempDir placement accepted empty TempDir")
+		}
+		ctx.TempDir = NewDir(t.TempDir())
+		if err := ctx.ValidateFor(OpSave); err != nil {
+			t.Fatalf("OpSave valid atomic TempDir rejected: %v", err)
+		}
+	})
 }
 
 func TestContextAllowsEnsure(t *testing.T) {

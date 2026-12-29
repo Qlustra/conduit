@@ -435,9 +435,6 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 	if err != nil || result != EffectApplied {
 		return result, err
 	}
-	if err := validateWritePolicies(ctx); err != nil {
-		return EffectFailed, err
-	}
 	if err := fsys.ReplaceSymlink(l.Path(), *l.target, ctx.writeOptions()); err != nil {
 		return EffectFailed, err
 	}

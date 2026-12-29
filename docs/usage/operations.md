@@ -207,8 +207,8 @@ ctx := layout.Context{
 - `SaveExistingPolicy` controls whether existing destinations may be overwritten.
 - `ObservationPolicy` and `ConflictPolicy` govern the retained-baseline guard.
 - `PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
-- `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`.
-- `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file.
+- `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`, `Format.Save`, `Link.Save`, and file-creating `Ensure`.
+- `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file or symlink.
 - `Scope` optionally pre-filters which nodes a deep operation visits (zero value is unfiltered).
 - `Reporter` optionally receives path-level outcomes explicitly recorded by deep operations or callers; local operations do not record
   outcomes automatically.
