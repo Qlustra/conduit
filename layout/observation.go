@@ -105,7 +105,7 @@ func acquireObservation(path string, kind expectedNodeKind, ctx Context) (Observ
 		}
 		o.size, o.modTime, o.permissions = m.Size, m.ModTime, m.Permissions
 		o.coverage |= policy.ObserveSize
-		if m.HasContent {
+		if m.ContentMeasured {
 			o.checksum = m.Checksum
 			o.coverage |= policy.ObserveChecksum
 		}

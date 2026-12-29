@@ -268,7 +268,7 @@ func TestMeasureFileIsIndependentAndDemandDriven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !metadata.Present || metadata.Size != 4 || metadata.HasContent || metadata.Checksum != "" {
+	if !metadata.Present || metadata.Size != 4 || metadata.ContentMeasured || metadata.Checksum != "" {
 		t.Fatalf("unexpected metadata measurement: %+v", metadata)
 	}
 	if metadata.Permissions != 0o600 {
@@ -278,14 +278,14 @@ func TestMeasureFileIsIndependentAndDemandDriven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !content.HasContent || content.Checksum == "" || content.Permissions != metadata.Permissions {
+	if !content.ContentMeasured || content.Checksum == "" || content.Permissions != metadata.Permissions {
 		t.Fatalf("unexpected content measurement: %+v", content)
 	}
-	if metadata.HasContent || metadata.Checksum != "" {
+	if metadata.ContentMeasured || metadata.Checksum != "" {
 		t.Fatal("later acquisition changed earlier value")
 	}
 	missing, err := MeasureFile(path+"-missing", true, nil)
-	if err != nil || missing.Present || !missing.HasContent {
+	if err != nil || missing.Present || !missing.ContentMeasured {
 		t.Fatalf("missing measurement = %+v, %v", missing, err)
 	}
 }

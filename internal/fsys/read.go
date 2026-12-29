@@ -16,12 +16,12 @@ import (
 // FileMeasurement captures a single raw file acquisition independent of any
 // history or cache state.
 type FileMeasurement struct {
-	Present     bool
-	Size        int64
-	ModTime     time.Time
-	Permissions os.FileMode
-	Checksum    string
-	HasContent  bool
+	Present         bool
+	Size            int64
+	ModTime         time.Time
+	Permissions     os.FileMode
+	Checksum        string
+	ContentMeasured bool
 }
 
 // ReadFile verifies that path is a regular file, opens it, confirms via fstat
@@ -90,7 +90,7 @@ func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeas
 	if expected == nil {
 		info, err := os.Lstat(path)
 		if errors.Is(err, os.ErrNotExist) {
-			return FileMeasurement{HasContent: withChecksum}, nil
+			return FileMeasurement{ContentMeasured: withChecksum}, nil
 		}
 		if err != nil {
 			return FileMeasurement{}, err
@@ -111,7 +111,7 @@ func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeas
 
 	handle, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return FileMeasurement{HasContent: true}, nil
+		return FileMeasurement{ContentMeasured: true}, nil
 	}
 	if err != nil {
 		return FileMeasurement{}, err
@@ -135,12 +135,12 @@ func MeasureFile(path string, withChecksum bool, expected os.FileInfo) (FileMeas
 		return FileMeasurement{}, closeErr
 	}
 	return FileMeasurement{
-		Present:     true,
-		Size:        info.Size(),
-		ModTime:     info.ModTime(),
-		Permissions: info.Mode().Perm(),
-		Checksum:    hex.EncodeToString(sum.Sum(nil)),
-		HasContent:  true,
+		Present:         true,
+		Size:            info.Size(),
+		ModTime:         info.ModTime(),
+		Permissions:     info.Mode().Perm(),
+		Checksum:        hex.EncodeToString(sum.Sum(nil)),
+		ContentMeasured: true,
 	}, nil
 }
 
