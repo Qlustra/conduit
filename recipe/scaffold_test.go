@@ -76,6 +76,7 @@ func TestScaffoldNormativeBaselineAndIdempotence(t *testing.T) {
 	out, err := recipe.Scaffold(&proj, recipe.ScaffoldOptions[scaffoldProject]{
 		Context:   ctx,
 		Admission: recipe.AdmitNewRootOnly,
+		Root:      root,
 		Prepare: func(p *scaffoldProject) error {
 			if m, ok := p.Manifest.Get(); ok {
 				p.Summary.SetContext(m)
@@ -158,7 +159,7 @@ func TestScaffoldNormativeBaselineAndIdempotence(t *testing.T) {
 }
 
 func TestScaffoldAdmissionMalformedExistingAndPreWriteValidation(t *testing.T) {
-	// AdmitNewRootOnly rejects existing directory.
+	// Missing explicit Root when Admission != AdmitExisting fails loudly.
 	existing := t.TempDir()
 	var p1 scaffoldProject
 	if err := conduit.ComposeLayout(existing, &p1); err != nil {
@@ -167,6 +168,16 @@ func TestScaffoldAdmissionMalformedExistingAndPreWriteValidation(t *testing.T) {
 	out, err := recipe.Scaffold(&p1, recipe.ScaffoldOptions[scaffoldProject]{
 		Context:   layout.DefaultContext,
 		Admission: recipe.AdmitNewRootOnly,
+	})
+	if err == nil || !strings.Contains(err.Error(), "explicit ScaffoldOptions.Root") || out.FailedPhase != recipe.PhaseAdmit {
+		t.Fatalf("missing Root: out=%+v err=%v", out, err)
+	}
+
+	// AdmitNewRootOnly rejects existing directory.
+	out, err = recipe.Scaffold(&p1, recipe.ScaffoldOptions[scaffoldProject]{
+		Context:   layout.DefaultContext,
+		Admission: recipe.AdmitNewRootOnly,
+		Root:      existing,
 	})
 	if !errors.Is(err, recipe.ErrRootExists) || out.FailedPhase != recipe.PhaseAdmit || out.Applied {
 		t.Fatalf("AdmitNewRootOnly existing: out=%+v err=%v", out, err)
@@ -179,6 +190,7 @@ func TestScaffoldAdmissionMalformedExistingAndPreWriteValidation(t *testing.T) {
 	out, err = recipe.Scaffold(&p1, recipe.ScaffoldOptions[scaffoldProject]{
 		Context:   layout.DefaultContext,
 		Admission: recipe.AdmitEmptyRootOnly,
+		Root:      existing,
 	})
 	if !errors.Is(err, recipe.ErrRootNotEmpty) || out.FailedPhase != recipe.PhaseAdmit || out.Applied {
 		t.Fatalf("AdmitEmptyRootOnly non-empty: out=%+v err=%v", out, err)
@@ -192,6 +204,7 @@ func TestScaffoldAdmissionMalformedExistingAndPreWriteValidation(t *testing.T) {
 	out, err = recipe.Scaffold(&pEmpty, recipe.ScaffoldOptions[scaffoldProject]{
 		Context:   layout.DefaultContext,
 		Admission: recipe.AdmitEmptyRootOnly,
+		Root:      emptyDir,
 		Prepare:   func(p *scaffoldProject) error { p.Summary.SetContext(p.Manifest.MustGet()); return nil },
 	})
 	if err != nil || !out.OK() {

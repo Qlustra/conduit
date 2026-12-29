@@ -5,18 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 
-	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition"
 	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/internal/grammar"
 	"github.com/qlustra/conduit/internal/operation"
 	"github.com/qlustra/conduit/layout"
 	"github.com/qlustra/conduit/policy"
-	"github.com/qlustra/sail"
-	"github.com/qlustra/sail/live"
 )
 
 var (
@@ -65,15 +61,17 @@ type ScaffoldContexts struct {
 
 // ScaffoldOptions configures Scaffold.
 type ScaffoldOptions[L any] struct {
-	// Context is the base policy context for all constituent phases (for example
-	// layout.DefaultContext). Relevant policies are validated upfront.
+	// Context is the default policy context used by every constituent phase
+	// unless overridden in Contexts (overrides replace the phase context whole;
+	// fields are not merged). Relevant policies are validated upfront.
 	Context layout.Context
-	// Contexts optionally overrides Context for individual phases.
+	// Contexts optionally replaces Context for individual phases.
 	Contexts ScaffoldContexts
 	// Admission controls whether an existing or non-empty root is accepted.
 	Admission AdmissionPolicy
-	// Root optionally supplies the filesystem root directory used for Admission
-	// checks when target has no composed base directory metadata.
+	// Root is the filesystem root directory checked when Admission is
+	// AdmitNewRootOnly or AdmitEmptyRootOnly. Required for those policies;
+	// ignored under AdmitExisting.
 	Root string
 	// Prepare is an optional domain hook invoked after Load and Seed (so it sees
 	// effective values) and before Render, Validate, and Ensure.
@@ -92,7 +90,7 @@ type MemberOptions[T any] struct {
 // Scaffold brings a composed layout target to its complete normative baseline
 // in one non-destructive, idempotent procedure:
 //
-//  1. Admit (when Admission != AdmitExisting): checks root existence/emptiness.
+//  1. Admit (when Admission != AdmitExisting): checks Root existence/emptiness.
 //  2. Load: reads existing disk files as authoritative inputs (failing on
 //     malformed files; treating absent files as satisfied).
 //  3. Seed: fills absent defaults on seeded and auto-generated nodes.
@@ -109,13 +107,13 @@ func Scaffold[L any](target *L, opts ScaffoldOptions[L]) (Outcome, error) {
 			fmt.Errorf("scaffold (admit): target must be non-nil")
 	}
 	r := newRunner("scaffold")
-	if err := runScaffold(r, target, opts, true); err != nil {
+	if err := runScaffold(r, target, opts); err != nil {
 		return r.outcome, err
 	}
 	return r.outcome, nil
 }
 
-func runScaffold[L any](r *recipeRunner, target *L, opts ScaffoldOptions[L], runLoad bool) error {
+func runScaffold[L any](r *recipeRunner, target *L, opts ScaffoldOptions[L]) error {
 	loadCtx := resolveContext(opts.Context, opts.Contexts.Load)
 	seedCtx := resolveContext(opts.Context, opts.Contexts.Seed)
 	renderCtx := resolveContext(opts.Context, opts.Contexts.Render)
@@ -130,11 +128,10 @@ func runScaffold[L any](r *recipeRunner, target *L, opts ScaffoldOptions[L], run
 			return err
 		}
 		if opts.Admission != AdmitExisting {
-			rootDir, err := resolveRootDir(target, opts.Root)
-			if err != nil {
-				return err
+			if strings.TrimSpace(opts.Root) == "" {
+				return fmt.Errorf("admission policy requires explicit ScaffoldOptions.Root")
 			}
-			if err := checkRootAdmission(rootDir, opts.Admission, ensureCtx.PathSafetyPolicy); err != nil {
+			if err := checkRootAdmission(filepath.Clean(opts.Root), opts.Admission, ensureCtx.PathSafetyPolicy); err != nil {
 				return err
 			}
 		}
@@ -143,12 +140,10 @@ func runScaffold[L any](r *recipeRunner, target *L, opts ScaffoldOptions[L], run
 		return err
 	}
 
-	if runLoad {
-		if err := r.runOp(PhaseLoad, layout.OpLoad, loadCtx, false, func(ctx layout.Context) (layout.Completion, error) {
-			return operation.LoadExistingFiltered(target, ctx, nil)
-		}); err != nil {
-			return err
-		}
+	if err := r.runOp(PhaseLoad, layout.OpLoad, loadCtx, false, func(ctx layout.Context) (layout.Completion, error) {
+		return operation.LoadExistingFiltered(target, ctx, nil)
+	}); err != nil {
+		return err
 	}
 
 	if err := r.runOp(PhaseSeed, layout.OpSeed, seedCtx, false, func(ctx layout.Context) (layout.Completion, error) {
@@ -273,8 +268,8 @@ func scaffoldMemberCore[T any](
 	ensureCtx := resolveContext(opts.Scaffold.Context, opts.Scaffold.Contexts.Ensure)
 
 	var memberPath string
+	var baseRoot string
 	var parentMissing bool
-	var candidate *T
 
 	if err := r.runHook(PhaseAdmit, func() error {
 		if opts.Parent != ParentRequireExisting && opts.Parent != ParentEnsureMissing {
@@ -289,7 +284,8 @@ func scaffoldMemberCore[T any](
 		if strings.TrimSpace(slotPath) == "" {
 			return fmt.Errorf("slot has no bound path; compose it with ComposeLayout first")
 		}
-		baseRoot, ok := composedBase(slot)
+		var ok bool
+		baseRoot, ok = composedBase(slot)
 		if !ok {
 			baseRoot = slotPath
 		}
@@ -312,13 +308,16 @@ func scaffoldMemberCore[T any](
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		candidate = new(T)
-		if err := composition.ComposeAt(memberPath, baseRoot, candidate); err != nil {
-			return fmt.Errorf("compose member %q: %w", name, err)
-		}
 		return nil
 	}); err != nil {
 		return nil, r.outcome, err
+	}
+
+	candidate := new(T)
+	if err := composition.ComposeAt(memberPath, baseRoot, candidate); err != nil {
+		r.outcome.Completion = layout.CompletionIncomplete
+		r.outcome.FailedPhase = PhaseAdmit
+		return nil, r.outcome, fmt.Errorf("scaffold member (compose): %w", err)
 	}
 
 	// Prepare, render, and validate candidate completely BEFORE any disk write
@@ -472,49 +471,6 @@ func composedBase(v any) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func resolveRootDir(target any, explicit string) (string, error) {
-	if strings.TrimSpace(explicit) != "" {
-		return filepath.Clean(explicit), nil
-	}
-	if base, ok := composedBase(target); ok {
-		return base, nil
-	}
-	v := reflect.ValueOf(target)
-	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
-		return "", fmt.Errorf("cannot determine root directory for %T", target)
-	}
-	if carrier.IsCarrier(target) {
-		return "", fmt.Errorf("root directory unknown; pass ScaffoldOptions.Root or compose with ComposeLayout")
-	}
-	nav, err := grammar.Navigator()
-	if err != nil {
-		return "", err
-	}
-	model, err := grammar.Populate(v.Type().Elem())
-	if err != nil {
-		return "", err
-	}
-	var found string
-	_ = nav.Explore(model, target, sail.ChartOrder, struct{}{},
-		live.Select[grammar.Carrier]().Encounter(func(at live.Encounter, s struct{}, _ grammar.Carrier) (struct{}, error) {
-			if found != "" {
-				return s, nil
-			}
-			addr, check := at.Field().Address()
-			if check.OK() {
-				if base, ok := composedBase(addr); ok {
-					found = base
-				}
-			}
-			return s, nil
-		}),
-	)
-	if found == "" {
-		return "", fmt.Errorf("root directory unknown; pass ScaffoldOptions.Root or compose with ComposeLayout")
-	}
-	return found, nil
 }
 
 func validateMemberName(name string) error {
