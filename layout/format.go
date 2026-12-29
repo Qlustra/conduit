@@ -112,6 +112,12 @@ func (f Format[T, C]) codec() C {
 	return c
 }
 
+// Codec returns the node's Codec[T] implementation.
+func (f Format[T, C]) Codec() Codec[T] {
+	var c C
+	return c
+}
+
 // Write marshals value and writes it directly to disk.
 //
 // Write does not update cached content, observation, or the protective baseline.

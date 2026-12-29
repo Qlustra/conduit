@@ -9,6 +9,7 @@ In code, that usually means:
 - import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `TextTemplate[C]`, `Context`, and `DefaultContext`
 - import `github.com/qlustra/conduit/policy` for policy values such as `policy.LoadStaleClear` or `policy.WriteAtomicReplace`
 - import `github.com/qlustra/conduit/scope` for declaration tag selectors (`Context.Scope`)
+- import `github.com/qlustra/conduit/recipe` for composite procedures (`Detect`, `Scaffold`, `ScaffoldMember`, `Generate`, `Update`)
 - import `github.com/qlustra/conduit/formats` for `JSONFile[T]`, `YAMLFile[T]`, `TOMLFile[T]`, and `EnvFile`
 
 ## Defining a layout
@@ -65,6 +66,10 @@ does not touch the filesystem, and may leave earlier fields bound if a later fie
 Any junction or handler field may also carry an optional `scope:"a,b"` tag (comma-separated `[A-Za-z0-9_-]+` names)
 validated during `ComposeLayout`. Scope tags are non-hereditary: they mark only their direct node, while junctions and
 slots participate as ancestor hops for `scope.Selector` combinators in deep operations (see [Scope API](../api/scope.md)).
+
+Leaf handlers may also declare an optional `steward:"seeded"` or `steward:"auto-generated"` tag (orthogonal to `scope`)
+and any Carrier role may carry a `marker` qualifier (such as `conduit:"dir,marker"`) for composite procedures in
+[Recipe API](../api/recipe.md).
 
 This API uses the project's Go 1.27 requirement. Its supported declaration forms are not
 exhaustive. The current Sail-backed traversal supports handler tags on value fields, but does not imply support for every

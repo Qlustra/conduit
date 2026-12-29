@@ -6,6 +6,7 @@ The module is split by package:
 - `github.com/qlustra/conduit/layout`: filesystem handlers, slots, text templates, `Context`, observation, validation, and reporting types
 - `github.com/qlustra/conduit/policy`: pure operation and filesystem intent policy enums
 - `github.com/qlustra/conduit/scope`: non-hereditary declaration tags and typed traversal pre-filter selectors
+- `github.com/qlustra/conduit/recipe`: higher-level composite procedures (`Detect`, `Scaffold`, `ScaffoldMember`, `Generate`, `Update`)
 - `github.com/qlustra/conduit/formats`: JSON, YAML, TOML, and managed `.env` typed files
 
 The docs are split by intent:
@@ -28,6 +29,7 @@ The docs are split by intent:
 - [Layout API](api/layout.md)
 - [Policy API](api/policy.md)
 - [Scope API](api/scope.md)
+- [Recipe API](api/recipe.md)
 - [Formats API](api/formats.md)
 
 ## Examples

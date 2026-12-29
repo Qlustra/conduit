@@ -1044,6 +1044,7 @@ Exposed API:
 
 - all promoted `File` methods from the embedded raw file handle
 - `ComposePath(path string)`: binds the format to a path and resets cached content and state
+- `Codec() Codec[T]`: returns the node's `Codec[T]` implementation
 - `Get() (T, bool)`: returns the cached typed value, if any
 - `MustGet() T`: returns the cached value or panics when absent
 - `Set(value T)`: replaces cached content and marks memory state dirty

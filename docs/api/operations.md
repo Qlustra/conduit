@@ -2,7 +2,7 @@
 
 This page documents the exported `github.com/qlustra/conduit` package.
 
-The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md); scope selectors live in [Scope API](scope.md).
+The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md); scope selectors live in [Scope API](scope.md); higher-level composite procedures live in [Recipe API](recipe.md).
 
 ## Shared Deep-Operation Contract
 
@@ -27,7 +27,7 @@ Binds a direct carrier or layout struct to a filesystem root and configures slot
 
 - Does not touch the filesystem.
 - Returns an error if `target` is nil, not a pointer, or does not point to a struct.
-- Declared handlers use `conduit` role and `path` tags; nested declaration structs use `conduit:"junction"`. Optional `scope:"..."` tags on junctions and handlers are validated early during composition.
+- Declared handlers use `conduit` role and `path` tags; nested declaration structs use `conduit:"junction"`. Optional `scope:"..."` tags, `steward:"..."` tags, and `marker` role qualifiers (`conduit:"dir,marker"`) are validated early during composition.
 - Selected declaration fields must be values, not pointers.
 - Paths must stay within the original compose root; absolute fragments and escaping paths return an error.
 - Binding is sequential; an error can leave earlier fields bound.

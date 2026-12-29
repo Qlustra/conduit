@@ -267,5 +267,6 @@ return err
 ```
 
 The core rule is simple: Conduit never decides direction for you. Choose whether to ensure known nodes or save each
-relevant stateful node. Node-level defaulting, rendering, and validation are invoked explicitly by their owners. Conduit
-supplies no recursive recipe engine for combining these operations.
+relevant stateful node. Node-level defaulting, rendering, and validation are invoked explicitly by their owners. For
+higher-level multi-pass procedures (`Detect`, `Scaffold`, `ScaffoldMember`, `Generate`, `Update`) built on top of these
+operations, see [Recipe API](../api/recipe.md).
