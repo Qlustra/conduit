@@ -86,7 +86,7 @@ func (l *Link) MustTarget() string {
 // dirty.
 func (l *Link) SetTarget(target string) {
 	l.target = &target
-	l.memory = MemoryDirty
+	l.setMemory(MemoryDirty)
 }
 
 // SetDefaultTarget stores target only when no cached target is present.
@@ -113,7 +113,7 @@ func (l Link) HasContent() bool {
 // ClearTarget removes the cached target string and resets memory state.
 func (l *Link) ClearTarget() {
 	l.target = nil
-	l.memory = MemoryUnknown
+	l.setMemory(MemoryUnknown)
 }
 
 // ClearContents removes the cached target without changing disk knowledge.
@@ -256,7 +256,7 @@ func (l Link) DiskState() DiskState {
 
 // MemoryState returns the last known memory-state metadata.
 func (l Link) MemoryState() MemoryState {
-	return l.memory
+	return l.memoryState()
 }
 
 // HasKnownDiskState reports whether disk state is something other than
@@ -273,12 +273,12 @@ func (l Link) WasObservedOnDisk() bool {
 // HasKnownMemoryState reports whether memory state is something other than
 // MemoryUnknown. Use HasContent to check whether a target is cached.
 func (l Link) HasKnownMemoryState() bool {
-	return l.memory != MemoryUnknown
+	return l.memoryState() != MemoryUnknown
 }
 
 // IsDirty reports whether the cached target has changed since load or sync.
 func (l Link) IsDirty() bool {
-	return l.memory == MemoryDirty
+	return l.memoryState() == MemoryDirty
 }
 
 // Compose
@@ -297,7 +297,7 @@ func (l *Link) ComposePath(path string) {
 // It preserves the current disk-state metadata.
 func (l *Link) Unload() {
 	l.target = nil
-	l.memory = MemoryUnknown
+	l.setMemory(MemoryUnknown)
 }
 
 func (l Link) isSymlink() (bool, error) {
@@ -416,14 +416,14 @@ func (l *Link) Load(ctx Context) (ResultCode, error) {
 	if err != nil {
 		return EffectFailed, fmt.Errorf("read link %s: %w", l.Path(), err)
 	}
-	if l.memory == MemoryDirty && l.target != nil && *l.target != target {
+	if l.memoryState() == MemoryDirty && l.target != nil && *l.target != target {
 		result, err := loadConflict(ctx, l.Path())
 		if err != nil || result != EffectApplied {
 			return result, err
 		}
 	}
 	l.target = &target
-	l.memory = MemoryLoaded
+	l.setMemory(MemoryLoaded)
 	return EffectApplied, nil
 }
 

@@ -46,7 +46,7 @@ func (f *Format[T, C]) MustGet() T {
 // Set replaces the cached typed value and marks memory state dirty.
 func (f *Format[T, C]) Set(value T) {
 	f.content = &value
-	f.memory = MemoryDirty
+	f.setMemory(MemoryDirty)
 }
 
 // SetDefault stores value only when no cached content is present.
@@ -65,7 +65,7 @@ func (f *Format[T, C]) SetDefault(value T) bool {
 // It preserves the current disk-state metadata.
 func (f *Format[T, C]) Clear() {
 	f.content = nil
-	f.memory = MemoryUnknown
+	f.setMemory(MemoryUnknown)
 }
 
 // ClearContents removes cached content while preserving disk knowledge.
@@ -197,7 +197,7 @@ func (f Format[T, C]) HasContent() bool {
 // It preserves the current disk-state metadata.
 func (f *Format[T, C]) Unload() {
 	f.content = nil
-	f.memory = MemoryUnknown
+	f.setMemory(MemoryUnknown)
 }
 
 // States
@@ -221,7 +221,7 @@ func (f Format[T, C]) DiskState() DiskState {
 
 // MemoryState returns the last known memory-state metadata.
 func (f Format[T, C]) MemoryState() MemoryState {
-	return f.memory
+	return f.memoryState()
 }
 
 // HasKnownDiskState reports whether disk state is something other than
@@ -238,13 +238,13 @@ func (f Format[T, C]) WasObservedOnDisk() bool {
 // HasKnownMemoryState reports whether memory state is something other than
 // MemoryUnknown. It does not imply a cached value is present; use HasContent.
 func (f Format[T, C]) HasKnownMemoryState() bool {
-	return f.memory != MemoryUnknown
+	return f.memoryState() != MemoryUnknown
 }
 
 // IsDirty reports whether the cached value was set or changed in memory since
 // the last load or sync.
 func (f Format[T, C]) IsDirty() bool {
-	return f.memory == MemoryDirty
+	return f.memoryState() == MemoryDirty
 }
 
 func (Format[T, C]) ensureKind() policy.Ensure { return policy.EnsureStateful }
@@ -315,7 +315,7 @@ func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
 	if err != nil {
 		return EffectFailed, fmt.Errorf("load %s: %w", f.Path(), err)
 	}
-	if f.memory == MemoryDirty && f.content != nil {
+	if f.memoryState() == MemoryDirty && f.content != nil {
 		intended, err := f.codec().Marshal(*f.content)
 		if err != nil {
 			return EffectFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
@@ -332,7 +332,7 @@ func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
 		return EffectFailed, fmt.Errorf("decode %s: %w", f.Path(), err)
 	}
 	f.content = &value
-	f.memory = MemoryLoaded
+	f.setMemory(MemoryLoaded)
 	return EffectApplied, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 
+	icache "github.com/qlustra/conduit/internal/cache"
 	"github.com/qlustra/conduit/layout"
 	"github.com/qlustra/conduit/policy"
 )
@@ -17,6 +18,22 @@ type Editable[T any] interface {
 	Get() (T, bool)
 	Set(T)
 	Path() string
+}
+
+// LinkEditable is satisfied by *layout.Link, *layout.FileLink, *layout.DirLink,
+// and custom user wrappers embedding them.
+type LinkEditable interface {
+	Load(layout.Context) (layout.ResultCode, error)
+	Save(layout.Context) (layout.ResultCode, error)
+	Target() (string, bool)
+	SetTarget(string)
+	Path() string
+}
+
+type baselineAware interface {
+	Observation() layout.Observation
+	Baseline() layout.Observation
+	AcceptBaseline(layout.Observation) error
 }
 
 // UpdateContexts provides optional per-phase layout.Context overrides for Update and UpdateLink.
@@ -114,6 +131,13 @@ func Update[T any](node Editable[T], edit func(*T) error, opts UpdateOptions[T])
 		return r.outcome, fmt.Errorf("update (load): node %s has no loaded content", node.Path())
 	}
 
+	var hadBaseline bool
+	var loadedObs layout.Observation
+	if ba, ok := any(node).(baselineAware); ok {
+		hadBaseline = ba.Baseline().DiskState() != layout.DiskUnknown
+		loadedObs = ba.Observation()
+	}
+
 	type codecProvider interface {
 		Codec() layout.Codec[T]
 	}
@@ -158,12 +182,16 @@ func Update[T any](node Editable[T], edit func(*T) error, opts UpdateOptions[T])
 			}
 		}
 		if validator, hasVal := any(node).(layout.Validator); hasVal {
+			memSnap, hasSnap := icache.Capture(node)
 			node.Set(candidate)
 			if err := validator.Validate(layout.ValidateOptions{
 				Reporter:         ctx.Reporter,
 				PathSafetyPolicy: ctx.PathSafetyPolicy,
 			}); err != nil {
 				node.Set(orig)
+				if hasSnap {
+					icache.Restore(node, memSnap)
+				}
 				if ctx.Reporter != nil {
 					ctx.Reporter.Record(layout.Entry{Op: layout.OpValidate, Path: node.Path(), Result: layout.ValidateFailed, Err: err})
 				}
@@ -181,6 +209,14 @@ func Update[T any](node Editable[T], edit func(*T) error, opts UpdateOptions[T])
 	}
 
 	if err := r.runOp(PhaseSave, layout.OpSave, saveCtx, true, func(ctx layout.Context) (layout.Completion, error) {
+		if ba, ok := any(node).(baselineAware); ok && !hadBaseline && ba.Baseline().DiskState() == layout.DiskUnknown && loadedObs.DiskState() == layout.DiskPresent {
+			if err := ba.AcceptBaseline(loadedObs); err != nil {
+				if ctx.Reporter != nil {
+					ctx.Reporter.Record(layout.Entry{Op: layout.OpSave, Path: node.Path(), Result: layout.EffectFailed, Err: err})
+				}
+				return layout.CompletionIncomplete, err
+			}
+		}
 		code, err := node.Save(ctx)
 		if ctx.Reporter != nil {
 			ctx.Reporter.Record(layout.Entry{Op: layout.OpSave, Path: node.Path(), Result: code, Err: err})
@@ -199,10 +235,11 @@ func Update[T any](node Editable[T], edit func(*T) error, opts UpdateOptions[T])
 	return r.outcome, nil
 }
 
-// UpdateLink performs a safe single-node read-modify-write on one symlink node:
+// UpdateLink performs a safe single-node read-modify-write on one symlink node
+// (*layout.Link, *layout.FileLink, *layout.DirLink, or a custom wrapper):
 // Load (failing if missing) -> edit(&target) -> Validate -> Save.
-func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[string]) (Outcome, error) {
-	if node == nil {
+func UpdateLink(node LinkEditable, edit func(*string) error, opts UpdateOptions[string]) (Outcome, error) {
+	if isNilInterface(node) {
 		return Outcome{Completion: layout.CompletionIncomplete, FailedPhase: PhaseAdmit, Report: &layout.Report{}},
 			fmt.Errorf("update link (admit): node must be non-nil")
 	}
@@ -258,6 +295,13 @@ func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[
 		return r.outcome, fmt.Errorf("update link (load): link %s has no loaded target", node.Path())
 	}
 
+	var hadBaseline bool
+	var loadedObs layout.Observation
+	if ba, ok := any(node).(baselineAware); ok {
+		hadBaseline = ba.Baseline().DiskState() != layout.DiskUnknown
+		loadedObs = ba.Observation()
+	}
+
 	candidate := orig
 	if err := r.runHook(PhaseEdit, func() error {
 		return edit(&candidate)
@@ -274,16 +318,24 @@ func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[
 				return layout.CompletionIncomplete, err
 			}
 		}
-		node.SetTarget(candidate)
-		if err := node.Validate(layout.ValidateOptions{
-			Reporter:         ctx.Reporter,
-			PathSafetyPolicy: ctx.PathSafetyPolicy,
-		}); err != nil {
-			node.SetTarget(orig)
-			if ctx.Reporter != nil {
-				ctx.Reporter.Record(layout.Entry{Op: layout.OpValidate, Path: node.Path(), Result: layout.ValidateFailed, Err: err})
+		if validator, hasVal := any(node).(layout.Validator); hasVal {
+			memSnap, hasSnap := icache.Capture(node)
+			node.SetTarget(candidate)
+			if err := validator.Validate(layout.ValidateOptions{
+				Reporter:         ctx.Reporter,
+				PathSafetyPolicy: ctx.PathSafetyPolicy,
+			}); err != nil {
+				node.SetTarget(orig)
+				if hasSnap {
+					icache.Restore(node, memSnap)
+				}
+				if ctx.Reporter != nil {
+					ctx.Reporter.Record(layout.Entry{Op: layout.OpValidate, Path: node.Path(), Result: layout.ValidateFailed, Err: err})
+				}
+				return layout.CompletionIncomplete, err
 			}
-			return layout.CompletionIncomplete, err
+		} else {
+			node.SetTarget(candidate)
 		}
 		if ctx.Reporter != nil {
 			ctx.Reporter.Record(layout.Entry{Op: layout.OpValidate, Path: node.Path(), Result: layout.ValidateOK})
@@ -294,6 +346,14 @@ func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[
 	}
 
 	if err := r.runOp(PhaseSave, layout.OpSave, saveCtx, true, func(ctx layout.Context) (layout.Completion, error) {
+		if ba, ok := any(node).(baselineAware); ok && !hadBaseline && ba.Baseline().DiskState() == layout.DiskUnknown && loadedObs.DiskState() == layout.DiskPresent {
+			if err := ba.AcceptBaseline(loadedObs); err != nil {
+				if ctx.Reporter != nil {
+					ctx.Reporter.Record(layout.Entry{Op: layout.OpSave, Path: node.Path(), Result: layout.EffectFailed, Err: err})
+				}
+				return layout.CompletionIncomplete, err
+			}
+		}
 		code, err := node.Save(ctx)
 		if ctx.Reporter != nil {
 			ctx.Reporter.Record(layout.Entry{Op: layout.OpSave, Path: node.Path(), Result: code, Err: err})
@@ -313,9 +373,13 @@ func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[
 }
 
 func isNilEditable[T any](node Editable[T]) bool {
-	if node == nil {
+	return isNilInterface(node)
+}
+
+func isNilInterface(v any) bool {
+	if v == nil {
 		return true
 	}
-	v := reflect.ValueOf(node)
-	return v.Kind() == reflect.Pointer && v.IsNil()
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }

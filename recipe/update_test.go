@@ -130,6 +130,134 @@ func TestUpdateOuterWrapperValidatorRestoresCacheOnFailure(t *testing.T) {
 	if m.MustGet().Title != "Original" {
 		t.Fatalf("outer validator did not restore cache: %+v", m.MustGet())
 	}
+	if m.MemoryState() != layout.MemoryLoaded {
+		t.Fatalf("outer validator rollback leaked MemoryState = %v, want MemoryLoaded", m.MemoryState())
+	}
+	if m.Baseline().DiskState() != layout.DiskUnknown {
+		t.Fatalf("failed Update mutated Baseline = %v, want DiskUnknown", m.Baseline().DiskState())
+	}
+}
+
+func TestUpdateFreshNodeRMWDetectsConcurrentModificationAndPreservesExistingBaseline(t *testing.T) {
+	root := t.TempDir()
+	var cfg formats.JSONFile[updateConfig]
+	if err := conduit.ComposeLayout(filepath.Join(root, "config.json"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.Path(), []byte(`{"name":"v1"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an external writer changing the file during PhaseEdit on a fresh node.
+	out, err := recipe.Update(&cfg, func(c *updateConfig) error {
+		c.Name = "v2-local"
+		return os.WriteFile(cfg.Path(), []byte(`{"name":"v2-external"}`), 0o644)
+	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
+	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
+		t.Fatalf("concurrent RMW: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
+	}
+	onDisk, err := cfg.Read()
+	if err != nil || onDisk.Name != "v2-external" {
+		t.Fatalf("concurrent external edit clobbered: %+v err=%v", onDisk, err)
+	}
+
+	// Existing baseline must never be silently rebased by PhaseLoad.
+	var cfg2 formats.JSONFile[updateConfig]
+	if err := conduit.ComposeLayout(filepath.Join(root, "config2.json"), &cfg2); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg2.Path(), []byte(`{"name":"base"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	baseObs, err := cfg2.Observe(layout.DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg2.AcceptBaseline(baseObs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg2.Path(), []byte(`{"name":"external-before-update"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = recipe.Update(&cfg2, func(c *updateConfig) error {
+		c.Name = "edited"
+		return nil
+	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
+	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
+		t.Fatalf("existing baseline conflict: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
+	}
+	if cfg2.Baseline() != baseObs {
+		t.Fatal("Update rebased existing baseline")
+	}
+}
+
+func TestUpdateLinkSupportsTypedLinksRMWConflictAndCleanRollback(t *testing.T) {
+	root := t.TempDir()
+	targetFile := filepath.Join(root, "target.txt")
+	targetDir := filepath.Join(root, "target-dir")
+	if err := os.WriteFile(targetFile, []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(targetDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var fl layout.FileLink
+	if err := conduit.ComposeLayout(filepath.Join(root, "current.link"), &fl); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("target.txt", fl.Path()); err != nil {
+		t.Fatal(err)
+	}
+
+	// FileLink.Validate rejects switching target to a directory and restores clean MemoryLoaded state.
+	out, err := recipe.UpdateLink(&fl, func(target *string) error {
+		*target = "target-dir"
+		return nil
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	if err == nil || out.FailedPhase != recipe.PhaseValidate || out.Applied {
+		t.Fatalf("FileLink dir target: out=%+v err=%v, want PhaseValidate error", out, err)
+	}
+	if got, _ := fl.Target(); got != "target.txt" {
+		t.Fatalf("FileLink target after rollback = %q, want target.txt", got)
+	}
+	if fl.MemoryState() != layout.MemoryLoaded {
+		t.Fatalf("FileLink MemoryState after rollback = %v, want MemoryLoaded", fl.MemoryState())
+	}
+	if fl.Baseline().DiskState() != layout.DiskUnknown {
+		t.Fatalf("failed UpdateLink mutated Baseline = %v, want DiskUnknown", fl.Baseline().DiskState())
+	}
+
+	// Fresh-node RMW conflict detection on UpdateLink.
+	out, err = recipe.UpdateLink(&fl, func(target *string) error {
+		*target = "next.txt"
+		if err := os.Remove(fl.Path()); err != nil {
+			return err
+		}
+		return os.Symlink("external.txt", fl.Path())
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
+		t.Fatalf("UpdateLink concurrent RMW: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
+	}
+	if got, err := fl.Readlink(); err != nil || got != "external.txt" {
+		t.Fatalf("concurrent symlink edit clobbered: readlink=%q err=%v", got, err)
+	}
+
+	// DirLink works directly too.
+	var dl layout.DirLink
+	if err := conduit.ComposeLayout(filepath.Join(root, "dir.link"), &dl); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("target-dir", dl.Path()); err != nil {
+		t.Fatal(err)
+	}
+	out, err = recipe.UpdateLink(&dl, func(target *string) error {
+		*target = "target.txt"
+		return nil
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	if err == nil || out.FailedPhase != recipe.PhaseValidate {
+		t.Fatalf("DirLink file target: out=%+v err=%v, want PhaseValidate error", out, err)
+	}
 }
 
 func TestUpdateLink(t *testing.T) {

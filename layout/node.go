@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/qlustra/conduit/internal/cache"
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/internal/fsys"
@@ -257,6 +258,7 @@ type (
 	linkSlotRole   = carrier.LinkSlotRole
 
 	compositionAnchor  = binding.Anchor
+	memoryGuard        = cache.Guard
 	memberStore[T any] = carrier.MemberStore[T]
 )
 

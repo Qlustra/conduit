@@ -116,16 +116,24 @@ type Editable[T any] interface {
 	Path() string
 }
 
+type LinkEditable interface {
+	Load(layout.Context) (layout.ResultCode, error)
+	Save(layout.Context) (layout.ResultCode, error)
+	Target() (string, bool)
+	SetTarget(string)
+	Path() string
+}
+
 func Update[T any](node Editable[T], edit func(*T) error, opts UpdateOptions[T]) (Outcome, error)
-func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[string]) (Outcome, error)
+func UpdateLink(node LinkEditable, edit func(*string) error, opts UpdateOptions[string]) (Outcome, error)
 ```
 
-Performs a safe **single-node** read-modify-write on one caller-selected typed file (`*formats.JSONFile[T]`, `*formats.YAMLFile[T]`, `*formats.TOMLFile[T]`, `*formats.EnvFile`, `*layout.Format[T, C]`, or a custom wrapper) or symlink (`*layout.Link`):
+Performs a safe **single-node** read-modify-write on one caller-selected typed file (`*formats.JSONFile[T]`, `*formats.YAMLFile[T]`, `*formats.TOMLFile[T]`, `*formats.EnvFile`, `*layout.Format[T, C]`, or a custom wrapper) or symlink (`*layout.Link`, `*layout.FileLink`, `*layout.DirLink`, or a custom wrapper):
 
 1. **Load:** loads the existing entry (`policy.LoadStaleFail` by default so missing files fail rather than inventing new ones; honors `ConflictPolicy`).
 2. **Edit:** calls `edit(&candidate)` on an isolated codec-cloned copy when `node` exposes `Codec() layout.Codec[T]`, so failed edits never corrupt the live cache.
-3. **Validate:** checks codec marshaling, optional `opts.Validate(candidate)`, and any `layout.Validator` on `node` before writing to disk (restoring the prior cached value if `node.Validate` fails).
-4. **Save:** persists the validated value under `ConflictPolicy` and `SaveExistingPolicy`.
+3. **Validate:** checks codec marshaling, optional `opts.Validate(candidate)`, and any `layout.Validator` on `node` (including typed `FileLink`/`DirLink` target validation) before writing to disk (restoring the prior cached value and `MemoryState` if `node.Validate` fails).
+4. **Save:** establishes the loaded observation as a protective baseline right before saving when the node had no prior baseline (without rebasing any existing baseline), then persists the validated value under `ConflictPolicy` and `SaveExistingPolicy`.
 
 `Update` operates strictly on one node; compose `Update` followed by `Generate` explicitly when auto-generated dependents should refresh afterward.
 

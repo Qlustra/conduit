@@ -20,8 +20,8 @@ func TestKnownMemoryStateQueries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var f Format[string, stringCodec]
 			var l Link
-			f.memory = tc.state
-			l.memory = tc.state
+			f.setMemory(tc.state)
+			l.setMemory(tc.state)
 			if got := f.HasKnownMemoryState(); got != tc.known {
 				t.Errorf("Format.HasKnownMemoryState() = %v, want %v", got, tc.known)
 			}
