@@ -660,3 +660,73 @@ func TestTraversalNodeFilterComposesOrthogonallyWithScope(t *testing.T) {
 		t.Fatalf("visited = %v, want [docs/README.md]", visited)
 	}
 }
+
+func TestTraversalCycleGuardAndDAGAndZeroSizedMembers(t *testing.T) {
+	type cyclicNode struct {
+		Children layout.Slot[cyclicNode] `conduit:"dir-slot" path:"children"`
+		Leaf     traversalFile           `conduit:"file" path:"leaf"`
+	}
+
+	// Direct self-cycle via offset-0 Slot field.
+	self := &cyclicNode{}
+	self.Children.ComposePath("root/children")
+	self.Leaf.ComposePath("root/leaf")
+	if err := self.Children.Put("self", self); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := newTraversal(layout.OpSeed, "seed", layout.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.RunRaw(self, pass{}); err == nil || !strings.Contains(err.Error(), "cycle detected") {
+		t.Fatalf("self-cycle error = %v, want cycle detected", err)
+	}
+
+	// Mutual 2-node cycle (a -> b -> a).
+	a, b := &cyclicNode{}, &cyclicNode{}
+	a.Children.ComposePath("a/children")
+	b.Children.ComposePath("b/children")
+	if err := a.Children.Put("b", b); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Children.Put("a", a); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.RunRaw(a, pass{}); err == nil || !strings.Contains(err.Error(), "cycle detected") {
+		t.Fatalf("mutual cycle error = %v, want cycle detected", err)
+	}
+
+	// Non-cyclic DAG (shared member in two sibling slots) must succeed.
+	shared := &cyclicNode{}
+	shared.Leaf.ComposePath("shared/leaf")
+	root := &cyclicNode{}
+	root.Children.ComposePath("root/children")
+	if err := root.Children.Put("first", shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Children.Put("second", shared); err != nil {
+		t.Fatal(err)
+	}
+	hits := 0
+	var p pass
+	p.EncounterHandler().Apply[layout.Pather]("hit", func(layout.Pather) error { hits++; return nil })
+	if err := tr.RunRaw(root, p); err != nil {
+		t.Fatalf("DAG traversal error = %v", err)
+	}
+	if hits != 3 { // root.Leaf + shared.Leaf twice
+		t.Fatalf("DAG hits = %d, want 3", hits)
+	}
+
+	// Zero-sized struct members sharing runtime.zerobase must not false-positive.
+	var emptySlot layout.Slot[struct{}]
+	emptySlot.ComposePath("empties")
+	if err := emptySlot.Put("one", &struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emptySlot.Put("two", &struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.RunRaw(&emptySlot, pass{}); err != nil {
+		t.Fatalf("zero-sized members error = %v", err)
+	}
+}

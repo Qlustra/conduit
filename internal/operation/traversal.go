@@ -22,6 +22,11 @@ import (
 // token is nil and steward is grammar.StewardUser.
 type NodeFilter func(token grammar.Carrier, steward grammar.Steward) bool
 
+type activeVisitKey struct {
+	ptr uintptr
+	typ reflect.Type
+}
+
 // traversal owns one deep operation's execution over a live layout tree:
 // upfront Context policy validation, scope and optional node pre-filtering,
 // Reporter emission, Completion state, and the shared compiled Sail Navigator.
@@ -33,6 +38,7 @@ type traversal struct {
 	reporter layout.Reporter
 	complete layout.Completion
 	nav      *sail.Navigator[grammar.Layout]
+	active   map[activeVisitKey]struct{}
 }
 
 func newTraversal(op layout.Operation, name string, ctx layout.Context) (*traversal, error) {
@@ -55,6 +61,7 @@ func newFilteredTraversal(op layout.Operation, name string, ctx layout.Context, 
 		reporter: ctx.Reporter,
 		complete: layout.CompletionComplete,
 		nav:      nav,
+		active:   make(map[activeVisitKey]struct{}),
 	}, nil
 }
 
@@ -406,6 +413,17 @@ func (t *traversal) walk(target any, p pass, rules []live.Rule[[]scope.Tags], an
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
 		return fmt.Errorf("target must be a non-nil pointer to a struct")
+	}
+	if v.Elem().Type().Size() > 0 {
+		if t.active == nil {
+			t.active = make(map[activeVisitKey]struct{})
+		}
+		key := activeVisitKey{ptr: v.Pointer(), typ: v.Type()}
+		if _, seen := t.active[key]; seen {
+			return fmt.Errorf("cycle detected in layout traversal (%T)", target)
+		}
+		t.active[key] = struct{}{}
+		defer delete(t.active, key)
 	}
 	if carrier.IsCarrierType(v.Type()) || inspect.Satisfies[carrier.Collection](v.Type()).OK() {
 		field, check := intel.CaptureValue(target)
