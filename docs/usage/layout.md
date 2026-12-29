@@ -227,7 +227,7 @@ Useful methods:
 - `Interpreter` for running the file through something like `[]string{"sh"}` or `[]string{"python3"}`
 - `PathSafetyPolicy` for symlink-parent safety during pre-execution inspection (zero is rejected)
 
-If `Context.ExecMode` is unset, Conduit falls back to `FileMode` and derives execute bits from its read bits automatically. `Ensure` applies executable mode to newly created or non-executable existing files without reconfiguring already-executable permissions.
+If `Context.ExecMode` is unset, Conduit falls back to `FileMode` and derives execute bits from its read bits automatically. `Ensure` uses that mode when creating missing files, leaves already-executable files untouched, and for existing non-executable files preserves existing read/write permissions while adding execute bits only for principals that already have read access and are permitted by the target executable mode (falling back to owner execute).
 
 ### `Link`, `FileLink`, and `DirLink`
 

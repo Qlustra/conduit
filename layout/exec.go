@@ -41,12 +41,13 @@ func (e Exec) Ensure(ctx Context) error {
 	return e.EnsureExecutable(ctx)
 }
 
-// EnsureExecutable creates the file if needed and applies executable mode when
-// the file is newly created or not yet executable. Already-executable files
-// retain their existing permissions.
-//
-// When ctx.ExecMode is zero, FileMode is used with execute bits derived from
-// its read bits.
+// EnsureExecutable creates the file if needed and ensures executable
+// permissions. Newly created files receive ctx.ExecMode (or ctx.FileMode with
+// execute bits derived from its read bits when ExecMode is zero). Existing
+// already-executable files retain their permissions; existing non-executable
+// files preserve their read/write permissions and gain execute bits only for
+// principals that already have read access and are permitted by the target
+// executable mode (falling back to owner execute when none match).
 func (e Exec) EnsureExecutable(ctx Context) error {
 	_, err := e.EnsureWithResult(ctx)
 	return err
@@ -201,6 +202,15 @@ func (e Exec) executableMode(ctx Context) os.FileMode {
 	return mode
 }
 
+func existingExecutableMode(existing, desired os.FileMode) os.FileMode {
+	perm := existing.Perm()
+	execBits := (desired & 0o111) & ((perm & 0o444) >> 2)
+	if execBits == 0 {
+		execBits = 0o100
+	}
+	return perm | execBits
+}
+
 func execTargetPath(p string) string {
 	if filepath.IsAbs(p) {
 		return p
@@ -247,14 +257,16 @@ func ensureExecutable(e Exec, ctx Context) (ResultCode, error) {
 		}
 		return result, nil
 	}
-	// Existing file: only apply executable mode when it is not yet executable,
-	// preserving permissions of files that already satisfy executability.
+	// Existing file: when not yet executable, preserve existing read/write
+	// permissions and add execute bits only for principals that both already
+	// have read access and are permitted by the target executable mode.
 	entry, err := fsys.Inspect(e.Path(), expectFile, ctx.PathSafetyPolicy)
 	if err != nil {
 		return EnsureFailed, err
 	}
 	if entry.Present && entry.Info.Mode().Perm()&0o111 == 0 {
-		if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+		mode := existingExecutableMode(entry.Info.Mode(), ctx.FileMode)
+		if err := os.Chmod(e.Path(), mode); err != nil {
 			return EnsureFailed, err
 		}
 	}

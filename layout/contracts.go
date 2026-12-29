@@ -30,8 +30,9 @@ var ErrEnsureNoTarget = errors.New("link has no cached target for ensure")
 // EnsurerWithResult ensures a single node without Seed or reporting. EnsureEnsured
 // means a new entry was created, EffectAlreadySatisfied means an existing entry
 // was preserved, and EnsureSkippedPolicy means the kind was excluded. Executable
-// Ensure also applies executable mode to existing non-executable files without
-// reconfiguring already-executable permissions.
+// Ensure also adds execute bits to existing non-executable files without
+// widening or narrowing their existing read/write permissions, and leaves
+// already-executable files untouched.
 type EnsurerWithResult interface {
 	EnsureWithResult(ctx Context) (ResultCode, error)
 }

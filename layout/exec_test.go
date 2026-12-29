@@ -13,56 +13,102 @@ import (
 )
 
 func TestExecEnsureAppliesExecutableMode(t *testing.T) {
-	execFile := NewExec(filepath.Join(t.TempDir(), "bin", "tool"))
-
-	if err := os.MkdirAll(filepath.Dir(execFile.Path()), 0o755); err != nil {
-		t.Fatalf("os.MkdirAll() error = %v", err)
-	}
-	if err := os.WriteFile(execFile.Path(), []byte("#!/bin/sh\n"), 0o644); err != nil {
-		t.Fatalf("os.WriteFile() error = %v", err)
-	}
-
 	ctx := DefaultContext
 	ctx.ExecMode = 0o750
-	if err := execFile.Ensure(ctx); err != nil {
-		t.Fatalf("Ensure() error = %v", err)
-	}
 
-	info, err := os.Stat(execFile.Path())
+	// Missing file is created with ctx.ExecMode directly.
+	created := NewExec(filepath.Join(t.TempDir(), "bin", "fresh"))
+	if err := created.Ensure(ctx); err != nil {
+		t.Fatalf("Ensure(fresh) error = %v", err)
+	}
+	info, err := os.Stat(created.Path())
 	if err != nil {
-		t.Fatalf("os.Stat() error = %v", err)
+		t.Fatalf("os.Stat(fresh) error = %v", err)
 	}
 	if got := info.Mode().Perm(); got != 0o750 {
-		t.Fatalf("mode = %v, want %v", got, os.FileMode(0o750))
+		t.Fatalf("fresh mode = %#o, want %#o", got, os.FileMode(0o750))
 	}
-	if !execFile.IsExecutable() {
-		t.Fatalf("IsExecutable() = false, want true")
+	if !created.IsExecutable() {
+		t.Fatalf("fresh IsExecutable() = false, want true")
+	}
+
+	// Existing non-executable file preserves read/write bits and only adds
+	// execute bits permitted by both its read bits and ctx.ExecMode.
+	existing := NewExec(filepath.Join(t.TempDir(), "bin", "tool"))
+	if err := os.MkdirAll(filepath.Dir(existing.Path()), 0o755); err != nil {
+		t.Fatalf("os.MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(existing.Path(), []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatalf("os.WriteFile() error = %v", err)
+	}
+	if err := os.Chmod(existing.Path(), 0o644); err != nil {
+		t.Fatalf("os.Chmod() error = %v", err)
+	}
+	if err := existing.Ensure(ctx); err != nil {
+		t.Fatalf("Ensure(existing) error = %v", err)
+	}
+	info, err = os.Stat(existing.Path())
+	if err != nil {
+		t.Fatalf("os.Stat(existing) error = %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o754 {
+		t.Fatalf("existing mode = %#o, want %#o", got, os.FileMode(0o754))
+	}
+	if !existing.IsExecutable() {
+		t.Fatalf("existing IsExecutable() = false, want true")
 	}
 }
 
-func TestExecEnsureWithResultUsesExecModeForExistingFiles(t *testing.T) {
-	execFile := NewExec(filepath.Join(t.TempDir(), "bin", "tool"))
-	if err := os.MkdirAll(filepath.Dir(execFile.Path()), 0o755); err != nil {
-		t.Fatalf("os.MkdirAll() error = %v", err)
-	}
-	if err := os.WriteFile(execFile.Path(), []byte("#!/bin/sh\n"), 0o644); err != nil {
-		t.Fatalf("os.WriteFile() error = %v", err)
-	}
-	ctx := DefaultContext
-	ctx.ExecMode = 0o751
-	result, err := execFile.EnsureWithResult(ctx)
-	if err != nil || result != EffectAlreadySatisfied {
-		t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
-	}
-	info, err := os.Stat(execFile.Path())
-	if err != nil {
-		t.Fatalf("os.Stat() error = %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0o751 {
-		t.Fatalf("mode = %v, want %v", got, os.FileMode(0o751))
-	}
-	if !execFile.IsExecutable() {
-		t.Fatalf("IsExecutable() = false, want true")
+func TestExecEnsureWithResultAddsBoundedExecuteBitsForExistingFiles(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		initial  os.FileMode
+		fileMode os.FileMode
+		execMode os.FileMode
+		want     os.FileMode
+	}{
+		{"private 0600 with default 0755", 0o600, 0o644, 0o755, 0o700},
+		{"group-readable 0640 with default 0755", 0o640, 0o644, 0o755, 0o750},
+		{"world-readable 0644 with default 0755", 0o644, 0o644, 0o755, 0o755},
+		{"world-readable 0644 bounded by 0750", 0o644, 0o644, 0o750, 0o754},
+		{"world-readable 0644 bounded by 0700", 0o644, 0o644, 0o700, 0o744},
+		{"world-readable 0644 with 0751 keeps o+r and adds all x", 0o644, 0o644, 0o751, 0o755},
+		{"group-writable 0660 preserves g+w", 0o660, 0o644, 0o755, 0o770},
+		{"read-only 0400 does not add owner write", 0o400, 0o644, 0o755, 0o500},
+		{"write-only 0200 falls back to owner exec", 0o200, 0o644, 0o755, 0o300},
+		{"disjoint 0040 with 0700 falls back to owner exec", 0o040, 0o644, 0o700, 0o140},
+		{"private 0600 with derived FileMode 0644", 0o600, 0o644, 0, 0o700},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			execFile := NewExec(filepath.Join(t.TempDir(), "bin", "tool"))
+			if err := os.MkdirAll(filepath.Dir(execFile.Path()), 0o755); err != nil {
+				t.Fatalf("os.MkdirAll() error = %v", err)
+			}
+			if err := os.WriteFile(execFile.Path(), []byte("#!/bin/sh\n"), 0o600); err != nil {
+				t.Fatalf("os.WriteFile() error = %v", err)
+			}
+			if err := os.Chmod(execFile.Path(), tc.initial); err != nil {
+				t.Fatalf("os.Chmod(%#o) error = %v", tc.initial, err)
+			}
+
+			ctx := DefaultContext
+			ctx.FileMode = tc.fileMode
+			ctx.ExecMode = tc.execMode
+			result, err := execFile.EnsureWithResult(ctx)
+			if err != nil || result != EffectAlreadySatisfied {
+				t.Fatalf("EnsureWithResult() = %v, %v; want EffectAlreadySatisfied, nil", result, err)
+			}
+			info, err := os.Stat(execFile.Path())
+			if err != nil {
+				t.Fatalf("os.Stat() error = %v", err)
+			}
+			if got := info.Mode().Perm(); got != tc.want {
+				t.Fatalf("mode = %#o, want %#o", got, tc.want)
+			}
+			if !execFile.IsExecutable() {
+				t.Fatalf("IsExecutable() = false, want true")
+			}
+		})
 	}
 }
 

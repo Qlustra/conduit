@@ -378,7 +378,7 @@ Methods:
 
 Notable behavior:
 
-- `Ensure` and `EnsureExecutable` apply `Context.ExecMode`, or `FileMode` with execute bits added when `ExecMode` is zero
+- `Ensure` and `EnsureExecutable` create missing files with `Context.ExecMode` (or `FileMode` with execute bits derived from its read bits when `ExecMode` is zero); existing already-executable files keep their permissions, and existing non-executable files keep their read/write permissions while gaining execute bits only for principals that already have read access and are permitted by the target executable mode (falling back to owner execute)
 - mutating `Exec` operations reject symlink leaves and reject symlink parents by default; set `Context.PathSafetyPolicy` to `policy.FollowSymlinks` to opt in to path-following behavior
 - `Command` returns an `*exec.Cmd` even when configuration is invalid; the error is stored on `cmd.Err`
 - `Run` fails when `ctx` is nil
