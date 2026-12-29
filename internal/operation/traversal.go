@@ -414,7 +414,7 @@ func (t *traversal) walk(target any, p pass, rules []live.Rule[[]scope.Tags], an
 		}
 		return t.handleDirect(field, v.Type(), p, rules, ancestors)
 	}
-	model, err := t.nav.Populate(reflect.Zero(v.Type().Elem()).Interface())
+	model, err := grammar.Populate(v.Type().Elem())
 	if err != nil {
 		return fmt.Errorf("populate grammar: %w", err)
 	}

@@ -149,7 +149,7 @@ func collectMarkers[L any](sel scope.Selector) ([]markerDecl, error) {
 	if err != nil {
 		return nil, fmt.Errorf("compile grammar: %w", err)
 	}
-	model, err := nav.Build[L]()
+	model, err := grammar.Build[L]()
 	if err != nil {
 		return nil, fmt.Errorf("populate grammar: %w", err)
 	}

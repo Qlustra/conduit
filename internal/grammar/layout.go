@@ -3,6 +3,8 @@
 package grammar
 
 import (
+	"fmt"
+	"reflect"
 	"sync"
 
 	"github.com/qlustra/conduit/scope"
@@ -10,13 +12,59 @@ import (
 	"github.com/qlustra/sail/legend"
 )
 
-var compileNavigator = sync.OnceValues(func() (*sail.Navigator[Layout], error) {
-	return sail.Compile[Layout]()
-})
+var (
+	compileNavigator = sync.OnceValues(func() (*sail.Navigator[Layout], error) {
+		return sail.Compile[Layout]()
+	})
+	legendCache sync.Map // map[reflect.Type]*Layout
+)
 
 // Navigator returns the shared compiled Sail navigator for Layout.
 func Navigator() (*sail.Navigator[Layout], error) {
 	return compileNavigator()
+}
+
+// Populate returns the cached populated Layout legend for structType, building
+// it once on first use. Only valid populated legends are cached.
+func Populate(structType reflect.Type) (*Layout, error) {
+	if structType == nil || structType.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("layout type must be a struct, got %v", structType)
+	}
+	if cached, ok := legendCache.Load(structType); ok {
+		return cached.(*Layout), nil
+	}
+	nav, err := Navigator()
+	if err != nil {
+		return nil, err
+	}
+	model, err := nav.Populate(reflect.Zero(structType).Interface())
+	if err != nil {
+		return nil, err
+	}
+	actual, _ := legendCache.LoadOrStore(structType, model)
+	return actual.(*Layout), nil
+}
+
+// Build returns the cached populated Layout legend for struct type L, building
+// it once on first use. Only valid populated legends are cached.
+func Build[L any]() (*Layout, error) {
+	structType := reflect.TypeFor[L]()
+	if structType == nil || structType.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("layout type must be a struct, got %v", structType)
+	}
+	if cached, ok := legendCache.Load(structType); ok {
+		return cached.(*Layout), nil
+	}
+	nav, err := Navigator()
+	if err != nil {
+		return nil, err
+	}
+	model, err := nav.Build[L]()
+	if err != nil {
+		return nil, err
+	}
+	actual, _ := legendCache.LoadOrStore(structType, model)
+	return actual.(*Layout), nil
 }
 
 // ParseScope parses an optional declaration scope feature into normalized

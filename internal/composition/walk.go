@@ -47,7 +47,7 @@ func walk(root, base string, target any, visit func(Visit) error) error {
 	if err != nil {
 		return fmt.Errorf("composition: compile grammar: %w", err)
 	}
-	model, err := nav.Populate(reflect.Zero(v.Type().Elem()).Interface())
+	model, err := grammar.Populate(v.Type().Elem())
 	if err != nil {
 		return fmt.Errorf("composition: populate grammar: %w", err)
 	}
