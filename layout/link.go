@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/internal/fsys"
@@ -316,7 +317,20 @@ func (l Link) isSymlink() (bool, error) {
 	return info.Mode()&os.ModeSymlink != 0, nil
 }
 
+func validateLinkTarget(target string) error {
+	if target == "" {
+		return fmt.Errorf("invalid link target: target must not be empty")
+	}
+	if strings.ContainsRune(target, 0) {
+		return fmt.Errorf("invalid link target %q: target must not contain NUL bytes", target)
+	}
+	return nil
+}
+
 func (l Link) replace(target string) error {
+	if err := validateLinkTarget(target); err != nil {
+		return err
+	}
 	info, err := os.Lstat(l.Path())
 	if err == nil {
 		if info.Mode()&os.ModeSymlink == 0 {
@@ -357,6 +371,9 @@ func (l *Link) EnsureWithResult(ctx Context) (ResultCode, error) {
 	}
 	if l.target == nil {
 		return EnsureFailed, ErrEnsureNoTarget
+	}
+	if err := validateLinkTarget(*l.target); err != nil {
+		return EnsureFailed, err
 	}
 	if err := guardPathMutation(l.Path(), ctx.PathSafetyPolicy, expectLink); err != nil {
 		return EnsureFailed, err
@@ -444,6 +461,9 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 		return result, err
 	}
 	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
+		return EffectFailed, err
+	}
+	if err := validateLinkTarget(*l.target); err != nil {
 		return EffectFailed, err
 	}
 	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {

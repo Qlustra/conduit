@@ -521,3 +521,34 @@ func TestTypedLinkStatUsesBoundLinkPath(t *testing.T) {
 		})
 	}
 }
+
+func TestLinkSaveInvalidTargetPreservesExistingSymlink(t *testing.T) {
+	base := t.TempDir()
+	linkPath := filepath.Join(base, "current")
+	if err := os.Symlink("v1", linkPath); err != nil {
+		t.Fatal(err)
+	}
+
+	link := NewLink(linkPath)
+	for _, bad := range []string{"", "v2\x00bad"} {
+		link.SetTarget(bad)
+		result, err := link.Save(DefaultContext)
+		if result != EffectFailed || err == nil {
+			t.Fatalf("Save(%q) = %v, %v; want EffectFailed, error", bad, result, err)
+		}
+		got, readErr := os.Readlink(linkPath)
+		if readErr != nil || got != "v1" {
+			t.Fatalf("existing symlink destroyed after Save(%q): readlink=%q err=%v", bad, got, readErr)
+		}
+	}
+
+	// Ensure also rejects empty/NUL targets before creating parent directories.
+	missing := NewLink(filepath.Join(base, "newdir", "link"))
+	missing.SetTarget("")
+	if result, err := missing.EnsureWithResult(DefaultContext); result != EnsureFailed || err == nil {
+		t.Fatalf("EnsureWithResult(\"\") = %v, %v; want EnsureFailed, error", result, err)
+	}
+	if _, err := os.Lstat(filepath.Join(base, "newdir")); !os.IsNotExist(err) {
+		t.Fatalf("EnsureWithResult(\"\") created parent dir: %v", err)
+	}
+}
