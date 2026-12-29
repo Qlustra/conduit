@@ -169,8 +169,14 @@ func (e Exec) executableMode(ctx Context) os.FileMode {
 	if mode == 0 {
 		mode = ctx.FileMode
 	}
+	if mode == 0 {
+		return 0o700
+	}
 	if mode&0o111 == 0 {
-		mode |= 0o111
+		mode |= (mode & 0o444) >> 2
+		if mode&0o111 == 0 {
+			mode |= 0o100
+		}
 	}
 	return mode
 }

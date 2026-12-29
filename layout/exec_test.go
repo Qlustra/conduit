@@ -166,3 +166,28 @@ func TestExecValidateRequiresPathPolicyEvenWhenEmpty(t *testing.T) {
 		t.Fatalf("empty Exec.Validate rejected valid policy: %v", err)
 	}
 }
+
+func TestExecExecutableModeDerivesFromReadBitsWithoutWidening(t *testing.T) {
+	var e Exec
+	for _, tc := range []struct {
+		name     string
+		fileMode os.FileMode
+		execMode os.FileMode
+		want     os.FileMode
+	}{
+		{"explicit exec mode", 0o600, 0o750, 0o750},
+		{"owner-only file mode", 0o600, 0, 0o700},
+		{"group-readable file mode", 0o640, 0, 0o750},
+		{"world-readable file mode", 0o644, 0, 0o755},
+		{"non-executable exec mode", 0o644, 0o600, 0o700},
+		{"write-only fallback owner exec", 0o200, 0, 0o300},
+		{"both zero defaults owner rwx", 0, 0, 0o700},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := e.executableMode(Context{FileMode: tc.fileMode, ExecMode: tc.execMode})
+			if got != tc.want {
+				t.Fatalf("executableMode(file=%#o, exec=%#o) = %#o, want %#o", tc.fileMode, tc.execMode, got, tc.want)
+			}
+		})
+	}
+}
