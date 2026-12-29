@@ -17,6 +17,13 @@ func Compose(root string, target any) error {
 	return compose(root, root, target)
 }
 
+// ComposeAt binds target at path while enforcing lexical containment within root.
+// Used by collection member scaffolding to compose a candidate without mutating
+// the slot cache before validation succeeds.
+func ComposeAt(path, root string, target any) error {
+	return compose(path, root, target)
+}
+
 func compose(path, root string, target any) error {
 	root, path = filepath.Clean(root), filepath.Clean(path)
 	v := reflect.ValueOf(target)

@@ -92,3 +92,30 @@ func LoadFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Com
 	})
 	return t.Run(target, apply)
 }
+
+// LoadExistingFiltered loads any existing content-bearing nodes and observes
+// other nodes matching filter, treating missing files on disk as satisfied
+// rather than incomplete. Existing malformed files still fail, and dirty-memory
+// conflicts still honor ctx.ConflictPolicy.
+func LoadExistingFiltered(target any, ctx layout.Context, filter NodeFilter) (layout.Completion, error) {
+	loadCtx := ctx
+	loadCtx.LoadStalePolicy = policy.LoadStaleIgnore
+	loadCtx.LoadUnaccountedPolicy = policy.LoadUnaccountedIgnore
+	t, err := newFilteredTraversal(layout.OpLoad, "load", loadCtx, filter)
+	if err != nil {
+		return layout.CompletionIncomplete, err
+	}
+	var apply pass
+	apply.EncounterNode().Record[loader]("Load", func(n loader) (layout.ResultCode, error) {
+		result, err := n.Load(loadCtx)
+		if err == nil && result == layout.LoadPreservedMissing {
+			return layout.EffectAlreadySatisfied, nil
+		}
+		return result, err
+	})
+	apply.EncounterNode().Apply[loadObserver]("Observe", func(n loadObserver) error {
+		_, err := n.Observe(loadCtx)
+		return err
+	})
+	return t.Run(target, apply)
+}
