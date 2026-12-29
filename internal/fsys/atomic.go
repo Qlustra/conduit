@@ -1,11 +1,14 @@
 package fsys
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/qlustra/conduit/policy"
 )
@@ -67,6 +70,107 @@ func WriteFile(path string, data []byte, opts WriteOptions) (err error) {
 		return err
 	}
 	return staged.cleanupDir()
+}
+
+// ReplaceSymlink creates or replaces a symlink at path pointing to target,
+// honoring opts.Safety, opts.Mode (WriteDirect or WriteAtomicReplace), and
+// opts.TempPlacement. Under WriteAtomicReplace, an existing symlink is replaced
+// via a staged temp symlink + os.Rename without removing the prior link first.
+func ReplaceSymlink(path, target string, opts WriteOptions) error {
+	if err := ValidateWriteOptions(opts); err != nil {
+		return err
+	}
+	if target == "" {
+		return fmt.Errorf("invalid link target: target must not be empty")
+	}
+	if strings.ContainsRune(target, 0) {
+		return fmt.Errorf("invalid link target %q: target must not contain NUL bytes", target)
+	}
+	if _, err := Inspect(path, KindLink, opts.Safety); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), opts.DirMode); err != nil {
+		return err
+	}
+	if opts.Mode == policy.WriteDirect {
+		info, err := os.Lstat(path)
+		if err == nil {
+			if !KindLink.Matches(info.Mode()) {
+				return fmt.Errorf("path %s is not a symlink", path)
+			}
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return os.Symlink(target, path)
+	}
+
+	staged, err := stageAtomicSymlink(path, target, opts)
+	if err != nil {
+		return err
+	}
+	if renameErr := os.Rename(staged.path, path); renameErr != nil {
+		err := atomicReplaceError(path, staged.path, renameErr)
+		if cleanupErr := staged.cleanup(); cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
+		}
+		return err
+	}
+	return staged.cleanupDir()
+}
+
+func stageAtomicSymlink(destPath, target string, opts WriteOptions) (stagedTemp, error) {
+	switch opts.TempPlacement {
+	case policy.TempSystem:
+		return createPrivateStageSymlink("", target)
+	case policy.TempDir:
+		if opts.TempDir == "" {
+			return stagedTemp{}, fmt.Errorf("atomic write temp directory is required when TempFilePlacement is TempDir")
+		}
+		if _, err := Inspect(opts.TempDir, KindDir, opts.Safety); err != nil {
+			return stagedTemp{}, err
+		}
+		if err := os.MkdirAll(opts.TempDir, opts.DirMode); err != nil {
+			return stagedTemp{}, err
+		}
+		return createPrivateStageSymlink(opts.TempDir, target)
+	case policy.TempAdjacent:
+		dir := filepath.Dir(destPath)
+		for range 16 {
+			var rnd [8]byte
+			if _, err := rand.Read(rnd[:]); err != nil {
+				return stagedTemp{}, err
+			}
+			candidate := filepath.Join(dir, ".conduit-link-"+hex.EncodeToString(rnd[:]))
+			err := os.Symlink(target, candidate)
+			if err == nil {
+				return stagedTemp{path: candidate}, nil
+			}
+			if !errors.Is(err, os.ErrExist) {
+				return stagedTemp{}, err
+			}
+		}
+		return stagedTemp{}, fmt.Errorf("create adjacent temporary symlink in %s: %w", dir, os.ErrExist)
+	default:
+		return stagedTemp{}, opts.TempPlacement.Validate()
+	}
+}
+
+func createPrivateStageSymlink(parent, target string) (stagedTemp, error) {
+	stageDir, err := os.MkdirTemp(parent, "conduit-stage-")
+	if err != nil {
+		return stagedTemp{}, err
+	}
+	linkPath := filepath.Join(stageDir, "link")
+	if err := os.Symlink(target, linkPath); err != nil {
+		if rmErr := os.Remove(stageDir); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove temporary staging dir %s: %w", stageDir, rmErr))
+		}
+		return stagedTemp{}, err
+	}
+	return stagedTemp{path: linkPath, stageDir: stageDir}, nil
 }
 
 // CreateFileOnly writes data to path only when no entry exists there.

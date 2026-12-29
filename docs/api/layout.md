@@ -446,6 +446,7 @@ Notable behavior:
 - `Load` succeeds for dangling symlinks because `os.Readlink` returns the raw target string
 - `Observe` and `Load` fail when the path exists but is not a symlink
 - `Save` manages only the symlink entry at `Path()` and its parent directory
+- `Save` honors `Context.WritePolicy` and, under `policy.WriteAtomicReplace`, stages a temporary symlink according to `Context.TempFilePlacement` and `Context.TempDir` before replacing `Path()` atomically via rename
 - Local Ensure preserves an existing link. A missing link requires a cached target or returns `ErrEnsureNoTarget`;
   a dangling target is valid, and Ensure never creates the referent. The result-bearing hook does not invoke Seed or report.
 

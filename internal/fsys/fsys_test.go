@@ -480,3 +480,106 @@ func TestValidateChildNameAndDeclaredRelativePath(t *testing.T) {
 		t.Fatalf("ValidateDeclaredRelativePath(valid) = %v", err)
 	}
 }
+
+func TestReplaceSymlinkDirectAndAtomic(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		mode      policy.Write
+		placement policy.TempPlacement
+	}{
+		{"direct", policy.WriteDirect, policy.TempSystem},
+		{"atomic-adjacent", policy.WriteAtomicReplace, policy.TempAdjacent},
+		{"atomic-tempdir", policy.WriteAtomicReplace, policy.TempDir},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			tempDir := filepath.Join(root, "tmp")
+			if err := os.Mkdir(tempDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			linkPath := filepath.Join(root, "nested", "current")
+			opts := WriteOptions{
+				DirMode:       0o755,
+				FileMode:      0o644,
+				Safety:        policy.RejectSymlinkParents,
+				Mode:          tc.mode,
+				TempPlacement: tc.placement,
+				TempDir:       tempDir,
+			}
+
+			// Create new symlink.
+			if err := ReplaceSymlink(linkPath, "v1", opts); err != nil {
+				t.Fatalf("ReplaceSymlink(create) error = %v", err)
+			}
+			if got, err := os.Readlink(linkPath); err != nil || got != "v1" {
+				t.Fatalf("Readlink after create = %q, %v", got, err)
+			}
+
+			// Replace existing symlink.
+			if err := ReplaceSymlink(linkPath, "v2", opts); err != nil {
+				t.Fatalf("ReplaceSymlink(replace) error = %v", err)
+			}
+			if got, err := os.Readlink(linkPath); err != nil || got != "v2" {
+				t.Fatalf("Readlink after replace = %q, %v", got, err)
+			}
+
+			// No leftover staging entries in parent dir or tempDir.
+			entries, err := os.ReadDir(filepath.Dir(linkPath))
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("parent entries = %v, %v; want only link", entries, err)
+			}
+			tmpEntries, err := os.ReadDir(tempDir)
+			if err != nil || len(tmpEntries) != 0 {
+				t.Fatalf("tempDir entries = %v, %v; want empty", tmpEntries, err)
+			}
+		})
+	}
+}
+
+func TestReplaceSymlinkAtomicCrossDevicePreservesExisting(t *testing.T) {
+	probe, err := os.CreateTemp("/dev/shm", "conduit-link-probe-")
+	if err != nil {
+		t.Skipf("cross-device fixture unavailable: %v", err)
+	}
+	probePath := probe.Name()
+	probe.Close()
+	defer os.Remove(probePath)
+
+	dir := t.TempDir()
+	probeLink := filepath.Join(dir, "probe")
+	if err := os.Link(probePath, probeLink); err == nil {
+		os.Remove(probeLink)
+		t.Skip("fixture is on the same filesystem")
+	} else if !errors.Is(err, syscall.EXDEV) {
+		t.Skipf("cross-device fixture unsupported: %v", err)
+	}
+
+	tempDir, err := os.MkdirTemp("/dev/shm", "conduit-link-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tempDir) })
+
+	linkPath := filepath.Join(dir, "current")
+	if err := os.Symlink("v1", linkPath); err != nil {
+		t.Fatal(err)
+	}
+	opts := WriteOptions{
+		DirMode:       0o755,
+		FileMode:      0o644,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteAtomicReplace,
+		TempPlacement: policy.TempDir,
+		TempDir:       tempDir,
+	}
+	if err := ReplaceSymlink(linkPath, "v2", opts); !errors.Is(err, syscall.EXDEV) {
+		t.Fatalf("ReplaceSymlink(EXDEV) = %v, want EXDEV", err)
+	}
+	if got, err := os.Readlink(linkPath); err != nil || got != "v1" {
+		t.Fatalf("existing symlink lost after EXDEV: %q, %v", got, err)
+	}
+	entries, err := os.ReadDir(tempDir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("leftover staging entries after EXDEV: %v, %v", entries, err)
+	}
+}

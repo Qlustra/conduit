@@ -575,3 +575,48 @@ func TestLinkSaveInvalidTargetPreservesExistingSymlink(t *testing.T) {
 		t.Fatalf("EnsureWithResult(\"\") created parent dir: %v", err)
 	}
 }
+
+func TestLinkSaveHonorsAtomicWritePolicy(t *testing.T) {
+	base := t.TempDir()
+	tempDir := filepath.Join(base, "staging")
+	if err := os.Mkdir(tempDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(base, "current")
+	if err := os.Symlink("v1", linkPath); err != nil {
+		t.Fatal(err)
+	}
+
+	link := NewLink(linkPath)
+	obs, err := link.Observe(DefaultContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := link.AcceptBaseline(obs); err != nil {
+		t.Fatal(err)
+	}
+	link.SetTarget("v2")
+
+	ctx := DefaultContext
+	ctx.WritePolicy = policy.WriteAtomicReplace
+	ctx.TempFilePlacement = policy.TempDir
+	ctx.TempDir = NewDir(tempDir)
+
+	if result, err := link.Save(ctx); err != nil || result != EffectApplied {
+		t.Fatalf("Save(WriteAtomicReplace) = %v, %v; want EffectApplied, nil", result, err)
+	}
+	if got, err := os.Readlink(linkPath); err != nil || got != "v2" {
+		t.Fatalf("Readlink() = %q, %v; want v2", got, err)
+	}
+	if entries, err := os.ReadDir(tempDir); err != nil || len(entries) != 0 {
+		t.Fatalf("staging dir leftover entries = %v, %v", entries, err)
+	}
+
+	// Invalid WritePolicy fails on Save.
+	link.SetTarget("v3")
+	bad := DefaultContext
+	bad.WritePolicy = 0
+	if result, err := link.Save(bad); result != EffectFailed || err == nil {
+		t.Fatalf("Save(WritePolicy=0) = %v, %v; want EffectFailed, error", result, err)
+	}
+}

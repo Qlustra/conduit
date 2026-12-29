@@ -321,25 +321,6 @@ func validateLinkTarget(target string) error {
 	return nil
 }
 
-func (l Link) replace(target string) error {
-	if err := validateLinkTarget(target); err != nil {
-		return err
-	}
-	info, err := os.Lstat(l.Path())
-	if err == nil {
-		if info.Mode()&os.ModeSymlink == 0 {
-			return fmt.Errorf("path %s is not a symlink", l.Path())
-		}
-		if err := os.Remove(l.Path()); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-
-	return os.Symlink(target, l.Path())
-}
-
 func (Link) ensureKind() policy.Ensure { return policy.EnsureStateful }
 
 // Ensure creates a missing link from its cached target without invoking Seed.
@@ -454,16 +435,10 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 	if err != nil || result != EffectApplied {
 		return result, err
 	}
-	if err := guardPathMutation(l.Path(), ctx.pathSafetyPolicy(), expectLink); err != nil {
+	if err := validateWritePolicies(ctx); err != nil {
 		return EffectFailed, err
 	}
-	if err := validateLinkTarget(*l.target); err != nil {
-		return EffectFailed, err
-	}
-	if err := os.MkdirAll(filepath.Dir(l.path), ctx.DirMode); err != nil {
-		return EffectFailed, err
-	}
-	if err := l.replace(*l.target); err != nil {
+	if err := fsys.ReplaceSymlink(l.Path(), *l.target, ctx.writeOptions()); err != nil {
 		return EffectFailed, err
 	}
 	post, err := l.Observe(ctx)

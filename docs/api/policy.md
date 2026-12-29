@@ -24,10 +24,10 @@ Controls how filesystem operations treat symlinks encountered while resolving pa
 type Write uint8
 ```
 
-Controls how file writes replace destination content.
+Controls how file and symlink writes replace destination entries.
 
-- `WriteDirect`: write the destination path directly
-- `WriteAtomicReplace`: stage data in a temporary file, then atomically replace the destination when the filesystem supports it
+- `WriteDirect`: write or replace the destination path directly
+- `WriteAtomicReplace`: stage a temporary file or symlink, then atomically replace the destination when the filesystem supports it
 - `Validate() error`: rejects unspecified and unknown selections
 
 ### `TempPlacement`
