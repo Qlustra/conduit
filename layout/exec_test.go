@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/qlustra/conduit/policy"
 )
 
 func TestExecEnsureAppliesExecutableMode(t *testing.T) {
@@ -104,5 +106,63 @@ func TestExecRunRejectsInvalidConfiguration(t *testing.T) {
 	err := execFile.Run(context.Background(), RunOptions{Interpreter: []string{""}})
 	if !errors.Is(err, errExecInterpreterEmpty) {
 		t.Fatalf("Run(empty interpreter) error = %v, want %v", err, errExecInterpreterEmpty)
+	}
+}
+
+func TestExecCommandNormalizesBareAndDashRelativePaths(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "hook.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf ok\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dashScript := filepath.Join(dir, "-c")
+	if err := os.WriteFile(dashScript, []byte("printf dash-file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bare relative path must be prefixed with ./ so os/exec never searches $PATH.
+	cmd := NewExec("hook.sh").Command(context.Background(), RunOptions{Dir: dir})
+	if cmd.Err != nil {
+		t.Fatalf("Command(hook.sh) err = %v", cmd.Err)
+	}
+	wantRel := "." + string(filepath.Separator) + "hook.sh"
+	if cmd.Path != wantRel {
+		t.Fatalf("cmd.Path = %q, want %q", cmd.Path, wantRel)
+	}
+	out, err := NewExec("hook.sh").Output(context.Background(), RunOptions{Dir: dir})
+	if err != nil || string(out) != "ok" {
+		t.Fatalf("Output(hook.sh) = %q, %v; want ok, nil", string(out), err)
+	}
+
+	// Dash-prefixed relative path under an interpreter must be prefixed with ./
+	// so the interpreter executes the file instead of parsing it as a flag.
+	out, err = NewExec("-c").Output(context.Background(), RunOptions{
+		Dir:         dir,
+		Interpreter: []string{"sh"},
+		Args:        []string{"echo INJECTED"},
+	})
+	if err != nil || string(out) != "dash-file" {
+		t.Fatalf("Output(-c with sh) = %q, %v; want dash-file, nil", string(out), err)
+	}
+
+	// Dash-prefixed nested relative path must also be prefixed with ./.
+	nested := NewExec(filepath.Join("-dir", "run.sh")).Command(context.Background(), RunOptions{
+		Interpreter: []string{"sh"},
+	})
+	wantNested := "." + string(filepath.Separator) + filepath.Join("-dir", "run.sh")
+	if len(nested.Args) < 2 || nested.Args[1] != wantNested {
+		t.Fatalf("nested interpreter args = %q, want arg[1]=%q", nested.Args, wantNested)
+	}
+}
+
+func TestExecValidateRequiresPathPolicyEvenWhenEmpty(t *testing.T) {
+	var empty Exec
+	for _, safety := range []policy.PathSafety{0, 99} {
+		if err := empty.Validate(ValidateOptions{PathSafetyPolicy: safety}); err == nil {
+			t.Fatalf("empty Exec.Validate accepted invalid policy %d", safety)
+		}
+	}
+	if err := empty.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}); err != nil {
+		t.Fatalf("empty Exec.Validate rejected valid policy: %v", err)
 	}
 }

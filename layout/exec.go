@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/policy"
@@ -98,6 +100,7 @@ func (e Exec) command(ctx context.Context, opts RunOptions) (*exec.Cmd, error) {
 		return nil, errExecPathEmpty
 	}
 
+	target := execTargetPath(e.Path())
 	var cmd *exec.Cmd
 
 	if len(opts.Interpreter) > 0 {
@@ -106,11 +109,11 @@ func (e Exec) command(ctx context.Context, opts RunOptions) (*exec.Cmd, error) {
 		}
 		argv := make([]string, 0, len(opts.Interpreter)+1+len(opts.Args))
 		argv = append(argv, opts.Interpreter...)
-		argv = append(argv, e.Path())
+		argv = append(argv, target)
 		argv = append(argv, opts.Args...)
 		cmd = exec.CommandContext(ctx, argv[0], argv[1:]...)
 	} else {
-		cmd = exec.CommandContext(ctx, e.Path(), opts.Args...)
+		cmd = exec.CommandContext(ctx, target, opts.Args...)
 	}
 
 	if opts.Dir != "" {
@@ -172,11 +175,25 @@ func (e Exec) executableMode(ctx Context) os.FileMode {
 	return mode
 }
 
+func execTargetPath(p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	hasSep := strings.ContainsRune(p, filepath.Separator) || strings.ContainsRune(p, '/')
+	if !hasSep || strings.HasPrefix(p, "-") {
+		return "." + string(filepath.Separator) + p
+	}
+	return p
+}
+
 // Validate
 
 // Validate reports an error when Path exists but is not an executable regular
 // file, or when validation policy rejects the path shape.
 func (e Exec) Validate(opts ValidateOptions) error {
+	if err := opts.PathSafetyPolicy.Validate(); err != nil {
+		return err
+	}
 	if e.Path() == "" {
 		return nil
 	}
