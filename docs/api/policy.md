@@ -153,8 +153,9 @@ type SaveExisting uint8
 
 Selects how `Save` treats existing entries on disk.
 
-- `SaveExistingPreserve`
-- `SaveExistingOverwrite`
+- `SaveExistingPreserve`: never overwrite an existing entry
+- `SaveExistingRequireBaseline`: overwrite an existing entry only when an accepted baseline aligns (unbaselined existing entries route through `ConflictPolicy` as `Unverifiable`)
+- `SaveExistingOverwrite`: allow overwriting an existing entry even without an established baseline (`ConflictPolicy` still guards against drift when a baseline is present)
 - Method: `Validate() error`
 
 ### `RefreshStale`

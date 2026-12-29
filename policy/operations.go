@@ -76,7 +76,18 @@ func (p LoadUnaccounted) Validate() error {
 type SaveExisting uint8
 
 const (
+	// SaveExistingPreserve never overwrites an existing entry on disk.
 	SaveExistingPreserve SaveExisting = iota + 1
+
+	// SaveExistingRequireBaseline allows overwriting an existing entry only when
+	// a protective baseline has been established and aligns with disk; when no
+	// baseline exists (DiskUnknown), Save routes through ConflictPolicy as
+	// Unverifiable.
+	SaveExistingRequireBaseline
+
+	// SaveExistingOverwrite allows overwriting an existing entry even without an
+	// established baseline; when a baseline is present, ConflictPolicy still
+	// guards against drift.
 	SaveExistingOverwrite
 )
 

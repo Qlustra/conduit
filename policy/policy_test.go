@@ -74,4 +74,14 @@ func TestPolicyValidators(t *testing.T) {
 	if err := Conflict(0).Validate(); err == nil {
 		t.Fatal("Conflict(0).Validate() = nil")
 	}
+	for _, valid := range []SaveExisting{SaveExistingPreserve, SaveExistingRequireBaseline, SaveExistingOverwrite} {
+		if err := valid.Validate(); err != nil {
+			t.Fatalf("SaveExisting(%d).Validate() = %v", valid, err)
+		}
+	}
+	for _, bad := range []SaveExisting{0, 99} {
+		if err := bad.Validate(); err == nil {
+			t.Fatalf("SaveExisting(%d).Validate() = nil", bad)
+		}
+	}
 }

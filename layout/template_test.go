@@ -96,6 +96,9 @@ func TestTextTemplateLoadAndSyncMirrorFormatBehavior(t *testing.T) {
 		t.Fatalf("MemoryState() after Load = %v, want %v", got, MemoryLoaded)
 	}
 
+	if err := f.AcceptBaseline(f.Observation()); err != nil {
+		t.Fatalf("AcceptBaseline() error = %v", err)
+	}
 	f.Set("memory")
 	if _, err := f.Save(DefaultContext); err != nil {
 		t.Fatalf("Sync() error = %v", err)

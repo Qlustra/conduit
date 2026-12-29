@@ -74,6 +74,9 @@ func TestEnvFileLoadAcceptsRelaxedSyntaxAndNormalizesOnSave(t *testing.T) {
 		t.Fatalf("MustGet()[\"FOO\"] = %q, want %q", got["FOO"], "bar")
 	}
 
+	if err := f.AcceptBaseline(f.Observation()); err != nil {
+		t.Fatalf("AcceptBaseline() error = %v", err)
+	}
 	if _, err := f.Save(layout.DefaultContext); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}

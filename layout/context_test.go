@@ -33,7 +33,7 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 			}
 		})
 	}
-	if c.ObservationPolicy != policy.ObserveAll || c.ConflictPolicy != policy.ConflictFail || c.RefreshStalePolicy != policy.RefreshStaleMark || c.RefreshContentPolicy != policy.RefreshContentOff || c.LoadStalePolicy != policy.LoadStaleIgnore || c.LoadUnaccountedPolicy != policy.LoadUnaccountedIgnore || c.SaveExistingPolicy != policy.SaveExistingOverwrite || c.TempFilePlacement != policy.TempSystem {
+	if c.ObservationPolicy != policy.ObserveAll || c.ConflictPolicy != policy.ConflictFail || c.RefreshStalePolicy != policy.RefreshStaleMark || c.RefreshContentPolicy != policy.RefreshContentOff || c.LoadStalePolicy != policy.LoadStaleIgnore || c.LoadUnaccountedPolicy != policy.LoadUnaccountedIgnore || c.SaveExistingPolicy != policy.SaveExistingRequireBaseline || c.TempFilePlacement != policy.TempSystem {
 		t.Fatal("incorrect default profile")
 	}
 	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave, OpRender, OpSeed, OpClear, OpEmpty, OpReset} {

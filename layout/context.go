@@ -39,7 +39,7 @@ var DefaultContext = Context{
 	RefreshContentPolicy:  policy.RefreshContentOff,
 	LoadStalePolicy:       policy.LoadStaleIgnore,
 	LoadUnaccountedPolicy: policy.LoadUnaccountedIgnore,
-	SaveExistingPolicy:    policy.SaveExistingOverwrite,
+	SaveExistingPolicy:    policy.SaveExistingRequireBaseline,
 	DirMode:               0o755,
 	FileMode:              0o644,
 	ExecMode:              0o755,

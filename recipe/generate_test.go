@@ -212,14 +212,22 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 		t.Fatalf("scoped Generate: summary=%q index=%q", string(gotSum), string(gotIdx))
 	}
 
-	// 6. Corrupted auto-generated file on a fresh struct is cleanly overwritten (not crashed in PhaseLoad),
-	//    while malformed user input fails PhaseLoad.
+	// 6. Fresh struct with DefaultContext (SaveExistingRequireBaseline) refuses
+	//    to blindly overwrite an existing divergent auto-generated file without
+	//    a baseline, while explicit SaveExistingOverwrite (or Force) regenerates
+	//    it cleanly. Malformed user input still fails PhaseLoad.
 	var fresh genLayout
 	if err := conduit.ComposeLayout(root, &fresh); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(fresh.Summary.Path(), []byte("corrupted\x00bytes"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if out, err = recipe.Generate(&fresh, recipe.GenerateOptions[genLayout]{
+		Context: layout.DefaultContext,
+		Prepare: prep,
+	}); err == nil || out.FailedPhase != recipe.PhaseSave {
+		t.Fatalf("fresh Generate with DefaultContext over unbaselined file: out=%+v err=%v, want PhaseSave error", out, err)
 	}
 	ctxOverwrite := layout.DefaultContext
 	ctxOverwrite.SaveExistingPolicy = policy.SaveExistingOverwrite

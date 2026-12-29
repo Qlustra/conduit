@@ -122,7 +122,10 @@ func saveMutationAllowed(ctx Context, path string, baseline, fresh Observation) 
 		return EffectPreservedPolicy, nil
 	}
 	if baseline.disk == DiskUnknown {
-		return EffectApplied, nil
+		if fresh.disk == DiskMissing || ctx.SaveExistingPolicy == policy.SaveExistingOverwrite {
+			return EffectApplied, nil
+		}
+		return saveConflict(path, ctx.ConflictPolicy, Unverifiable)
 	}
 	alignment, err := CompareObservations(baseline, fresh, ctx.ObservationPolicy)
 	if err != nil {

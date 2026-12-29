@@ -173,8 +173,28 @@ func TestSavePreserveAndFirstFailure(t *testing.T) {
 	if f.Baseline().DiskState() != DiskUnknown {
 		t.Fatal("failure initialized baseline")
 	}
-	if _, err := f.Save(DefaultContext); err != nil {
-		t.Fatal(err)
+	// DefaultContext uses SaveExistingRequireBaseline + ConflictFail, so an
+	// unbaselined existing file is rejected as unverifiable.
+	if result, err := f.Save(DefaultContext); result != EffectFailed || !errors.Is(err, ErrSaveConflict) || !errors.Is(err, ErrSaveUnverifiable) {
+		t.Fatalf("unbaselined Save(DefaultContext) = %v, %v; want ErrSaveUnverifiable", result, err)
+	}
+	if f.Baseline().DiskState() != DiskUnknown {
+		t.Fatal("unverifiable rejection initialized baseline")
+	}
+	// PreferDiskState preserves unbaselined existing file as EffectPreservedUnverifiable.
+	preferDisk := DefaultContext
+	preferDisk.ConflictPolicy = policy.ConflictPreferDiskState
+	if result, err := f.Save(preferDisk); err != nil || result != EffectPreservedUnverifiable {
+		t.Fatalf("unbaselined Save(PreferDiskState) = %v, %v; want EffectPreservedUnverifiable", result, err)
+	}
+	// Explicit SaveExistingOverwrite overwrites unbaselined existing file and establishes baseline.
+	overwrite := DefaultContext
+	overwrite.SaveExistingPolicy = policy.SaveExistingOverwrite
+	if result, err := f.Save(overwrite); err != nil || result != EffectApplied {
+		t.Fatalf("unbaselined Save(SaveExistingOverwrite) = %v, %v; want EffectApplied", result, err)
+	}
+	if f.Baseline().DiskState() != DiskPresent {
+		t.Fatal("SaveExistingOverwrite did not establish baseline")
 	}
 }
 

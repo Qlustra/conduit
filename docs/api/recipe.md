@@ -100,7 +100,8 @@ Recomputes and persists generatable leaf nodes without scaffolding unrelated dir
 
 - **Default:** loads authoritative inputs (untagged + existing `seeded`; skips decoding existing `auto-generated` files so corrupted generated outputs can be cleanly regenerated), seeds missing defaults, runs optional `Prepare`, renders, validates, ensures missing `seeded` nodes (preserving existing ones), and saves `auto-generated` nodes under `ConflictPolicy`.
 - **`ResetSeeded: true`:** clears, re-seeds/re-renders, and overwrites existing saveable `seeded` nodes in addition to `auto-generated` nodes (and ensures missing bare seeded files). Untagged user-managed files are still never written.
-- **`Force: true`:** overrides the Save phase with `policy.ConflictPreferMemoryState` and `policy.SaveExistingOverwrite`.
+- **`Force: true`:** overrides the Save phase with `policy.ConflictPreferMemoryState` and `policy.SaveExistingOverwrite` (overriding both baseline conflicts and unbaselined existing outputs).
+- **Fresh structs without a baseline:** with `layout.DefaultContext` (`SaveExistingRequireBaseline` + `ConflictFail`), existing divergent `auto-generated` files on disk are rejected as unverifiable unless the caller establishes a baseline, sets `policy.SaveExistingOverwrite`, or passes `Force: true`.
 - **`DryRun: true`:** runs `Load`, `Seed`, `Prepare`, `Render`, and `Validate` in memory without performing any `Ensure` or `Save` disk writes.
 
 `Generate` composes orthogonally with `Context.Scope` (use `GenerateContexts.Load` if inputs live outside the generated scope).

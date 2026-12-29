@@ -191,7 +191,7 @@ ctx := layout.Context{
 	ExecMode:           0o755,
 	EnsurePolicy:       policy.EnsureAll,
 	ObservationPolicy:  policy.ObserveAll,
-	SaveExistingPolicy: policy.SaveExistingOverwrite,
+	SaveExistingPolicy: policy.SaveExistingRequireBaseline,
 	ConflictPolicy:     policy.ConflictFail,
 	PathSafetyPolicy:   policy.RejectSymlinkParents,
 	WritePolicy:        policy.WriteDirect,
