@@ -1,11 +1,13 @@
 package layout
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/qlustra/conduit/internal/cache"
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
 	"github.com/qlustra/conduit/internal/fsys"
@@ -18,7 +20,7 @@ import (
 // types.
 type Node interface {
 	Path() string
-	Exists() bool
+	Exists(ctx Context) (bool, error)
 }
 
 // Pather is the minimal contract for values that expose a filesystem path.
@@ -44,9 +46,15 @@ func (n node) Base() string {
 	return filepath.Base(n.path)
 }
 
-// Stat returns os.Stat for the node path.
-func (f node) Stat() (os.FileInfo, error) {
-	return os.Stat(f.Path())
+func (n node) stat(ctx Context, kind expectedNodeKind) (os.FileInfo, error) {
+	entry, err := fsys.Inspect(n.Path(), kind, ctx.pathSafetyPolicy())
+	if err != nil {
+		return nil, err
+	}
+	if !entry.Present {
+		return nil, &os.PathError{Op: "lstat", Path: n.Path(), Err: os.ErrNotExist}
+	}
+	return entry.Info, nil
 }
 
 // Stem returns the final path element without its final extension.
@@ -180,10 +188,20 @@ func (n node) JoinRelPathTo(target string, parts ...string) (string, error) {
 	return filepath.Join(append([]string{rel}, parts...)...), nil
 }
 
-// Exists reports whether a filesystem entry currently exists at Path.
-func (n node) Exists() bool {
-	_, err := os.Stat(n.Path())
-	return err == nil
+// Exists reports whether a filesystem entry currently exists at Path under
+// ctx.PathSafetyPolicy. It uses os.Lstat and does not validate entry kind.
+func (n node) Exists(ctx Context) (bool, error) {
+	if err := guardPathParents(n.Path(), ctx.pathSafetyPolicy()); err != nil {
+		return false, err
+	}
+	_, err := os.Lstat(n.Path())
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
 }
 
 func (n node) chown(uid int, gid int, ctx Context, kind expectedNodeKind) error {
@@ -204,10 +222,18 @@ func (f node) chmod(mode os.FileMode, ctx Context, kind expectedNodeKind) error 
 // Compose
 
 // ComposePath binds the handle to path and resets composition metadata.
+// An empty path leaves the handle unbound rather than normalizing to ".".
 func (n *node) ComposePath(path string) {
 	n.observationState = observationState{}
 	n.compositionAnchor = compositionAnchor{}
-	n.path = filepath.Clean(path)
+	n.path = cleanBoundPath(path)
+}
+
+func cleanBoundPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	return filepath.Clean(path)
 }
 
 type observationState struct{ current Observation }
@@ -249,6 +275,7 @@ type (
 	linkSlotRole   = carrier.LinkSlotRole
 
 	compositionAnchor  = binding.Anchor
+	memoryGuard        = cache.Guard
 	memberStore[T any] = carrier.MemberStore[T]
 )
 

@@ -4,11 +4,7 @@ github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdD
 github.com/pelletier/go-toml/v2 v2.4.3/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/qlustra/intel v1.0.0 h1:RhJr4PogbQWCgbm8twYMkoB3toQoKjkGbHCUOK7pDDQ=
 github.com/qlustra/intel v1.0.0/go.mod h1:k71HR79jtkUehRByJ39KrNEGOtobBISAzeN5TIIYIz0=
-github.com/qlustra/sail v1.0.0 h1:bd3g0rWAufd4Ppi2MmCYPDhBCikwkLsY4Or658VNGyg=
-github.com/qlustra/sail v1.0.0/go.mod h1:4mMLm0VV0u7R73DJGM7xwTtAl2Z/TYtA4ObhnXTHmQ4=
 github.com/qlustra/sail v1.1.0 h1:g44zgXvJVhPWr9B2Q98f2BxtyMAeHutuYt52QoiJM9U=
 github.com/qlustra/sail v1.1.0/go.mod h1:4mMLm0VV0u7R73DJGM7xwTtAl2Z/TYtA4ObhnXTHmQ4=
-gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
-gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
-gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
-gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=

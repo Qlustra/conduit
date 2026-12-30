@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/policy"
@@ -39,18 +41,22 @@ func (e Exec) Ensure(ctx Context) error {
 	return e.EnsureExecutable(ctx)
 }
 
-// EnsureExecutable creates the file if needed and applies executable mode.
-//
-// When ctx.ExecMode is zero, FileMode is used with execute bits added.
+// EnsureExecutable creates the file if needed and ensures executable
+// permissions. Newly created files receive ctx.ExecMode (or ctx.FileMode with
+// execute bits derived from its read bits when ExecMode is zero). Existing
+// already-executable files retain their permissions; existing non-executable
+// files preserve their read/write permissions and gain execute bits only for
+// principals that already have read access and are permitted by the target
+// executable mode (falling back to owner execute when none match).
 func (e Exec) EnsureExecutable(ctx Context) error {
 	_, err := e.EnsureWithResult(ctx)
 	return err
 }
 
 // IsExecutable reports whether Path currently points to an executable regular
-// file.
-func (e Exec) IsExecutable() bool {
-	return e.File.IsExecutable()
+// file under ctx.PathSafetyPolicy.
+func (e Exec) IsExecutable(ctx Context) (bool, error) {
+	return e.File.IsExecutable(ctx)
 }
 
 // RunOptions configures process execution for Exec helpers.
@@ -76,6 +82,19 @@ type RunOptions struct {
 	// Interpreter, when set, runs the managed file as an argument to the named
 	// interpreter command.
 	Interpreter []string
+
+	// PathSafetyPolicy controls whether execution rejects symlink parents during
+	// pre-execution inspection. Zero is unspecified and is rejected; use
+	// DefaultRunOptions() for safe defaults.
+	PathSafetyPolicy policy.PathSafety
+}
+
+// DefaultRunOptions returns a fresh RunOptions configured with
+// policy.RejectSymlinkParents.
+func DefaultRunOptions() RunOptions {
+	return RunOptions{
+		PathSafetyPolicy: policy.RejectSymlinkParents,
+	}
 }
 
 // Command builds an exec.Cmd for the managed file.
@@ -97,7 +116,15 @@ func (e Exec) command(ctx context.Context, opts RunOptions) (*exec.Cmd, error) {
 	if e.Path() == "" {
 		return nil, errExecPathEmpty
 	}
+	inspectPath := e.Path()
+	if !filepath.IsAbs(inspectPath) && opts.Dir != "" {
+		inspectPath = filepath.Join(opts.Dir, inspectPath)
+	}
+	if _, err := fsys.Inspect(inspectPath, expectFile, opts.PathSafetyPolicy); err != nil {
+		return nil, err
+	}
 
+	target := execTargetPath(e.Path())
 	var cmd *exec.Cmd
 
 	if len(opts.Interpreter) > 0 {
@@ -106,11 +133,11 @@ func (e Exec) command(ctx context.Context, opts RunOptions) (*exec.Cmd, error) {
 		}
 		argv := make([]string, 0, len(opts.Interpreter)+1+len(opts.Args))
 		argv = append(argv, opts.Interpreter...)
-		argv = append(argv, e.Path())
+		argv = append(argv, target)
 		argv = append(argv, opts.Args...)
 		cmd = exec.CommandContext(ctx, argv[0], argv[1:]...)
 	} else {
-		cmd = exec.CommandContext(ctx, e.Path(), opts.Args...)
+		cmd = exec.CommandContext(ctx, target, opts.Args...)
 	}
 
 	if opts.Dir != "" {
@@ -166,20 +193,43 @@ func (e Exec) executableMode(ctx Context) os.FileMode {
 	if mode == 0 {
 		mode = ctx.FileMode
 	}
+	if mode == 0 {
+		return 0o700
+	}
 	if mode&0o111 == 0 {
-		mode |= 0o111
+		mode |= (mode & 0o444) >> 2
+		if mode&0o111 == 0 {
+			mode |= 0o100
+		}
 	}
 	return mode
 }
 
+func existingExecutableMode(existing, desired os.FileMode) os.FileMode {
+	perm := existing.Perm()
+	execBits := (desired & 0o111) & ((perm & 0o444) >> 2)
+	if execBits == 0 {
+		execBits = 0o100
+	}
+	return perm | execBits
+}
+
+func execTargetPath(p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	hasSep := strings.ContainsRune(p, filepath.Separator) || strings.ContainsRune(p, '/')
+	if !hasSep || strings.HasPrefix(p, "-") {
+		return "." + string(filepath.Separator) + p
+	}
+	return p
+}
+
 // Validate
 
-// Validate reports an error when Path exists but is not an executable regular
-// file, or when validation policy rejects the path shape.
+// Validate reports an error when Path is empty, when Path exists but is not an
+// executable regular file, or when validation policy rejects the path shape.
 func (e Exec) Validate(opts ValidateOptions) error {
-	if e.Path() == "" {
-		return nil
-	}
 	entry, err := fsys.Inspect(e.Path(), expectFile, opts.PathSafetyPolicy)
 	if err != nil || !entry.Present {
 		return err
@@ -204,8 +254,24 @@ func ensureExecutable(e Exec, ctx Context) (ResultCode, error) {
 	if err != nil {
 		return EnsureFailed, err
 	}
-	if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+	if result == EnsureEnsured {
+		if err := os.Chmod(e.Path(), ctx.FileMode); err != nil {
+			return EnsureFailed, err
+		}
+		return result, nil
+	}
+	// Existing file: when not yet executable, preserve existing read/write
+	// permissions and add execute bits only for principals that both already
+	// have read access and are permitted by the target executable mode.
+	entry, err := fsys.Inspect(e.Path(), expectFile, ctx.PathSafetyPolicy)
+	if err != nil {
 		return EnsureFailed, err
+	}
+	if entry.Present && entry.Info.Mode().Perm()&0o111 == 0 {
+		mode := existingExecutableMode(entry.Info.Mode(), ctx.FileMode)
+		if err := os.Chmod(e.Path(), mode); err != nil {
+			return EnsureFailed, err
+		}
 	}
 	return result, nil
 }

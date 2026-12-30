@@ -2,7 +2,7 @@
 
 This page documents the exported `github.com/qlustra/conduit` package.
 
-The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md); scope selectors live in [Scope API](scope.md); higher-level composite procedures live in [Recipe API](recipe.md).
+The root `conduit` package exports only topology composition (`ComposeLayout`) and the 12 deep operations. Configuration (`layout.Context`, `layout.DefaultContext()`), observation, and reporting types (`layout.Report`, `layout.Reporter`, `layout.Entry`, `layout.Operation`, `layout.ResultCode`, `layout.Completion`) live in [Layout API](layout.md); policy value types live in [Policy API](policy.md); scope selectors live in [Scope API](scope.md); higher-level composite procedures live in [Recipe API](recipe.md).
 
 ## Shared Deep-Operation Contract
 

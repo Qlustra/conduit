@@ -20,7 +20,7 @@ func TestDirListReturnsSortedEntries(t *testing.T) {
 		t.Fatalf("os.Mkdir(a) error = %v", err)
 	}
 
-	entries, err := root.List()
+	entries, err := root.List(DefaultContext())
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -51,7 +51,7 @@ func TestDirChangeToChangesWorkingDirectory(t *testing.T) {
 		t.Fatalf("os.MkdirAll() error = %v", err)
 	}
 
-	if err := target.ChangeTo(); err != nil {
+	if err := target.ChangeTo(DefaultContext()); err != nil {
 		t.Fatalf("ChangeTo() error = %v", err)
 	}
 
@@ -77,7 +77,7 @@ func TestDirEmptyRemovesChildrenAndPreservesDirectory(t *testing.T) {
 		t.Fatalf("os.WriteFile(top) error = %v", err)
 	}
 
-	if err := root.Empty(DefaultContext); err != nil {
+	if err := root.Empty(DefaultContext()); err != nil {
 		t.Fatalf("Empty() error = %v", err)
 	}
 
@@ -89,7 +89,7 @@ func TestDirEmptyRemovesChildrenAndPreservesDirectory(t *testing.T) {
 		t.Fatal("root after Empty() is not a directory")
 	}
 
-	entries, err := root.List()
+	entries, err := root.List(DefaultContext())
 	if err != nil {
 		t.Fatalf("List() after Empty() error = %v", err)
 	}
@@ -101,7 +101,7 @@ func TestDirEmptyRemovesChildrenAndPreservesDirectory(t *testing.T) {
 func TestDirEmptyMissingDirectoryIsNoOp(t *testing.T) {
 	root := NewDir(filepath.Join(t.TempDir(), "missing"))
 
-	if err := root.Empty(DefaultContext); err != nil {
+	if err := root.Empty(DefaultContext()); err != nil {
 		t.Fatalf("Empty() on missing dir error = %v", err)
 	}
 }
@@ -113,7 +113,7 @@ func TestDirEmptyRejectsNonDirectoryPath(t *testing.T) {
 	}
 
 	root := NewDir(path)
-	if err := root.Empty(DefaultContext); err == nil {
+	if err := root.Empty(DefaultContext()); err == nil {
 		t.Fatal("Empty() on file path error = nil, want non-nil")
 	}
 }
@@ -133,7 +133,7 @@ func TestDirEmptyRejectsSymlinkRoot(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if err := root.Empty(DefaultContext); err == nil {
+	if err := root.Empty(DefaultContext()); err == nil {
 		t.Fatal("Empty() on symlink root error = nil, want non-nil")
 	}
 
@@ -160,7 +160,7 @@ func TestDirEmptyRemovesSymlinkEntriesWithoutFollowingThem(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if err := root.Empty(DefaultContext); err != nil {
+	if err := root.Empty(DefaultContext()); err != nil {
 		t.Fatalf("Empty() error = %v", err)
 	}
 
@@ -178,7 +178,7 @@ func TestFileTruncateShrinksFile(t *testing.T) {
 	if err := os.WriteFile(file.Path(), []byte("abcdef"), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if err := file.Truncate(3, DefaultContext); err != nil {
+	if err := file.Truncate(3, DefaultContext()); err != nil {
 		t.Fatalf("Truncate(, DefaultContext) error = %v", err)
 	}
 
@@ -210,14 +210,14 @@ func TestFileIsExecutableChecksRegularFiles(t *testing.T) {
 		t.Fatalf("os.Mkdir(dir) error = %v", err)
 	}
 
-	if !execFile.IsExecutable() {
-		t.Fatal("IsExecutable() for executable file = false, want true")
+	if ok, err := execFile.IsExecutable(DefaultContext()); err != nil || !ok {
+		t.Fatalf("IsExecutable() for executable file = %v, %v; want true, nil", ok, err)
 	}
-	if plainFile.IsExecutable() {
-		t.Fatal("IsExecutable() for non-executable file = true, want false")
+	if ok, err := plainFile.IsExecutable(DefaultContext()); err != nil || ok {
+		t.Fatalf("IsExecutable() for non-executable file = %v, %v; want false, nil", ok, err)
 	}
-	if dirHandle.IsExecutable() {
-		t.Fatal("IsExecutable() for directory = true, want false")
+	if ok, err := dirHandle.IsExecutable(DefaultContext()); err != nil || ok {
+		t.Fatalf("IsExecutable() for directory = %v, %v; want false, nil", ok, err)
 	}
 }
 
@@ -237,10 +237,10 @@ func TestFileAndDirChownCallThroughToOS(t *testing.T) {
 		t.Fatalf("os.Mkdir() error = %v", err)
 	}
 
-	if err := file.Chown(-1, -1, DefaultContext); err != nil {
+	if err := file.Chown(-1, -1, DefaultContext()); err != nil {
 		t.Fatalf("File.Chown() error = %v", err)
 	}
-	if err := dir.Chown(-1, -1, DefaultContext); err != nil {
+	if err := dir.Chown(-1, -1, DefaultContext()); err != nil {
 		t.Fatalf("Dir.Chown() error = %v", err)
 	}
 }
@@ -261,7 +261,7 @@ func TestFileChownRejectsSymlinkLeaf(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if err := link.Chown(-1, -1, DefaultContext); err == nil {
+	if err := link.Chown(-1, -1, DefaultContext()); err == nil {
 		t.Fatal("File.Chown() error = nil, want non-nil for symlink leaf")
 	}
 }
@@ -283,7 +283,7 @@ func TestDirChownRejectsSymlinkParentByDefault(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if err := dir.Chown(-1, -1, DefaultContext); err == nil {
+	if err := dir.Chown(-1, -1, DefaultContext()); err == nil {
 		t.Fatal("Dir.Chown() error = nil, want non-nil for symlink parent")
 	}
 }
@@ -305,7 +305,7 @@ func TestDirChownCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	if err := dir.Chown(-1, -1, ctx); err != nil {
@@ -319,7 +319,7 @@ func TestFileStatAndLstatWrapOS(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	stat, err := file.Stat()
+	stat, err := file.Stat(DefaultContext())
 	if err != nil {
 		t.Fatalf("Stat() error = %v", err)
 	}
@@ -342,7 +342,7 @@ func TestFileChmodAndChtimesWrapOS(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	if err := file.Chmod(0o600, DefaultContext); err != nil {
+	if err := file.Chmod(0o600, DefaultContext()); err != nil {
 		t.Fatalf("Chmod() error = %v", err)
 	}
 	info, err := os.Stat(file.Path())
@@ -354,7 +354,7 @@ func TestFileChmodAndChtimesWrapOS(t *testing.T) {
 	}
 
 	mtime := time.Unix(1_700_000_000, 0)
-	if err := file.Chtimes(mtime, mtime, DefaultContext); err != nil {
+	if err := file.Chtimes(mtime, mtime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes() error = %v", err)
 	}
 	info, err = os.Stat(file.Path())
@@ -378,7 +378,7 @@ func TestDirStatOpenAndOpenRoot(t *testing.T) {
 		t.Fatalf("os.WriteFile(outside) error = %v", err)
 	}
 
-	stat, err := dir.Stat()
+	stat, err := dir.Stat(DefaultContext())
 	if err != nil {
 		t.Fatalf("Stat() error = %v", err)
 	}
@@ -393,7 +393,7 @@ func TestDirStatOpenAndOpenRoot(t *testing.T) {
 		t.Fatalf("Lstat().IsDir() = false, want true")
 	}
 
-	handle, err := dir.Open(DefaultContext)
+	handle, err := dir.Open(DefaultContext())
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
@@ -401,7 +401,7 @@ func TestDirStatOpenAndOpenRoot(t *testing.T) {
 		t.Fatalf("Close() error = %v", err)
 	}
 
-	root, err := dir.OpenRoot(DefaultContext)
+	root, err := dir.OpenRoot(DefaultContext())
 	if err != nil {
 		t.Fatalf("OpenRoot() error = %v", err)
 	}
@@ -425,7 +425,7 @@ func TestDirChmodAndChtimesWrapOS(t *testing.T) {
 		t.Fatalf("os.MkdirAll() error = %v", err)
 	}
 
-	if err := dir.Chmod(0o700, DefaultContext); err != nil {
+	if err := dir.Chmod(0o700, DefaultContext()); err != nil {
 		t.Fatalf("Chmod() error = %v", err)
 	}
 	info, err := os.Stat(dir.Path())
@@ -437,7 +437,7 @@ func TestDirChmodAndChtimesWrapOS(t *testing.T) {
 	}
 
 	mtime := time.Unix(1_700_000_001, 0)
-	if err := dir.Chtimes(mtime, mtime, DefaultContext); err != nil {
+	if err := dir.Chtimes(mtime, mtime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes() error = %v", err)
 	}
 	info, err = os.Stat(dir.Path())
@@ -461,7 +461,7 @@ func TestLinkLstatAndReadlinkWrapOS(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	info, err := link.Stat()
+	info, err := link.Stat(DefaultContext())
 	if err != nil {
 		t.Fatalf("Lstat() error = %v", err)
 	}
@@ -469,7 +469,7 @@ func TestLinkLstatAndReadlinkWrapOS(t *testing.T) {
 		t.Fatalf("Lstat().Mode() = %v, want symlink", info.Mode())
 	}
 
-	got, err := link.Readlink()
+	got, err := link.Readlink(DefaultContext())
 	if err != nil {
 		t.Fatalf("Readlink() error = %v", err)
 	}
@@ -490,7 +490,7 @@ func TestDirOpenRejectsSymlinkRoot(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if handle, err := linkDir.Open(DefaultContext); err == nil {
+	if handle, err := linkDir.Open(DefaultContext()); err == nil {
 		handle.Close()
 		t.Fatal("Open() error = nil, want non-nil for symlink root")
 	}

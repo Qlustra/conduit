@@ -191,9 +191,13 @@ Description:
 
 Exposed API:
 
-- all promoted `layout.Format[map[string]string, EnvCodec]` methods
+- all promoted `layout.Format[map[string]string, EnvCodec]` methods (`Get`, `MustGet`, `Set`, and `SetDefault` defensively clone `map[string]string` so external map mutations cannot corrupt cached state or bypass dirty tracking)
 - all promoted `layout.File` methods from the embedded `layout.Format`
 - `ResolveWithProcess(defaults, processEnv, opts) (map[string]string, bool)` to resolve cached file values together with a supplied process environment snapshot
+
+Notable behavior:
+
+- `EnvFile` honors `Context.FileMode` uniformly with other files; when storing secrets in a `.env` file, set `Context.FileMode = 0o600` explicitly rather than relying on `DefaultContext().FileMode` (`0o644`)
 
 ### Functions
 
@@ -206,7 +210,7 @@ func EnvMap(entries []string) (map[string]string, error)
 Description:
 
 - parses `KEY=VALUE` entries into a map with last-wins behavior for repeated keys
-- returns an error for malformed entries or empty keys
+- returns an error for malformed entries, invalid keys (empty, `=`, CR/LF, or NUL), or values containing NUL bytes
 
 #### `ResolveEnv(defaults, processEnv, fileEnv, opts)`
 
@@ -224,11 +228,12 @@ Description:
 #### `EnvList(env)`
 
 ```go
-func EnvList(env map[string]string) []string
+func EnvList(env map[string]string) ([]string, error)
 ```
 
 Description:
 
 - renders a deterministic sorted `[]string` of `KEY=VALUE` entries
+- returns an error for invalid keys (empty, `=`, CR/LF, or NUL) or values containing NUL bytes
 
 `TextTemplate[C]` lives in the `layout` package. See [Layout API](layout.md) for its reference.

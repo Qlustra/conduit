@@ -100,7 +100,7 @@ Use `File.Inspect` when the check is content-sensitive but you do not want Condu
 ```go
 notes := layout.NewFile("/srv/workspace/NOTES.txt")
 
-err := notes.Inspect(layout.DefaultContext, func(src io.Reader) error {
+err := notes.Inspect(layout.DefaultContext(), func(src io.Reader) error {
 	scanner := bufio.NewScanner(src)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -134,7 +134,7 @@ hasMeaningfulContent := func(line string) (bool, error) {
 	return true, nil
 }
 
-present, _ := layout.NewFile("/srv/workspace/NOTES.txt").MatchLines(layout.DefaultContext, hasMeaningfulContent)
+present, _ := layout.NewFile("/srv/workspace/NOTES.txt").MatchLines(layout.DefaultContext(), hasMeaningfulContent)
 
 _ = present
 ```
@@ -152,7 +152,7 @@ Use `File.InspectTokens` when the input should be split some other way:
 ```go
 var words []string
 
-_ = layout.NewFile("/srv/workspace/NOTES.txt").InspectTokens(layout.DefaultContext, layout.TokenOptions{
+_ = layout.NewFile("/srv/workspace/NOTES.txt").InspectTokens(layout.DefaultContext(), layout.TokenOptions{
 	Split: bufio.ScanWords,
 }, func(token string) error {
 	words = append(words, token)

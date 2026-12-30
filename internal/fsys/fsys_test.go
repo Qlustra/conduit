@@ -268,7 +268,7 @@ func TestMeasureFileIsIndependentAndDemandDriven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !metadata.Present || metadata.Size != 4 || metadata.HasContent || metadata.Checksum != "" {
+	if !metadata.Present || metadata.Size != 4 || metadata.ContentMeasured || metadata.Checksum != "" {
 		t.Fatalf("unexpected metadata measurement: %+v", metadata)
 	}
 	if metadata.Permissions != 0o600 {
@@ -278,14 +278,14 @@ func TestMeasureFileIsIndependentAndDemandDriven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !content.HasContent || content.Checksum == "" || content.Permissions != metadata.Permissions {
+	if !content.ContentMeasured || content.Checksum == "" || content.Permissions != metadata.Permissions {
 		t.Fatalf("unexpected content measurement: %+v", content)
 	}
-	if metadata.HasContent || metadata.Checksum != "" {
+	if metadata.ContentMeasured || metadata.Checksum != "" {
 		t.Fatal("later acquisition changed earlier value")
 	}
 	missing, err := MeasureFile(path+"-missing", true, nil)
-	if err != nil || missing.Present || !missing.HasContent {
+	if err != nil || missing.Present || !missing.ContentMeasured {
 		t.Fatalf("missing measurement = %+v, %v", missing, err)
 	}
 }
@@ -343,5 +343,243 @@ func TestEnumerateDirEntriesDiscardsPartialAcquisition(t *testing.T) {
 	facts, err := enumerateDirEntries(root, dirEntries)
 	if !errors.Is(err, os.ErrNotExist) || facts != nil {
 		t.Fatalf("partial facts %#v error %v", facts, err)
+	}
+}
+
+func TestStageAtomicTempUsesPrivateStageDir(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement policy.TempPlacement
+	}{
+		{"system", policy.TempSystem},
+		{"tempdir", policy.TempDir},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			tempBase := filepath.Join(root, "tmp")
+			if err := os.Mkdir(tempBase, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.placement == policy.TempSystem {
+				t.Setenv("TMPDIR", tempBase)
+			}
+			opts := WriteOptions{
+				DirMode:       0o755,
+				FileMode:      0o644,
+				Safety:        policy.RejectSymlinkParents,
+				Mode:          policy.WriteAtomicReplace,
+				TempPlacement: tc.placement,
+				TempDir:       tempBase,
+			}
+			dest := filepath.Join(root, "secret.env")
+			staged, err := stageAtomicTemp(dest, []byte("SECRET=1\n"), opts)
+			if err != nil {
+				t.Fatalf("stageAtomicTemp() error = %v", err)
+			}
+			defer func() { _ = staged.cleanup() }()
+
+			if staged.stageDir == "" {
+				t.Fatal("expected non-empty private staging directory")
+			}
+			if filepath.Dir(staged.path) != staged.stageDir {
+				t.Fatalf("staged file %q not inside stageDir %q", staged.path, staged.stageDir)
+			}
+			if strings.Contains(staged.path, "secret.env") {
+				t.Fatalf("staged path %q leaked destination basename", staged.path)
+			}
+			dirInfo, err := os.Lstat(staged.stageDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := dirInfo.Mode().Perm(); got != 0o700 {
+				t.Fatalf("stageDir mode = %#o, want 0700", got)
+			}
+			fileInfo, err := os.Lstat(staged.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := fileInfo.Mode().Perm(); got != 0o644 {
+				t.Fatalf("staged file mode = %#o, want 0644", got)
+			}
+			if err := staged.cleanupStrict(); err != nil {
+				t.Fatalf("cleanupStrict() error = %v", err)
+			}
+			entries, err := os.ReadDir(tempBase)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("leftover entries in tempBase: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestWriteFileAtomicCleansPrivateStageDir(t *testing.T) {
+	root := t.TempDir()
+	tempBase := filepath.Join(root, "tmp")
+	if err := os.Mkdir(tempBase, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := WriteOptions{
+		DirMode:       0o755,
+		FileMode:      0o644,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteAtomicReplace,
+		TempPlacement: policy.TempDir,
+		TempDir:       tempBase,
+	}
+	dest := filepath.Join(root, "out.txt")
+	if err := WriteFile(dest, []byte("hello"), opts); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	entries, err := os.ReadDir(tempBase)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("leftover staging entries after WriteFile: %v, %v", entries, err)
+	}
+}
+
+func TestMeasureFileRejectsNonRegularEntries(t *testing.T) {
+	dir := t.TempDir()
+	regular := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(regular, []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(regular, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	for _, withChecksum := range []bool{false, true} {
+		if _, err := MeasureFile(sub, withChecksum, nil); err == nil {
+			t.Fatalf("MeasureFile(dir, checksum=%v) succeeded, want error", withChecksum)
+		}
+		if _, err := MeasureFile(link, withChecksum, nil); err == nil {
+			t.Fatalf("MeasureFile(symlink, checksum=%v) succeeded, want error", withChecksum)
+		}
+	}
+}
+
+func TestValidateChildNameAndDeclaredRelativePath(t *testing.T) {
+	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, "/abs", "a\x00b"} {
+		if err := ValidateChildName("member", bad); err == nil {
+			t.Errorf("ValidateChildName(%q) = nil, want error", bad)
+		}
+	}
+	if err := ValidateChildName("member", "valid-name.txt"); err != nil {
+		t.Fatalf("ValidateChildName(valid) = %v", err)
+	}
+	if err := ValidateDeclaredRelativePath("sub/file\x00.txt"); err == nil {
+		t.Fatal("ValidateDeclaredRelativePath accepted NUL byte")
+	}
+	if err := ValidateDeclaredRelativePath("/etc/passwd"); err == nil {
+		t.Fatal("ValidateDeclaredRelativePath accepted absolute path")
+	}
+	if err := ValidateDeclaredRelativePath("sub/file.txt"); err != nil {
+		t.Fatalf("ValidateDeclaredRelativePath(valid) = %v", err)
+	}
+}
+
+func TestReplaceSymlinkDirectAndAtomic(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		mode      policy.Write
+		placement policy.TempPlacement
+	}{
+		{"direct", policy.WriteDirect, policy.TempSystem},
+		{"atomic-adjacent", policy.WriteAtomicReplace, policy.TempAdjacent},
+		{"atomic-tempdir", policy.WriteAtomicReplace, policy.TempDir},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			tempDir := filepath.Join(root, "tmp")
+			if err := os.Mkdir(tempDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			linkPath := filepath.Join(root, "nested", "current")
+			opts := WriteOptions{
+				DirMode:       0o755,
+				FileMode:      0o644,
+				Safety:        policy.RejectSymlinkParents,
+				Mode:          tc.mode,
+				TempPlacement: tc.placement,
+				TempDir:       tempDir,
+			}
+
+			// Create new symlink.
+			if err := ReplaceSymlink(linkPath, "v1", opts); err != nil {
+				t.Fatalf("ReplaceSymlink(create) error = %v", err)
+			}
+			if got, err := os.Readlink(linkPath); err != nil || got != "v1" {
+				t.Fatalf("Readlink after create = %q, %v", got, err)
+			}
+
+			// Replace existing symlink.
+			if err := ReplaceSymlink(linkPath, "v2", opts); err != nil {
+				t.Fatalf("ReplaceSymlink(replace) error = %v", err)
+			}
+			if got, err := os.Readlink(linkPath); err != nil || got != "v2" {
+				t.Fatalf("Readlink after replace = %q, %v", got, err)
+			}
+
+			// No leftover staging entries in parent dir or tempDir.
+			entries, err := os.ReadDir(filepath.Dir(linkPath))
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("parent entries = %v, %v; want only link", entries, err)
+			}
+			tmpEntries, err := os.ReadDir(tempDir)
+			if err != nil || len(tmpEntries) != 0 {
+				t.Fatalf("tempDir entries = %v, %v; want empty", tmpEntries, err)
+			}
+		})
+	}
+}
+
+func TestReplaceSymlinkAtomicCrossDevicePreservesExisting(t *testing.T) {
+	probe, err := os.CreateTemp("/dev/shm", "conduit-link-probe-")
+	if err != nil {
+		t.Skipf("cross-device fixture unavailable: %v", err)
+	}
+	probePath := probe.Name()
+	probe.Close()
+	defer os.Remove(probePath)
+
+	dir := t.TempDir()
+	probeLink := filepath.Join(dir, "probe")
+	if err := os.Link(probePath, probeLink); err == nil {
+		os.Remove(probeLink)
+		t.Skip("fixture is on the same filesystem")
+	} else if !errors.Is(err, syscall.EXDEV) {
+		t.Skipf("cross-device fixture unsupported: %v", err)
+	}
+
+	tempDir, err := os.MkdirTemp("/dev/shm", "conduit-link-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tempDir) })
+
+	linkPath := filepath.Join(dir, "current")
+	if err := os.Symlink("v1", linkPath); err != nil {
+		t.Fatal(err)
+	}
+	opts := WriteOptions{
+		DirMode:       0o755,
+		FileMode:      0o644,
+		Safety:        policy.RejectSymlinkParents,
+		Mode:          policy.WriteAtomicReplace,
+		TempPlacement: policy.TempDir,
+		TempDir:       tempDir,
+	}
+	if err := ReplaceSymlink(linkPath, "v2", opts); !errors.Is(err, syscall.EXDEV) {
+		t.Fatalf("ReplaceSymlink(EXDEV) = %v, want EXDEV", err)
+	}
+	if got, err := os.Readlink(linkPath); err != nil || got != "v1" {
+		t.Fatalf("existing symlink lost after EXDEV: %q, %v", got, err)
+	}
+	entries, err := os.ReadDir(tempDir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("leftover staging entries after EXDEV: %v, %v", entries, err)
 	}
 }

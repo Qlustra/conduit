@@ -1,11 +1,14 @@
 package fsys
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/qlustra/conduit/policy"
 )
@@ -55,18 +58,119 @@ func WriteFile(path string, data []byte, opts WriteOptions) (err error) {
 		return os.WriteFile(path, data, opts.FileMode)
 	}
 
-	tempPath, err := stageAtomicTemp(path, data, opts)
+	staged, err := stageAtomicTemp(path, data, opts)
 	if err != nil {
 		return err
 	}
-	if renameErr := os.Rename(tempPath, path); renameErr != nil {
-		err = atomicReplaceError(path, tempPath, renameErr)
-		if cleanupErr := os.Remove(tempPath); cleanupErr != nil {
-			err = errors.Join(err, fmt.Errorf("remove temporary file %s: %w", tempPath, cleanupErr))
+	if renameErr := os.Rename(staged.path, path); renameErr != nil {
+		err = atomicReplaceError(path, staged.path, renameErr)
+		if cleanupErr := staged.cleanup(); cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
 		}
 		return err
 	}
-	return nil
+	return staged.cleanupDir()
+}
+
+// ReplaceSymlink creates or replaces a symlink at path pointing to target,
+// honoring opts.Safety, opts.Mode (WriteDirect or WriteAtomicReplace), and
+// opts.TempPlacement. Under WriteAtomicReplace, an existing symlink is replaced
+// via a staged temp symlink + os.Rename without removing the prior link first.
+func ReplaceSymlink(path, target string, opts WriteOptions) error {
+	if err := ValidateWriteOptions(opts); err != nil {
+		return err
+	}
+	if target == "" {
+		return fmt.Errorf("invalid link target: target must not be empty")
+	}
+	if strings.ContainsRune(target, 0) {
+		return fmt.Errorf("invalid link target %q: target must not contain NUL bytes", target)
+	}
+	if _, err := Inspect(path, KindLink, opts.Safety); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), opts.DirMode); err != nil {
+		return err
+	}
+	if opts.Mode == policy.WriteDirect {
+		info, err := os.Lstat(path)
+		if err == nil {
+			if !KindLink.Matches(info.Mode()) {
+				return fmt.Errorf("path %s is not a symlink", path)
+			}
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return os.Symlink(target, path)
+	}
+
+	staged, err := stageAtomicSymlink(path, target, opts)
+	if err != nil {
+		return err
+	}
+	if renameErr := os.Rename(staged.path, path); renameErr != nil {
+		err := atomicReplaceError(path, staged.path, renameErr)
+		if cleanupErr := staged.cleanup(); cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
+		}
+		return err
+	}
+	return staged.cleanupDir()
+}
+
+func stageAtomicSymlink(destPath, target string, opts WriteOptions) (stagedTemp, error) {
+	switch opts.TempPlacement {
+	case policy.TempSystem:
+		return createPrivateStageSymlink("", target)
+	case policy.TempDir:
+		if opts.TempDir == "" {
+			return stagedTemp{}, fmt.Errorf("atomic write temp directory is required when TempFilePlacement is TempDir")
+		}
+		if _, err := Inspect(opts.TempDir, KindDir, opts.Safety); err != nil {
+			return stagedTemp{}, err
+		}
+		if err := os.MkdirAll(opts.TempDir, opts.DirMode); err != nil {
+			return stagedTemp{}, err
+		}
+		return createPrivateStageSymlink(opts.TempDir, target)
+	case policy.TempAdjacent:
+		dir := filepath.Dir(destPath)
+		for range 16 {
+			var rnd [8]byte
+			if _, err := rand.Read(rnd[:]); err != nil {
+				return stagedTemp{}, err
+			}
+			candidate := filepath.Join(dir, ".conduit-link-"+hex.EncodeToString(rnd[:]))
+			err := os.Symlink(target, candidate)
+			if err == nil {
+				return stagedTemp{path: candidate}, nil
+			}
+			if !errors.Is(err, os.ErrExist) {
+				return stagedTemp{}, err
+			}
+		}
+		return stagedTemp{}, fmt.Errorf("create adjacent temporary symlink in %s: %w", dir, os.ErrExist)
+	default:
+		return stagedTemp{}, opts.TempPlacement.Validate()
+	}
+}
+
+func createPrivateStageSymlink(parent, target string) (stagedTemp, error) {
+	stageDir, err := os.MkdirTemp(parent, "conduit-stage-")
+	if err != nil {
+		return stagedTemp{}, err
+	}
+	linkPath := filepath.Join(stageDir, "link")
+	if err := os.Symlink(target, linkPath); err != nil {
+		if rmErr := os.Remove(stageDir); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove temporary staging dir %s: %w", stageDir, rmErr))
+		}
+		return stagedTemp{}, err
+	}
+	return stagedTemp{path: linkPath, stageDir: stageDir}, nil
 }
 
 // CreateFileOnly writes data to path only when no entry exists there.
@@ -92,34 +196,78 @@ func CreateFileOnly(path string, data []byte, opts WriteOptions) (created bool, 
 		return true, writeAndClose(file, data)
 	}
 
-	tempPath, err := stageAtomicTemp(path, data, opts)
+	staged, err := stageAtomicTemp(path, data, opts)
 	if err != nil {
 		return false, err
 	}
 	defer func() {
-		if cleanupErr := os.Remove(tempPath); cleanupErr != nil {
-			err = errors.Join(err, fmt.Errorf("remove temporary file %s: %w", tempPath, cleanupErr))
+		if cleanupErr := staged.cleanupStrict(); cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
 		}
 	}()
-	if linkErr := os.Link(tempPath, path); linkErr != nil {
+	if linkErr := os.Link(staged.path, path); linkErr != nil {
 		return checkCreateCollision(path, linkErr)
 	}
 	return true, nil
 }
 
-// stageAtomicTemp creates, writes, chmods, syncs, and closes a complete temp
-// file. On failure it removes the temp file before returning.
-func stageAtomicTemp(destPath string, data []byte, opts WriteOptions) (string, error) {
-	temp, err := createAtomicTemp(destPath, opts)
-	if err != nil {
-		return "", err
-	}
-	tempPath := temp.Name()
-	cleanupOnErr := func(cause error) (string, error) {
-		if rmErr := os.Remove(tempPath); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-			cause = errors.Join(cause, fmt.Errorf("remove temporary file %s: %w", tempPath, rmErr))
+type stagedTemp struct {
+	path     string
+	stageDir string // non-empty when staged inside a private 0700 directory
+}
+
+func (s stagedTemp) cleanup() error {
+	var err error
+	if s.path != "" {
+		if rmErr := os.Remove(s.path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove temporary file %s: %w", s.path, rmErr))
 		}
-		return "", cause
+	}
+	if dirErr := s.cleanupDir(); dirErr != nil {
+		err = errors.Join(err, dirErr)
+	}
+	return err
+}
+
+func (s stagedTemp) cleanupStrict() error {
+	var err error
+	if s.path != "" {
+		if rmErr := os.Remove(s.path); rmErr != nil {
+			err = errors.Join(err, fmt.Errorf("remove temporary file %s: %w", s.path, rmErr))
+		}
+	}
+	if s.stageDir != "" {
+		if rmErr := os.Remove(s.stageDir); rmErr != nil {
+			err = errors.Join(err, fmt.Errorf("remove temporary staging dir %s: %w", s.stageDir, rmErr))
+		}
+	}
+	return err
+}
+
+func (s stagedTemp) cleanupDir() error {
+	if s.stageDir == "" {
+		return nil
+	}
+	if rmErr := os.Remove(s.stageDir); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+		return fmt.Errorf("remove temporary staging dir %s: %w", s.stageDir, rmErr)
+	}
+	return nil
+}
+
+// stageAtomicTemp creates, writes, chmods, syncs, and closes a complete temp
+// file. On failure it removes the temp file and any private staging directory
+// before returning.
+func stageAtomicTemp(destPath string, data []byte, opts WriteOptions) (stagedTemp, error) {
+	temp, stageDir, err := createAtomicTemp(destPath, opts)
+	if err != nil {
+		return stagedTemp{}, err
+	}
+	staged := stagedTemp{path: temp.Name(), stageDir: stageDir}
+	cleanupOnErr := func(cause error) (stagedTemp, error) {
+		if rmErr := staged.cleanup(); rmErr != nil {
+			cause = errors.Join(cause, rmErr)
+		}
+		return stagedTemp{}, cause
 	}
 
 	n, writeErr := temp.Write(data)
@@ -138,30 +286,46 @@ func stageAtomicTemp(destPath string, data []byte, opts WriteOptions) (string, e
 	if err := temp.Close(); err != nil {
 		return cleanupOnErr(err)
 	}
-	return tempPath, nil
+	return staged, nil
 }
 
-func createAtomicTemp(destPath string, opts WriteOptions) (*os.File, error) {
-	prefix := "conduit-" + filepath.Base(destPath) + "-"
+func createAtomicTemp(destPath string, opts WriteOptions) (*os.File, string, error) {
 	switch opts.TempPlacement {
 	case policy.TempSystem:
-		return os.CreateTemp("", prefix)
+		return createPrivateStageTemp("")
 	case policy.TempDir:
 		if opts.TempDir == "" {
-			return nil, fmt.Errorf("atomic write temp directory is required when TempFilePlacement is TempDir")
+			return nil, "", fmt.Errorf("atomic write temp directory is required when TempFilePlacement is TempDir")
 		}
 		if _, err := Inspect(opts.TempDir, KindDir, opts.Safety); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if err := os.MkdirAll(opts.TempDir, opts.DirMode); err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return os.CreateTemp(opts.TempDir, prefix)
+		return createPrivateStageTemp(opts.TempDir)
 	case policy.TempAdjacent:
-		return os.CreateTemp(filepath.Dir(destPath), "."+prefix)
+		prefix := ".conduit-" + filepath.Base(destPath) + "-"
+		temp, err := os.CreateTemp(filepath.Dir(destPath), prefix)
+		return temp, "", err
 	default:
-		return nil, opts.TempPlacement.Validate()
+		return nil, "", opts.TempPlacement.Validate()
 	}
+}
+
+func createPrivateStageTemp(parent string) (*os.File, string, error) {
+	stageDir, err := os.MkdirTemp(parent, "conduit-stage-")
+	if err != nil {
+		return nil, "", err
+	}
+	temp, err := os.CreateTemp(stageDir, "payload-")
+	if err != nil {
+		if rmErr := os.Remove(stageDir); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove temporary staging dir %s: %w", stageDir, rmErr))
+		}
+		return nil, "", err
+	}
+	return temp, stageDir, nil
 }
 
 func writeAndClose(w io.WriteCloser, data []byte) error {

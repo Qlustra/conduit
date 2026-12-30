@@ -54,7 +54,9 @@ Checks whether `root` (or an enclosing ancestor directory under `DetectWalkUpwar
 - **Policies (`DetectOptions`):**
   - `Search`: `DetectExact` (default) or `DetectWalkUpward`
   - `Match`: `DetectAny` (default) or `DetectAll`
-  - `Context`: supplies `PathSafetyPolicy` (defaults to `layout.DefaultContext.PathSafetyPolicy` if zero) and optional `Scope` filter
+  - `Context`: supplies `PathSafetyPolicy` (required; zero is invalid — start from `layout.DefaultContext()`) and optional `Scope` filter
+  - `CeilingDirs`: optional exclusive outer boundary directories for `DetectWalkUpward` (stops cleanly before inspecting any ceiling directory). Non-existent ceilings are allowed for portable deny lists; existing ceilings are validated with `fsys.Inspect(..., KindDir, safety)` so symlink leaves and non-directories are unconditionally rejected and ancestors honor `Context.PathSafetyPolicy`. On platforms where temp paths contain symlinks (e.g. macOS `/tmp` or `/var`), canonicalize them with `filepath.EvalSymlinks(os.TempDir())`. Starting `root` equal to a ceiling or passing `CeilingDirs` with `DetectExact` returns an error.
+  - `DiscoverAcrossFilesystem`: when `false` (default), `DetectWalkUpward` stops cleanly before crossing a filesystem/mount boundary (`st_dev` change on Unix, matching Git); set `true` to permit crossing mounts. Setting `true` with `DetectExact` returns an error.
 - **Broken boundaries:** If any marker at a candidate directory has the wrong filesystem entry kind or cannot be inspected due to an OS/path-safety error, `Detect` returns `ErrBrokenBoundary` with `BrokenBoundary: true`, `Root` set to that candidate, and diagnostic `Signals` — halting `DetectWalkUpward` rather than silently escaping to an outer directory.
 - Declaring zero markers on `L` returns a configuration error rather than a vacuous match.
 
@@ -100,7 +102,8 @@ Recomputes and persists generatable leaf nodes without scaffolding unrelated dir
 
 - **Default:** loads authoritative inputs (untagged + existing `seeded`; skips decoding existing `auto-generated` files so corrupted generated outputs can be cleanly regenerated), seeds missing defaults, runs optional `Prepare`, renders, validates, ensures missing `seeded` nodes (preserving existing ones), and saves `auto-generated` nodes under `ConflictPolicy`.
 - **`ResetSeeded: true`:** clears, re-seeds/re-renders, and overwrites existing saveable `seeded` nodes in addition to `auto-generated` nodes (and ensures missing bare seeded files). Untagged user-managed files are still never written.
-- **`Force: true`:** overrides the Save phase with `policy.ConflictPreferMemoryState` and `policy.SaveExistingOverwrite`.
+- **`Force: true`:** overrides the Save phase with `policy.ConflictPreferMemoryState` and `policy.SaveExistingOverwrite` (overriding both baseline conflicts and unbaselined existing outputs).
+- **Fresh structs without a baseline:** with `layout.DefaultContext()` (`SaveExistingRequireBaseline` + `ConflictFail`), existing divergent `auto-generated` files on disk are rejected as unverifiable unless the caller establishes a baseline, sets `policy.SaveExistingOverwrite`, or passes `Force: true`.
 - **`DryRun: true`:** runs `Load`, `Seed`, `Prepare`, `Render`, and `Validate` in memory without performing any `Ensure` or `Save` disk writes.
 
 `Generate` composes orthogonally with `Context.Scope` (use `GenerateContexts.Load` if inputs live outside the generated scope).
@@ -116,16 +119,24 @@ type Editable[T any] interface {
 	Path() string
 }
 
+type LinkEditable interface {
+	Load(layout.Context) (layout.ResultCode, error)
+	Save(layout.Context) (layout.ResultCode, error)
+	Target() (string, bool)
+	SetTarget(string)
+	Path() string
+}
+
 func Update[T any](node Editable[T], edit func(*T) error, opts UpdateOptions[T]) (Outcome, error)
-func UpdateLink(node *layout.Link, edit func(*string) error, opts UpdateOptions[string]) (Outcome, error)
+func UpdateLink(node LinkEditable, edit func(*string) error, opts UpdateOptions[string]) (Outcome, error)
 ```
 
-Performs a safe **single-node** read-modify-write on one caller-selected typed file (`*formats.JSONFile[T]`, `*formats.YAMLFile[T]`, `*formats.TOMLFile[T]`, `*formats.EnvFile`, `*layout.Format[T, C]`, or a custom wrapper) or symlink (`*layout.Link`):
+Performs a safe **single-node** read-modify-write on one caller-selected typed file (`*formats.JSONFile[T]`, `*formats.YAMLFile[T]`, `*formats.TOMLFile[T]`, `*formats.EnvFile`, `*layout.Format[T, C]`, or a custom wrapper) or symlink (`*layout.Link`, `*layout.FileLink`, `*layout.DirLink`, or a custom wrapper):
 
 1. **Load:** loads the existing entry (`policy.LoadStaleFail` by default so missing files fail rather than inventing new ones; honors `ConflictPolicy`).
 2. **Edit:** calls `edit(&candidate)` on an isolated codec-cloned copy when `node` exposes `Codec() layout.Codec[T]`, so failed edits never corrupt the live cache.
-3. **Validate:** checks codec marshaling, optional `opts.Validate(candidate)`, and any `layout.Validator` on `node` before writing to disk (restoring the prior cached value if `node.Validate` fails).
-4. **Save:** persists the validated value under `ConflictPolicy` and `SaveExistingPolicy`.
+3. **Validate:** checks codec marshaling, optional `opts.Validate(candidate)`, and any `layout.Validator` on `node` (including typed `FileLink`/`DirLink` target validation) before writing to disk (restoring the prior cached value and `MemoryState` if `node.Validate` fails).
+4. **Save:** establishes the loaded observation as a protective baseline right before saving when the node had no prior baseline (without rebasing any existing baseline), then persists the validated value under `ConflictPolicy` and `SaveExistingPolicy`.
 
 `Update` operates strictly on one node; compose `Update` followed by `Generate` explicitly when auto-generated dependents should refresh afterward.
 

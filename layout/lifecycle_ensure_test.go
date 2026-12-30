@@ -12,8 +12,8 @@ import (
 var errEnsureCodec = errors.New("ensure codec")
 
 func createContexts() map[string]Context {
-	direct := DefaultContext
-	atomic := DefaultContext
+	direct := DefaultContext()
+	atomic := DefaultContext()
 	atomic.WritePolicy = policy.WriteAtomicReplace
 	atomic.TempFilePlacement = policy.TempAdjacent
 	return map[string]Context{"direct": direct, "atomic": atomic}
@@ -67,7 +67,7 @@ func TestLocalEnsurePostObservationFailure(t *testing.T) {
 	var f Format[string, stringCodec]
 	f.ComposePath(filepath.Join(dir, "file"))
 	f.Set("value")
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.FileMode = 0
 	result, err := f.EnsureWithResult(ctx)
 	if result != EnsureFailed || !errors.Is(err, os.ErrPermission) {
@@ -83,7 +83,7 @@ func TestLocalEnsureFormatCodecAndFailure(t *testing.T) {
 	var f Format[string, stringCodec]
 	f.ComposePath(filepath.Join(dir, "content"))
 	f.Set("cached")
-	if result, err := f.EnsureWithResult(DefaultContext); result != EnsureEnsured || err != nil {
+	if result, err := f.EnsureWithResult(DefaultContext()); result != EnsureEnsured || err != nil {
 		t.Fatalf("ensure = %v, %v", result, err)
 	}
 	if data, err := os.ReadFile(f.Path()); err != nil || string(data) != "cached" {
@@ -92,7 +92,7 @@ func TestLocalEnsureFormatCodecAndFailure(t *testing.T) {
 	var bad Format[string, ensureFailCodec]
 	bad.ComposePath(filepath.Join(dir, "bad"))
 	bad.Set("value")
-	if result, err := bad.EnsureWithResult(DefaultContext); result != EnsureFailed || !errors.Is(err, errEnsureCodec) {
+	if result, err := bad.EnsureWithResult(DefaultContext()); result != EnsureFailed || !errors.Is(err, errEnsureCodec) {
 		t.Fatalf("codec failure = %v, %v", result, err)
 	}
 	if bad.MemoryState() != MemoryDirty || bad.Baseline().DiskState() != DiskUnknown || bad.Observation().DiskState() != DiskMissing {
@@ -101,7 +101,7 @@ func TestLocalEnsureFormatCodecAndFailure(t *testing.T) {
 	if err := os.WriteFile(bad.Path(), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := bad.EnsureWithResult(DefaultContext); result != EffectAlreadySatisfied || err != nil {
+	if result, err := bad.EnsureWithResult(DefaultContext()); result != EffectAlreadySatisfied || err != nil {
 		t.Fatalf("existing must not encode = %v, %v", result, err)
 	}
 }
@@ -139,7 +139,7 @@ func TestLocalEnsureFormatPreservesExisting(t *testing.T) {
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
 	f.Set("cached")
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.WritePolicy = 99
 	result, err := f.EnsureWithResult(ctx)
 	if result != EffectAlreadySatisfied || err != nil {
@@ -156,12 +156,12 @@ func TestLocalEnsureFormatPreservesExisting(t *testing.T) {
 func TestLocalEnsureLink(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "link")
 	l := NewLink(path)
-	result, err := l.EnsureWithResult(DefaultContext)
+	result, err := l.EnsureWithResult(DefaultContext())
 	if result != EnsureFailed || !errors.Is(err, ErrEnsureNoTarget) {
 		t.Fatalf("no target = %v, %v", result, err)
 	}
 	l.SetTarget("missing")
-	result, err = l.EnsureWithResult(DefaultContext)
+	result, err = l.EnsureWithResult(DefaultContext())
 	if result != EnsureEnsured || err != nil {
 		t.Fatalf("create = %v, %v", result, err)
 	}
@@ -173,7 +173,7 @@ func TestLocalEnsureLink(t *testing.T) {
 	}
 	l.ClearTarget()
 	baseline := l.Baseline()
-	result, err = l.EnsureWithResult(DefaultContext)
+	result, err = l.EnsureWithResult(DefaultContext())
 	if result != EffectAlreadySatisfied || err != nil || l.MemoryState() != MemoryUnknown || l.Baseline() != baseline {
 		t.Fatalf("preserve = %v, %v", result, err)
 	}
@@ -195,7 +195,7 @@ func TestLocalEnsureExclusionsAndRawExisting(t *testing.T) {
 	if err := os.WriteFile(path, []byte("user"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx = DefaultContext
+	ctx = DefaultContext()
 	ctx.WritePolicy = 99
 	result, err := NewFile(path).EnsureWithResult(ctx)
 	if result != EffectAlreadySatisfied || err != nil {
@@ -206,11 +206,11 @@ func TestLocalEnsureExclusionsAndRawExisting(t *testing.T) {
 func TestLocalEnsureSlotRoot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "slot")
 	s := NewSlot[struct{}](NewDir(path))
-	result, err := s.EnsureWithResult(DefaultContext)
+	result, err := s.EnsureWithResult(DefaultContext())
 	if result != EnsureEnsured || err != nil {
 		t.Fatalf("ensure = %v, %v", result, err)
 	}
-	if result, err = s.EnsureWithResult(DefaultContext); result != EffectAlreadySatisfied || err != nil {
+	if result, err = s.EnsureWithResult(DefaultContext()); result != EffectAlreadySatisfied || err != nil {
 		t.Fatalf("repeat = %v, %v", result, err)
 	}
 }
@@ -269,7 +269,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 
 	t.Run("exec only", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "exec")
-		ctx := DefaultContext
+		ctx := DefaultContext()
 		ctx.EnsurePolicy = policy.EnsureExecs
 		result, err := NewExec(path).EnsureWithResult(ctx)
 		if err != nil || result != EnsureEnsured {
@@ -293,7 +293,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 
 	t.Run("exec allowed", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "exec")
-		result, err := NewExec(path).EnsureWithResult(DefaultContext)
+		result, err := NewExec(path).EnsureWithResult(DefaultContext())
 		if err != nil || result != EnsureEnsured {
 			t.Fatalf("EnsureWithResult() = %v, %v; want ensured, nil", result, err)
 		}
@@ -307,7 +307,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		if err := os.WriteFile(parent, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		result, err := NewExec(filepath.Join(parent, "exec")).EnsureWithResult(DefaultContext)
+		result, err := NewExec(filepath.Join(parent, "exec")).EnsureWithResult(DefaultContext())
 		if result != EnsureFailed || err == nil {
 			t.Fatalf("EnsureWithResult() = %v, %v; want failed, error", result, err)
 		}
@@ -334,7 +334,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(t.TempDir(), "format.json"))
 		f.Set(map[string]string{"keep": "value"})
-		ctx := DefaultContext
+		ctx := DefaultContext()
 		ctx.EnsurePolicy = policy.EnsureStateful
 		result, err := f.EnsureWithResult(ctx)
 		if err != nil || result != EnsureEnsured {
@@ -355,7 +355,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 		}
 		f := testMapFile{}
 		f.ComposePath(filepath.Join(parent, "format.json"))
-		result, err := f.EnsureWithResult(DefaultContext)
+		result, err := f.EnsureWithResult(DefaultContext())
 		if result != EnsureFailed || err == nil {
 			t.Fatalf("EnsureWithResult() = %v, %v; want failed, error", result, err)
 		}
@@ -364,7 +364,7 @@ func TestEnsureWithResultDirectCalls(t *testing.T) {
 
 func TestEnsureWithResultDoesNotReport(t *testing.T) {
 	var report Report
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.Reporter = &report
 	exec := NewExec(filepath.Join(t.TempDir(), "exec"))
 	file := testMapFile{}

@@ -386,8 +386,8 @@ func TestZeroValueFileAndDirKindDispatch(t *testing.T) {
 		validate func() error
 		chown    func() error
 	}{
-		{"file on directory", "is not a file", func() error { return file.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}) }, func() error { return file.Chown(-1, -1, DefaultContext) }},
-		{"dir on file", "is not a directory", func() error { return dir.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}) }, func() error { return dir.Chown(-1, -1, DefaultContext) }},
+		{"file on directory", "is not a file", func() error { return file.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}) }, func() error { return file.Chown(-1, -1, DefaultContext()) }},
+		{"dir on file", "is not a directory", func() error { return dir.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}) }, func() error { return dir.Chown(-1, -1, DefaultContext()) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for name, operation := range map[string]func() error{"Validate": tc.validate, "Chown": tc.chown} {
@@ -507,7 +507,7 @@ func TestExecValidateRejectsSymlinkLeaf(t *testing.T) {
 }
 
 func TestDefaultContextUsesSafePathPolicy(t *testing.T) {
-	if got := DefaultContext.PathSafetyPolicy; got != policy.RejectSymlinkParents {
+	if got := DefaultContext().PathSafetyPolicy; got != policy.RejectSymlinkParents {
 		t.Fatalf("DefaultContext.PathSafetyPolicy = %v, want %v", got, policy.RejectSymlinkParents)
 	}
 }
@@ -525,7 +525,7 @@ func TestFileWriteBytesRejectsSymlinkLeaf(t *testing.T) {
 	}
 
 	file := NewFile(linkPath)
-	if err := file.WriteBytes([]byte("updated"), DefaultContext); err == nil {
+	if err := file.WriteBytes([]byte("updated"), DefaultContext()); err == nil {
 		t.Fatal("WriteBytes() error = nil, want non-nil for symlink leaf")
 	}
 
@@ -551,7 +551,7 @@ func TestDirDeleteIfExistsRejectsSymlinkLeaf(t *testing.T) {
 	}
 
 	dir := NewDir(linkPath)
-	if err := dir.DeleteIfExists(DefaultContext); err == nil {
+	if err := dir.DeleteIfExists(DefaultContext()); err == nil {
 		t.Fatal("DeleteIfExists() error = nil, want non-nil for symlink leaf")
 	}
 
@@ -573,7 +573,7 @@ func TestFileWriteBytesRejectsSymlinkParentByDefault(t *testing.T) {
 	}
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
-	if err := file.WriteBytes([]byte("blocked"), DefaultContext); err == nil {
+	if err := file.WriteBytes([]byte("blocked"), DefaultContext()); err == nil {
 		t.Fatal("WriteBytes() error = nil, want non-nil for symlink parent")
 	}
 
@@ -594,7 +594,7 @@ func TestFileWriteBytesCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
@@ -627,7 +627,7 @@ func TestFileInspectRejectsSymlinkParentByDefault(t *testing.T) {
 	}
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
-	if err := file.Inspect(DefaultContext, func(src io.Reader) error { return nil }); err == nil {
+	if err := file.Inspect(DefaultContext(), func(src io.Reader) error { return nil }); err == nil {
 		t.Fatal("Inspect() error = nil, want non-nil for symlink parent")
 	}
 }
@@ -647,7 +647,7 @@ func TestFileInspectCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
@@ -684,7 +684,7 @@ func TestFileMatchRejectsSymlinkParentByDefault(t *testing.T) {
 	}
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
-	if _, err := file.Match(DefaultContext, func(src io.Reader) (bool, error) { return false, nil }); err == nil {
+	if _, err := file.Match(DefaultContext(), func(src io.Reader) (bool, error) { return false, nil }); err == nil {
 		t.Fatal("Match() error = nil, want non-nil for symlink parent")
 	}
 }
@@ -704,7 +704,7 @@ func TestFileMatchCanFollowSymlinkParentWhenEnabled(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.PathSafetyPolicy = policy.FollowSymlinks
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
@@ -739,7 +739,7 @@ func TestFileMatchIfExistsRejectsSymlinkParentByDefault(t *testing.T) {
 	}
 
 	file := NewFile(filepath.Join(linkParent, "payload.txt"))
-	if _, err := file.MatchIfExists(DefaultContext, func(src io.Reader) (bool, error) { return false, nil }); err == nil {
+	if _, err := file.MatchIfExists(DefaultContext(), func(src io.Reader) (bool, error) { return false, nil }); err == nil {
 		t.Fatal("MatchIfExists() error = nil, want non-nil for symlink parent")
 	}
 }
@@ -757,7 +757,7 @@ func TestExecEnsureRejectsSymlinkLeaf(t *testing.T) {
 	}
 
 	execFile := NewExec(linkPath)
-	if err := execFile.Ensure(DefaultContext); err == nil {
+	if err := execFile.Ensure(DefaultContext()); err == nil {
 		t.Fatal("Ensure() error = nil, want non-nil for symlink leaf")
 	}
 }
@@ -778,7 +778,7 @@ func TestLinkSyncRejectsSymlinkParentByDefault(t *testing.T) {
 	link.ComposePath(filepath.Join(linkParent, "config.link"))
 	link.SetTarget("configs/app.yaml")
 
-	result, err := link.Save(DefaultContext)
+	result, err := link.Save(DefaultContext())
 	if err == nil {
 		t.Fatal("Sync() error = nil, want non-nil for symlink parent")
 	}
@@ -801,7 +801,7 @@ func TestFileCopyToPathRejectsSymlinkSourceLeaf(t *testing.T) {
 	}
 
 	src := NewFile(linkPath)
-	if err := src.CopyToPath(dstPath, DefaultCopyOptions); err == nil {
+	if err := src.CopyToPath(dstPath, DefaultCopyOptions()); err == nil {
 		t.Fatal("CopyToPath() error = nil, want non-nil for symlink source leaf")
 	}
 }
@@ -824,7 +824,7 @@ func TestFileCopyToPathRejectsSymlinkDestinationParentByDefault(t *testing.T) {
 
 	src := NewFile(srcPath)
 	dstPath := filepath.Join(linkParent, "dest.txt")
-	if err := src.CopyToPath(dstPath, DefaultCopyOptions); err == nil {
+	if err := src.CopyToPath(dstPath, DefaultCopyOptions()); err == nil {
 		t.Fatal("CopyToPath() error = nil, want non-nil for symlink destination parent")
 	}
 }
@@ -847,7 +847,7 @@ func TestFileCopyToPathCanFollowSymlinkDestinationParentWhenEnabled(t *testing.T
 
 	src := NewFile(srcPath)
 	dstPath := filepath.Join(linkParent, "dest.txt")
-	opts := DefaultCopyOptions
+	opts := DefaultCopyOptions()
 	opts.PathSafetyPolicy = policy.FollowSymlinks
 
 	if err := src.CopyToPath(dstPath, opts); err != nil {
@@ -860,5 +860,68 @@ func TestFileCopyToPathCanFollowSymlinkDestinationParentWhenEnabled(t *testing.T
 	}
 	if string(got) != "payload" {
 		t.Fatalf("real dest content = %q, want %q", got, "payload")
+	}
+}
+
+func TestEmptyPathPreservedAndRejectedByOperations(t *testing.T) {
+	dir := NewDir("")
+	file := NewFile("")
+	exec := NewExec("")
+	link := NewLink("")
+
+	if dir.Path() != "" || file.Path() != "" || exec.Path() != "" || link.Path() != "" {
+		t.Fatalf("empty constructors normalized to non-empty paths: dir=%q file=%q exec=%q link=%q", dir.Path(), file.Path(), exec.Path(), link.Path())
+	}
+
+	boundDir := NewDir(filepath.Join(t.TempDir(), "x"))
+	boundDir.ComposePath("")
+	if boundDir.Path() != "" {
+		t.Fatalf("ComposePath(\"\") = %q, want empty", boundDir.Path())
+	}
+
+	// Validate checks PathSafetyPolicy before rejecting empty paths across all handlers.
+	for name, v := range map[string]Validator{
+		"dir":  dir,
+		"file": file,
+		"exec": exec,
+		"link": link,
+	} {
+		if err := v.Validate(ValidateOptions{}); err == nil || !strings.Contains(err.Error(), "PathSafetyPolicy") {
+			t.Errorf("%s.Validate(zero policy) = %v, want PathSafetyPolicy error", name, err)
+		}
+		if err := v.Validate(ValidateOptions{PathSafetyPolicy: policy.RejectSymlinkParents}); err == nil || !strings.Contains(err.Error(), "empty") {
+			t.Errorf("%s.Validate(empty path) = %v, want empty-path error", name, err)
+		}
+	}
+
+	// Empty Dir must never touch CWD on destructive or mutating operations.
+	cwd := t.TempDir()
+	sentinel := filepath.Join(cwd, "keep.txt")
+	if err := os.WriteFile(sentinel, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(cwd); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	if exists, err := dir.Exists(DefaultContext()); err == nil || exists {
+		t.Fatalf("NewDir(\"\").Exists() = %v, %v; want false, error", exists, err)
+	}
+	if err := dir.DeleteIfExists(DefaultContext()); err == nil {
+		t.Fatal("NewDir(\"\").DeleteIfExists() succeeded, want error")
+	}
+	if err := dir.Empty(DefaultContext()); err == nil {
+		t.Fatal("NewDir(\"\").Empty() succeeded, want error")
+	}
+	if err := file.WriteBytes([]byte("x"), DefaultContext()); err == nil {
+		t.Fatal("NewFile(\"\").WriteBytes() succeeded, want error")
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("sentinel in CWD was affected: %v", err)
 	}
 }

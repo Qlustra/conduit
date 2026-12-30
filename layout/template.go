@@ -19,6 +19,11 @@ func (textCodec) Unmarshal(data []byte) (string, error) {
 //
 // It uses the same disk and memory state model as Format[string, ...] and adds
 // a separate in-memory render context used by template and custom render flows.
+//
+// Trust boundary: RenderTemplate executes Go's text/template package against
+// the cached context C. Treat template strings as trusted developer-authored
+// assets: untrusted templates can invoke exported methods on C, and rendered
+// output is not escaped for downstream formats such as HTML, shell, or YAML.
 type TextTemplate[C any] struct {
 	Format[string, textCodec]
 	templateRole

@@ -12,6 +12,7 @@ The module is split by package:
 The docs are split by intent:
 
 - [Usage](usage/layout.md) explains the concepts and operational model.
+- [Security & Safety Posture](security.md) documents Conduit's guarantees, non-goals, policy discipline, and trust boundaries.
 - [API](api/readme.md) documents the exported package surface directly.
 - [Examples](examples/layout.md) shows larger, realistic layouts and workflows.
 

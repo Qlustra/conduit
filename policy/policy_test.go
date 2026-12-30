@@ -74,4 +74,50 @@ func TestPolicyValidators(t *testing.T) {
 	if err := Conflict(0).Validate(); err == nil {
 		t.Fatal("Conflict(0).Validate() = nil")
 	}
+	for _, valid := range []SaveExisting{SaveExistingPreserve, SaveExistingRequireBaseline, SaveExistingOverwrite} {
+		if err := valid.Validate(); err != nil {
+			t.Fatalf("SaveExisting(%d).Validate() = %v", valid, err)
+		}
+	}
+	for _, bad := range []SaveExisting{0, 99} {
+		if err := bad.Validate(); err == nil {
+			t.Fatalf("SaveExisting(%d).Validate() = nil", bad)
+		}
+	}
+	for _, valid := range []Open{OpenExisting, OpenOrCreate, OpenOrCreateExclusive} {
+		if err := valid.Validate(); err != nil {
+			t.Fatalf("Open(%d).Validate() = %v", valid, err)
+		}
+		if _, err := valid.Flags(); err != nil {
+			t.Fatalf("Open(%d).Flags() = %v", valid, err)
+		}
+	}
+	for _, bad := range []Open{0, 99} {
+		if err := bad.Validate(); err == nil {
+			t.Fatalf("Open(%d).Validate() = nil", bad)
+		}
+		if _, err := bad.Flags(); err == nil {
+			t.Fatalf("Open(%d).Flags() = nil", bad)
+		}
+	}
+	for _, valid := range []CopySymlink{CopySymlinkPreserve, CopySymlinkFollow, CopySymlinkReject} {
+		if err := valid.Validate(); err != nil {
+			t.Fatalf("CopySymlink(%d).Validate() = %v", valid, err)
+		}
+	}
+	for _, bad := range []CopySymlink{0, 99} {
+		if err := bad.Validate(); err == nil {
+			t.Fatalf("CopySymlink(%d).Validate() = nil", bad)
+		}
+	}
+	for _, valid := range []CopyOverwrite{CopyOverwriteFail, CopyOverwriteReplace} {
+		if err := valid.Validate(); err != nil {
+			t.Fatalf("CopyOverwrite(%d).Validate() = %v", valid, err)
+		}
+	}
+	for _, bad := range []CopyOverwrite{0, 99} {
+		if err := bad.Validate(); err == nil {
+			t.Fatalf("CopyOverwrite(%d).Validate() = nil", bad)
+		}
+	}
 }

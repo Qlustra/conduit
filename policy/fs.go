@@ -72,7 +72,7 @@ type Open uint8
 
 const (
 	// OpenExisting adds no creation flags.
-	OpenExisting Open = iota
+	OpenExisting Open = iota + 1
 
 	// OpenOrCreate adds os.O_CREATE.
 	OpenOrCreate
@@ -80,6 +80,12 @@ const (
 	// OpenOrCreateExclusive adds os.O_CREATE and os.O_EXCL.
 	OpenOrCreateExclusive
 )
+
+// Validate rejects unspecified and unknown open policies.
+func (p Open) Validate() error {
+	_, err := p.Flags()
+	return err
+}
 
 // Flags converts p into its os.OpenFile creation flags.
 func (p Open) Flags() (int, error) {
@@ -101,7 +107,7 @@ type CopySymlink uint8
 
 const (
 	// CopySymlinkPreserve recreates symlinks using the raw source target string.
-	CopySymlinkPreserve CopySymlink = iota
+	CopySymlinkPreserve CopySymlink = iota + 1
 
 	// CopySymlinkFollow copies the payload reached through the symlink.
 	CopySymlinkFollow
@@ -110,7 +116,7 @@ const (
 	CopySymlinkReject
 )
 
-// Validate rejects unknown copy symlink policies.
+// Validate rejects unspecified and unknown copy symlink policies.
 func (p CopySymlink) Validate() error {
 	switch p {
 	case CopySymlinkPreserve, CopySymlinkFollow, CopySymlinkReject:
@@ -125,13 +131,13 @@ type CopyOverwrite uint8
 
 const (
 	// CopyOverwriteFail returns an error when the destination already exists.
-	CopyOverwriteFail CopyOverwrite = iota
+	CopyOverwriteFail CopyOverwrite = iota + 1
 
 	// CopyOverwriteReplace removes the existing destination before copying.
 	CopyOverwriteReplace
 )
 
-// Validate rejects unknown copy overwrite policies.
+// Validate rejects unspecified and unknown copy overwrite policies.
 func (p CopyOverwrite) Validate() error {
 	switch p {
 	case CopyOverwriteFail, CopyOverwriteReplace:

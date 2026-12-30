@@ -52,7 +52,7 @@ func TestSaveHandlerPanicInCachedCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	completion, err := conduit.Save(&slot, ctx)
 	if completion != layout.CompletionIncomplete || err == nil || !strings.Contains(err.Error(), "save handler panic") {
@@ -102,7 +102,7 @@ func TestSaveAndAcceptBaselineNestedCachedSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	completion, err := conduit.AcceptBaseline(&outer, ctx)
 	if err != nil || completion != layout.CompletionComplete || report.Len() != 2 {
@@ -147,14 +147,14 @@ func TestSaveCachedSlotFailsFastAndReportsOnce(t *testing.T) {
 	if err := slot.Put("b", second); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conduit.AcceptBaseline(&slot, layout.DefaultContext); err != nil {
+	if _, err := conduit.AcceptBaseline(&slot, layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(first.Path(), []byte("external"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	completion, err := conduit.Save(&slot, ctx)
 	if completion != layout.CompletionIncomplete || !errors.Is(err, layout.ErrSaveConflict) || report.Len() != 1 {
@@ -196,7 +196,7 @@ func TestSaveTraversesAndReportsPreservation(t *testing.T) {
 	}
 	tree.First.Set("A")
 	tree.Second.Set("B")
-	if _, err := conduit.Save(&tree, layout.DefaultContext); err != nil {
+	if _, err := conduit.Save(&tree, layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(tree.First.Path(), []byte("X"), 0o600); err != nil {
@@ -204,7 +204,7 @@ func TestSaveTraversesAndReportsPreservation(t *testing.T) {
 	}
 	tree.First.Set("C")
 	tree.Second.Set("D")
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	report := &layout.Report{}
 	ctx.Reporter = report
@@ -227,7 +227,7 @@ func TestSaveAndAcceptBaseline(t *testing.T) {
 	f.ComposePath(path)
 	f.Set("B")
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	completion, err := conduit.AcceptBaseline(&f, ctx)
 	if completion != layout.CompletionComplete || err != nil || report.Len() != 1 {

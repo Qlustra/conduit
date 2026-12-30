@@ -30,10 +30,10 @@ if err := conduit.ComposeLayout("/srv/workspace", &ws); err != nil {
 	return err
 }
 
-if err := ws.Root.Ensure(layout.DefaultContext); err != nil {
+if err := ws.Root.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
-if err := ws.Config.Ensure(layout.DefaultContext); err != nil {
+if err := ws.Config.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
 ```
@@ -56,17 +56,17 @@ and caches that named member without ensuring it. Ensure the slot root and
 known members explicitly:
 
 ```go
-if err := ws.Services.Ensure(layout.DefaultContext); err != nil {
+if err := ws.Services.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
 svc, err := ws.Services.At("billing")
 if err != nil {
 	return err
 }
-if err := svc.Root.Ensure(layout.DefaultContext); err != nil {
+if err := svc.Root.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
-if err := svc.Config.Ensure(layout.DefaultContext); err != nil {
+if err := svc.Config.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
 ```
@@ -87,7 +87,7 @@ the known node; none walks slot membership or sibling nodes.
 For existing topology use `conduit.Status(target, ctx)` to refresh observations, or `conduit.Load(target, ctx)` to
 preflight and load cached members without adopting new membership. Both return completion and error independently.
 
-Use `conduit.Refresh(target, ctx)` to populate eligible slot entries as well. The explicit `DefaultContext` marks stale
+Use `conduit.Refresh(target, ctx)` to populate eligible slot entries as well. The explicit `DefaultContext()` marks stale
 members and leaves content untouched. Set `RefreshStalePolicy` to prune to remove stale membership without deleting disk,
 or set `RefreshContentPolicy` to load usable content under `ConflictPolicy`. A marked stale member is retained but its
 subtree is not observed during that Refresh. Load's stale and unaccounted policies do not control Refresh. Refresh can
@@ -97,7 +97,7 @@ Stateful nodes such as format-backed files, text templates, and links provide a
 local `Save(ctx)` operation:
 
 ```go
-result, err := svc.Config.Save(layout.DefaultContext)
+result, err := svc.Config.Save(layout.DefaultContext())
 if err != nil {
 	return err
 }
@@ -113,12 +113,12 @@ Observations and payload reads are independent and are not an atomic snapshot.
 ## Render and Validate through a layout
 
 ```go
-completion, err := conduit.Render(&svc, layout.DefaultContext)
+completion, err := conduit.Render(&svc, layout.DefaultContext())
 if err != nil {
 	return err // completion is incomplete; earlier changes remain
 }
 _ = completion
-completion, err = conduit.Validate(&svc, layout.DefaultContext)
+completion, err = conduit.Validate(&svc, layout.DefaultContext())
 ```
 
 These independent operations visit declared handlers and already-cached slot
@@ -165,7 +165,7 @@ ensure outcome; the hook does not invoke `Context.Reporter`.
 Deep operations can target a sparse slice of a topology by setting `ctx.Scope` with selectors from `github.com/qlustra/conduit/scope`:
 
 ```go
-ctx := layout.DefaultContext
+ctx := layout.DefaultContext()
 ctx.Scope = scope.Or(
 	scope.Has("build").Descendant(scope.Has("log")),
 	scope.Has("validation"),
@@ -191,7 +191,7 @@ ctx := layout.Context{
 	ExecMode:           0o755,
 	EnsurePolicy:       policy.EnsureAll,
 	ObservationPolicy:  policy.ObserveAll,
-	SaveExistingPolicy: policy.SaveExistingOverwrite,
+	SaveExistingPolicy: policy.SaveExistingRequireBaseline,
 	ConflictPolicy:     policy.ConflictFail,
 	PathSafetyPolicy:   policy.RejectSymlinkParents,
 	WritePolicy:        policy.WriteDirect,
@@ -207,15 +207,15 @@ ctx := layout.Context{
 - `SaveExistingPolicy` controls whether existing destinations may be overwritten.
 - `ObservationPolicy` and `ConflictPolicy` govern the retained-baseline guard.
 - `PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
-- `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`.
-- `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file.
+- `WritePolicy` controls direct rewrites vs atomic replacement in `File.WriteBytes`, `Format.Save`, `Link.Save`, and file-creating `Ensure`.
+- `TempFilePlacement` and `TempDir` control where atomic writes stage their temporary file or symlink.
 - `Scope` optionally pre-filters which nodes a deep operation visits (zero value is unfiltered).
 - `Reporter` optionally receives path-level outcomes explicitly recorded by deep operations or callers; local operations do not record
   outcomes automatically.
 
 Zero policy values are unspecified for Ensure, path safety, writing, and atomic staging. An operation validates the
 policies relevant to its effect via `ctx.ValidateFor(op)`; for example, direct writing ignores staging placement. A denied Ensure kind does not
-require write or path policies. Use `layout.DefaultContext` for the explicitly selected default profile.
+require write or path policies. Use `layout.DefaultContext()` for the explicitly selected default profile.
 
 Available ensure policy bits (`policy.Ensure`): `policy.EnsureDirs`, `policy.EnsureFiles`, `policy.EnsureExecs`, and `policy.EnsureStateful`.
 
@@ -230,7 +230,7 @@ Available write policies (`policy.Write`): `policy.WriteDirect` and `policy.Writ
 
 Available atomic-write temp placements (`policy.TempPlacement`): `policy.TempSystem`, `policy.TempDir`, and `policy.TempAdjacent`.
 
-`layout.DefaultContext` uses `policy.EnsureAll` and `policy.RejectSymlinkParents`, with modes `0o755`,
+`layout.DefaultContext()` uses `policy.EnsureAll` and `policy.RejectSymlinkParents`, with modes `0o755`,
 `0o644`, and `0o755` for directories, files, and executables respectively. `WritePolicy` defaults to `policy.WriteDirect`,
 and `TempFilePlacement` defaults to `policy.TempSystem` when atomic replacement is enabled.
 
@@ -248,21 +248,21 @@ var ws Workspace
 if err := conduit.ComposeLayout("/srv/workspace", &ws); err != nil {
 	return err
 }
-if err := ws.Root.Ensure(layout.DefaultContext); err != nil {
+if err := ws.Root.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
-if err := ws.Services.Ensure(layout.DefaultContext); err != nil {
+if err := ws.Services.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
 svc, err := ws.Services.At("billing")
 if err != nil {
 	return err
 }
-if err := svc.Root.Ensure(layout.DefaultContext); err != nil {
+if err := svc.Root.Ensure(layout.DefaultContext()); err != nil {
 	return err
 }
 svc.Config.Set(ServiceConfig{Name: "billing", Port: 8080})
-_, err = svc.Config.Save(layout.DefaultContext)
+_, err = svc.Config.Save(layout.DefaultContext())
 return err
 ```
 

@@ -204,7 +204,7 @@ func TestUnaccountedEnumerationKindsAndMembership(t *testing.T) {
 		{"links", links.Unaccounted, []string{"link"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.enumerate(DefaultContext)
+			got, err := tc.enumerate(DefaultContext())
 			if err != nil || !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %v, %v; want %v", got, err, tc.want)
 			}
@@ -216,7 +216,7 @@ func TestUnaccountedEnumerationKindsAndMembership(t *testing.T) {
 	if err := dirs.Put("dir", &struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := dirs.Unaccounted(DefaultContext)
+	got, err := dirs.Unaccounted(DefaultContext())
 	if err != nil || len(got) != 0 {
 		t.Fatalf("cached entry: %v, %v", got, err)
 	}
@@ -234,7 +234,7 @@ func TestUnaccountedUnreadableRootIsNotMissing(t *testing.T) {
 		t.Fatalf("unexpected probe error: %v", err)
 	}
 	slot := NewSlot[struct{}](NewDir(root))
-	if _, err := slot.Unaccounted(DefaultContext); !errors.Is(err, os.ErrPermission) {
+	if _, err := slot.Unaccounted(DefaultContext()); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("unreadable directory: %v", err)
 	}
 }
@@ -242,7 +242,7 @@ func TestUnaccountedUnreadableRootIsNotMissing(t *testing.T) {
 func TestUnaccountedMissingAndWrongKindRoot(t *testing.T) {
 	root := t.TempDir()
 	missing := NewSlot[struct{}](NewDir(filepath.Join(root, "missing")))
-	if got, err := missing.Unaccounted(DefaultContext); err != nil || len(got) != 0 {
+	if got, err := missing.Unaccounted(DefaultContext()); err != nil || len(got) != 0 {
 		t.Fatalf("%v, %v", got, err)
 	}
 	file := filepath.Join(root, "file")
@@ -250,7 +250,7 @@ func TestUnaccountedMissingAndWrongKindRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := NewSlot[struct{}](NewDir(file))
-	if _, err := wrong.Unaccounted(DefaultContext); err == nil {
+	if _, err := wrong.Unaccounted(DefaultContext()); err == nil {
 		t.Fatal("wrong-kind root accepted")
 	}
 }
@@ -331,7 +331,7 @@ func TestRefreshCollectionKindsAndEvidence(t *testing.T) {
 			} else if err := os.Mkdir(filepath.Join(root, "wrong"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			result, err := slot.RefreshMembers(DefaultContext)
+			result, err := slot.RefreshMembers(DefaultContext())
 			if err != nil || !result.Enumerated || len(result.Members) != 3 {
 				t.Fatalf("result %#v error %v", result, err)
 			}
@@ -363,7 +363,7 @@ func TestRefreshCollectionKindsAndEvidence(t *testing.T) {
 			if e, ok := slot.MemberEvidence("missing"); !ok || e.State != DiskUnknown {
 				t.Fatalf("Put did not reset evidence: %#v %v", e, ok)
 			}
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.RefreshStalePolicy = policy.RefreshStalePrune
 			result, err = slot.RefreshMembers(ctx)
 			if err != nil || slot.Len() != 1 {
@@ -391,7 +391,7 @@ func TestRefreshCollectionMissingRootAndFailurePreserveEvidence(t *testing.T) {
 	if err := s.Put("cached", item); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := s.MemberEvidence("cached")
@@ -401,7 +401,7 @@ func TestRefreshCollectionMissingRootAndFailurePreserveEvidence(t *testing.T) {
 	if err := os.WriteFile(root, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	result, err := s.RefreshMembers(ctx)
 	if err == nil || result.Enumerated {
@@ -429,7 +429,7 @@ func TestRefreshCollectionPartialAdoptionAndRetry(t *testing.T) {
 	}
 	s := &FileSlot[File]{}
 	composeTest(t, root, s)
-	result, err := s.RefreshMembers(DefaultContext)
+	result, err := s.RefreshMembers(DefaultContext())
 	if err == nil || !result.Enumerated || len(result.Members) != 2 || result.Members[0].Action != RefreshMemberAdopted || result.Members[1].Action != RefreshMemberFailed || result.Members[1].Err == nil {
 		t.Fatalf("partial %#v %v", result, err)
 	}
@@ -440,7 +440,7 @@ func TestRefreshCollectionPartialAdoptionAndRetry(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, `z\bad`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	again, _ := s.Get("a")
@@ -471,7 +471,7 @@ func TestRefreshCollectionCompositionFailureKeepsEarlierInsertion(t *testing.T) 
 			return composer(path, base, target)
 		},
 	})
-	result, err := s.RefreshMembers(DefaultContext)
+	result, err := s.RefreshMembers(DefaultContext())
 	if !errors.Is(err, sentinel) || len(result.Members) != 2 || !errors.Is(result.Members[1].Err, sentinel) {
 		t.Fatalf("result %#v error %v", result, err)
 	}
@@ -505,7 +505,7 @@ func TestRefreshCollectionCompositionPanicRetainsOutcomes(t *testing.T) {
 			return composer(path, base, target)
 		},
 	})
-	result, err := s.RefreshMembers(DefaultContext)
+	result, err := s.RefreshMembers(DefaultContext())
 	if !errors.Is(err, sentinel) || len(result.Members) != 2 || result.Members[0].Action != RefreshMemberAdopted || !errors.Is(result.Members[1].Err, sentinel) {
 		t.Fatalf("result %#v error %v", result, err)
 	}
@@ -517,7 +517,7 @@ func TestRefreshCollectionUnreadableRoot(t *testing.T) {
 	if err := s.Put("x", &struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(root, 0); err != nil {
@@ -527,7 +527,7 @@ func TestRefreshCollectionUnreadableRoot(t *testing.T) {
 	if _, err := os.ReadDir(root); err == nil {
 		t.Skip("permissions not enforced")
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	result, err := s.RefreshMembers(ctx)
 	if !errors.Is(err, os.ErrPermission) || result.Enumerated || s.Len() != 1 {
@@ -549,7 +549,7 @@ func TestRefreshMarkAndPrunePreserveDirtyLinkAndCachedTraversal(t *testing.T) {
 	link.SetTarget("unsaved")
 	before := link.Observation()
 	baseline := link.Baseline()
-	if _, err := s.RefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	visited := false
@@ -565,7 +565,7 @@ func TestRefreshMarkAndPrunePreserveDirtyLinkAndCachedTraversal(t *testing.T) {
 	if after := link.Baseline(); after != baseline {
 		t.Fatal("mark changed baseline")
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	if _, err := s.RefreshMembers(ctx); err != nil {
 		t.Fatal(err)
@@ -582,10 +582,10 @@ func TestRefreshEvidenceResetOnDeleteAndRebind(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "file"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete("file", DefaultContext); err != nil {
+	if err := s.Delete("file", DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := s.MemberEvidence("file"); ok {
@@ -594,11 +594,24 @@ func TestRefreshEvidenceResetOnDeleteAndRebind(t *testing.T) {
 	if err := s.Put("x", &File{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RefreshMembers(DefaultContext); err != nil {
+	if _, err := s.RefreshMembers(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	s.ComposePath(root)
 	if _, ok := s.MemberEvidence("x"); ok || s.Len() != 0 {
 		t.Fatal("rebind retained membership evidence")
+	}
+}
+
+func TestSlotPutRejectsInvalidMemberNames(t *testing.T) {
+	var slot Slot[File]
+	composeTest(t, t.TempDir(), &slot)
+	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, "/abs", "bad\x00name"} {
+		if err := slot.Put(bad, &File{}); err == nil {
+			t.Errorf("Put(%q) succeeded, want error", bad)
+		}
+	}
+	if slot.Len() != 0 {
+		t.Fatalf("slot.Len() = %d, want 0 after rejected puts", slot.Len())
 	}
 }

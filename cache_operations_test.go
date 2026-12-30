@@ -45,7 +45,7 @@ func TestResetPreservesObservationAndBaseline(t *testing.T) {
 	}
 	var f cacheDefault
 	f.ComposePath(path)
-	observed, err := f.Observe(layout.DefaultContext)
+	observed, err := f.Observe(layout.DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestResetPreservesObservationAndBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set(2)
-	if _, err := conduit.Reset(&f, layout.DefaultContext); err != nil {
+	if _, err := conduit.Reset(&f, layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if f.Observation() != observed || f.Baseline() != observed {
@@ -68,7 +68,7 @@ func TestResetPreservesLinkEvidence(t *testing.T) {
 	}
 	var l cacheLink
 	l.ComposePath(path)
-	observed, err := l.Observe(layout.DefaultContext)
+	observed, err := l.Observe(layout.DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestResetPreservesLinkEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.SetTarget("other")
-	if _, err := conduit.Reset(&l, layout.DefaultContext); err != nil {
+	if _, err := conduit.Reset(&l, layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if l.Observation() != observed || l.Baseline() != observed {
@@ -223,7 +223,7 @@ func TestResetTwoPassMembershipAndEmptyDisk(t *testing.T) {
 	}
 	child := &cacheDefault{}
 	child.ComposePath(disk)
-	if _, err := child.Load(layout.DefaultContext); err != nil {
+	if _, err := child.Load(layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	parent := &seededSlot{child: child}
@@ -280,7 +280,7 @@ func TestNestedClearAndLinkDiskKnowledge(t *testing.T) {
 	}
 	l := &cacheLink{}
 	l.ComposePath(path)
-	if _, err := l.Load(layout.DefaultContext); err != nil {
+	if _, err := l.Load(layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conduit.Clear(l, layout.Context{}); err != nil || l.HasTarget() || l.DiskState() != layout.DiskPresent {

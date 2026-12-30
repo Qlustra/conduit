@@ -8,6 +8,7 @@ import (
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
+	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/internal/grammar"
 )
 
@@ -25,6 +26,12 @@ func ComposeAt(path, root string, target any) error {
 }
 
 func compose(path, root string, target any) error {
+	if strings.TrimSpace(root) == "" {
+		return fmt.Errorf("composition: root path must not be empty")
+	}
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("composition: path must not be empty")
+	}
 	root, path = filepath.Clean(root), filepath.Clean(path)
 	v := reflect.ValueOf(target)
 	if !v.IsValid() || v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct {
@@ -70,8 +77,8 @@ func compose(path, root string, target any) error {
 		default:
 			return fmt.Errorf("unsupported composition declaration %T", v.Token)
 		}
-		if filepath.IsAbs(declared) {
-			return fmt.Errorf("path %q must be relative", declared)
+		if err := fsys.ValidateDeclaredRelativePath(declared); err != nil {
+			return err
 		}
 		if !withinRoot(v.Path, v.Prefix.Root) {
 			return fmt.Errorf("path %q resolves outside composition root %q", declared, v.Prefix.Root)

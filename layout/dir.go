@@ -31,7 +31,7 @@ func NewDir(path string) Dir {
 func newDirWithCompose(path string, composeBase string, composed bool) Dir {
 	dir := Dir{
 		node: node{
-			path: filepath.Clean(path),
+			path: cleanBoundPath(path),
 		},
 	}
 	if composed {
@@ -51,8 +51,22 @@ func (d *Dir) Observe(ctx Context) (Observation, error) {
 	return d.node.updateObservation(expectDir, ctx)
 }
 
-// ChangeTo changes the process working directory to Path.
-func (d Dir) ChangeTo() error {
+// Stat inspects the directory path under ctx.PathSafetyPolicy and returns its
+// os.FileInfo. It rejects symlink leaves, non-directory entries, and missing paths.
+func (d Dir) Stat(ctx Context) (os.FileInfo, error) {
+	return d.node.stat(ctx, expectDir)
+}
+
+// ChangeTo changes the process working directory to Path after validating
+// directory kind and ctx.PathSafetyPolicy.
+func (d Dir) ChangeTo(ctx Context) error {
+	entry, err := fsys.Inspect(d.Path(), expectDir, ctx.pathSafetyPolicy())
+	if err != nil {
+		return err
+	}
+	if !entry.Present {
+		return &os.PathError{Op: "chdir", Path: d.Path(), Err: os.ErrNotExist}
+	}
 	return os.Chdir(d.Path())
 }
 
@@ -62,16 +76,24 @@ func (d Dir) Join(parts ...string) string {
 	return filepath.Join(all...)
 }
 
-// List returns the direct children of the directory.
-func (d Dir) List() ([]os.DirEntry, error) {
+// List returns the direct children of the directory after validating directory
+// kind and ctx.PathSafetyPolicy.
+func (d Dir) List(ctx Context) ([]os.DirEntry, error) {
+	entry, err := fsys.Inspect(d.Path(), expectDir, ctx.pathSafetyPolicy())
+	if err != nil {
+		return nil, err
+	}
+	if !entry.Present {
+		return nil, &os.PathError{Op: "readdir", Path: d.Path(), Err: os.ErrNotExist}
+	}
 	return os.ReadDir(d.Path())
 }
 
-// FileList returns the direct files of the directory.
-func (d Dir) FileList() ([]File, error) {
+// FileList returns the direct regular files of the directory under ctx.PathSafetyPolicy.
+func (d Dir) FileList(ctx Context) ([]File, error) {
 	files := []File{}
 
-	nodes, err := d.List()
+	nodes, err := d.List(ctx)
 	if err != nil {
 		return files, err
 	}
@@ -89,11 +111,11 @@ func (d Dir) FileList() ([]File, error) {
 	return files, nil
 }
 
-// DirList returns the direct dirs of the directory.
-func (d Dir) DirList() ([]Dir, error) {
+// DirList returns the direct subdirectories of the directory under ctx.PathSafetyPolicy.
+func (d Dir) DirList(ctx Context) ([]Dir, error) {
 	dirs := []Dir{}
 
-	nodes, err := d.List()
+	nodes, err := d.List(ctx)
 	if err != nil {
 		return dirs, err
 	}

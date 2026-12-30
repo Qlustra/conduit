@@ -45,7 +45,7 @@ func TestEnsureCreationCollisionDoesNotSync(t *testing.T) {
 	f.ComposePath(path)
 	f.Set(path)
 	var report layout.Report
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = &report
 	completion, err := conduit.Ensure(&f, ctx)
 	if completion != layout.CompletionComplete || err != nil {
@@ -87,7 +87,7 @@ func TestEnsureOverlapAndOverride(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file")
 	s := &ensureFileCollection{File: layout.NewFile(path)}
 	var report layout.Report
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = &report
 	if completion, err := conduit.Ensure(s, ctx); completion != layout.CompletionComplete || err != nil || s.calls != 1 {
 		t.Fatalf("overlap = %v, %v, calls %d", completion, err, s.calls)
@@ -96,7 +96,7 @@ func TestEnsureOverlapAndOverride(t *testing.T) {
 		t.Fatalf("overlap report = %+v", report.Entries())
 	}
 	o := &ensureOverride{File: layout.NewFile(filepath.Join(t.TempDir(), "other"))}
-	completion, err := conduit.Ensure(o, layout.DefaultContext)
+	completion, err := conduit.Ensure(o, layout.DefaultContext())
 	if completion != layout.CompletionIncomplete || !errors.Is(err, opFailure) {
 		t.Fatalf("override = %v, %v", completion, err)
 	}
@@ -109,11 +109,11 @@ func TestEnsureWrongKindAndMissingLink(t *testing.T) {
 	}
 	var f cacheDefault
 	f.ComposePath(path)
-	if completion, err := conduit.Ensure(&f, layout.DefaultContext); completion != layout.CompletionIncomplete || err == nil || f.calls != 0 {
+	if completion, err := conduit.Ensure(&f, layout.DefaultContext()); completion != layout.CompletionIncomplete || err == nil || f.calls != 0 {
 		t.Fatalf("wrong kind = %v, %v, calls %d", completion, err, f.calls)
 	}
 	l := layout.NewLink(filepath.Join(t.TempDir(), "link"))
-	if completion, err := conduit.Ensure(&l, layout.DefaultContext); completion != layout.CompletionIncomplete || !errors.Is(err, layout.ErrEnsureNoTarget) {
+	if completion, err := conduit.Ensure(&l, layout.DefaultContext()); completion != layout.CompletionIncomplete || !errors.Is(err, layout.ErrEnsureNoTarget) {
 		t.Fatalf("missing target = %v, %v", completion, err)
 	}
 }
@@ -131,7 +131,7 @@ func TestEnsureNestedSeededCollections(t *testing.T) {
 	outer.child.Items.ComposePath(filepath.Join(root, "group", "items"))
 	outer.child.Items.child = &cacheDefault{}
 	outer.child.Items.child.ComposePath(filepath.Join(root, "group", "items", "child"))
-	completion, err := conduit.Ensure(outer, layout.DefaultContext)
+	completion, err := conduit.Ensure(outer, layout.DefaultContext())
 	if completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("ensure = %v, %v", completion, err)
 	}
@@ -150,7 +150,7 @@ func TestEnsureCustomSeedAndEmptyIntent(t *testing.T) {
 	var f ensureCustomValue
 	f.ComposePath(filepath.Join(t.TempDir(), "custom"))
 	f.Set(30)
-	if completion, err := conduit.Ensure(&f, layout.DefaultContext); completion != layout.CompletionComplete || err != nil {
+	if completion, err := conduit.Ensure(&f, layout.DefaultContext()); completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("custom = %v, %v", completion, err)
 	}
 	if f.seedCalls != 1 || f.calls != 0 {
@@ -161,7 +161,7 @@ func TestEnsureCustomSeedAndEmptyIntent(t *testing.T) {
 	}
 	var empty formats.JSONFile[int]
 	empty.ComposePath(filepath.Join(t.TempDir(), "empty"))
-	if completion, err := conduit.Ensure(&empty, layout.DefaultContext); completion != layout.CompletionComplete || err != nil {
+	if completion, err := conduit.Ensure(&empty, layout.DefaultContext()); completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("empty = %v, %v", completion, err)
 	}
 	if empty.HasContent() || empty.MemoryState() != layout.MemorySynced {
@@ -180,7 +180,7 @@ func TestEnsureCollectionRootFailureStopsSeed(t *testing.T) {
 	s := &seededSlot{}
 	s.ComposePath(path)
 	var report layout.Report
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = &report
 	completion, err := conduit.Ensure(s, ctx)
 	if completion != layout.CompletionIncomplete || err == nil || s.calls != 0 {
@@ -195,7 +195,7 @@ func TestEnsureTemplateUsesCachedRenderingWithoutRendering(t *testing.T) {
 	var tmpl cacheTemplate
 	tmpl.ComposePath(filepath.Join(t.TempDir(), "template"))
 	tmpl.SetRendered("already rendered")
-	completion, err := conduit.Ensure(&tmpl, layout.DefaultContext)
+	completion, err := conduit.Ensure(&tmpl, layout.DefaultContext())
 	if completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("ensure = %v, %v", completion, err)
 	}
@@ -221,7 +221,7 @@ func TestEnsureDeclaredCarrierKinds(t *testing.T) {
 	}
 	tree.Format.Set(5)
 	tree.Link.SetTarget("missing")
-	if completion, err := conduit.Ensure(&tree, layout.DefaultContext); completion != layout.CompletionComplete || err != nil {
+	if completion, err := conduit.Ensure(&tree, layout.DefaultContext()); completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("ensure = %v, %v", completion, err)
 	}
 	for _, name := range []string{"dir", "file", "exec", "format", "link"} {
@@ -239,7 +239,7 @@ func TestEnsureSeededFormatAndPreservation(t *testing.T) {
 	var f cacheDefault
 	f.ComposePath(path)
 	var report layout.Report
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = &report
 	completion, err := conduit.Ensure(&f, ctx)
 	if completion != layout.CompletionComplete || err != nil || f.calls != 1 {
@@ -278,7 +278,7 @@ func TestEnsureCollectionSeedAndPolicy(t *testing.T) {
 	s := &seededSlot{child: &cacheDefault{}}
 	s.ComposePath(dir)
 	s.child.ComposePath(filepath.Join(dir, "child"))
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.EnsurePolicy = policy.EnsureStateful
 	completion, err := conduit.Ensure(s, ctx)
 	if completion != layout.CompletionComplete || err != nil || s.calls != 1 {
@@ -305,7 +305,7 @@ func TestEnsureNoneAndKindExclusion(t *testing.T) {
 	}
 	var f cacheDefault
 	f.ComposePath(filepath.Join(t.TempDir(), "file"))
-	ctx = layout.DefaultContext
+	ctx = layout.DefaultContext()
 	ctx.EnsurePolicy = policy.EnsureFiles
 	var report layout.Report
 	ctx.Reporter = &report
@@ -326,7 +326,7 @@ func TestEnsureCustomSeedFailureAndPanic(t *testing.T) {
 		f := &cacheCustom{err: opFailure, panicSeed: panicSeed}
 		f.ComposePath(filepath.Join(t.TempDir(), "file"))
 		var report layout.Report
-		ctx := layout.DefaultContext
+		ctx := layout.DefaultContext()
 		ctx.Reporter = &report
 		completion, err := conduit.Ensure(f, ctx)
 		if completion != layout.CompletionIncomplete || err == nil || (!panicSeed && !errors.Is(err, opFailure)) {
@@ -343,12 +343,12 @@ func TestEnsureCustomSeedFailureAndPanic(t *testing.T) {
 
 func TestEnsureBareCollectionAndLink(t *testing.T) {
 	bare := &bareSeed{}
-	if completion, err := conduit.Ensure(bare, layout.DefaultContext); completion != layout.CompletionComplete || err != nil || bare.calls != 1 {
+	if completion, err := conduit.Ensure(bare, layout.DefaultContext()); completion != layout.CompletionComplete || err != nil || bare.calls != 1 {
 		t.Fatalf("bare = %v, %v, %d", completion, err, bare.calls)
 	}
 	var link cacheLink
 	link.ComposePath(filepath.Join(t.TempDir(), "link"))
-	if completion, err := conduit.Ensure(&link, layout.DefaultContext); completion != layout.CompletionComplete || err != nil {
+	if completion, err := conduit.Ensure(&link, layout.DefaultContext()); completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("link = %v, %v", completion, err)
 	}
 	if target, err := os.Readlink(link.Path()); err != nil || target != "target" || link.calls != 1 {
@@ -357,7 +357,7 @@ func TestEnsureBareCollectionAndLink(t *testing.T) {
 	link.ClearTarget()
 	baseline := link.Baseline()
 	var report layout.Report
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = &report
 	if completion, err := conduit.Ensure(&link, ctx); completion != layout.CompletionComplete || err != nil {
 		t.Fatalf("existing link = %v, %v", completion, err)

@@ -2,7 +2,7 @@
 
 This page documents the exported `github.com/qlustra/conduit/policy` package.
 
-All policies are pure value contracts with zero dependencies on handlers, topology, or traversal. Zero values are unspecified for every policy that requires explicit caller intent; `layout.DefaultContext` and `layout.DefaultCopyOptions` supply explicitly selected defaults.
+All policies are pure value contracts with zero dependencies on handlers, topology, or traversal. Zero values are unspecified and rejected across every policy type; `layout.DefaultContext()`, `layout.DefaultCopyOptions()`, and `layout.DefaultRunOptions()` supply explicitly selected defaults.
 
 ## Filesystem & Write Policies
 
@@ -24,10 +24,10 @@ Controls how filesystem operations treat symlinks encountered while resolving pa
 type Write uint8
 ```
 
-Controls how file writes replace destination content.
+Controls how file and symlink writes replace destination entries.
 
-- `WriteDirect`: write the destination path directly
-- `WriteAtomicReplace`: stage data in a temporary file, then atomically replace the destination when the filesystem supports it
+- `WriteDirect`: write or replace the destination path directly
+- `WriteAtomicReplace`: stage a temporary file or symlink, then atomically replace the destination when the filesystem supports it
 - `Validate() error`: rejects unspecified and unknown selections
 
 ### `TempPlacement`
@@ -54,6 +54,7 @@ Controls creation flags added by `layout.File` open helpers.
 - `OpenExisting`: add no creation flags
 - `OpenOrCreate`: add `os.O_CREATE`
 - `OpenOrCreateExclusive`: add `os.O_CREATE | os.O_EXCL`
+- `Validate() error`: rejects unspecified and unknown selections
 - `Flags() (int, error)`: converts the selection to `os.OpenFile` creation flags
 
 ### `CopyOverwrite`
@@ -66,7 +67,7 @@ Controls what copy operations do when the destination exists.
 
 - `CopyOverwriteFail`: return an error when the destination already exists
 - `CopyOverwriteReplace`: remove the existing destination before copying
-- `Validate() error`: rejects unknown selections
+- `Validate() error`: rejects unspecified and unknown selections
 
 ### `CopySymlink`
 
@@ -79,7 +80,7 @@ Controls how copy operations handle symlinks encountered in the source tree.
 - `CopySymlinkPreserve`: recreate symlinks using the raw source target string
 - `CopySymlinkFollow`: copy the payload reached through the symlink
 - `CopySymlinkReject`: fail when a symlink is encountered
-- `Validate() error`: rejects unknown selections
+- `Validate() error`: rejects unspecified and unknown selections
 
 ## Operation Policies
 
@@ -153,8 +154,9 @@ type SaveExisting uint8
 
 Selects how `Save` treats existing entries on disk.
 
-- `SaveExistingPreserve`
-- `SaveExistingOverwrite`
+- `SaveExistingPreserve`: never overwrite an existing entry
+- `SaveExistingRequireBaseline`: overwrite an existing entry only when an accepted baseline aligns (unbaselined existing entries route through `ConflictPolicy` as `Unverifiable`)
+- `SaveExistingOverwrite`: allow overwriting an existing entry even without an established baseline (`ConflictPolicy` still guards against drift when a baseline is present)
 - Method: `Validate() error`
 
 ### `RefreshStale`

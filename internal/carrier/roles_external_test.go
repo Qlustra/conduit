@@ -29,8 +29,8 @@ type userFormat struct {
 // embedding a real Conduit Handler.
 type structuralImpostor struct{}
 
-func (structuralImpostor) Path() string                 { return "" }
-func (structuralImpostor) Exists() bool                 { return false }
+func (structuralImpostor) Path() string                       { return "" }
+func (structuralImpostor) Exists(layout.Context) (bool, error) { return false, nil }
 func (*structuralImpostor) ComposePath(string)          {}
 func (structuralImpostor) ConduitFile()                 {}
 func (structuralImpostor) ConduitBindMetadata(struct{}) {}

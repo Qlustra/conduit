@@ -33,7 +33,8 @@ type GenerateOptions[L any] struct {
 	// Untagged user-managed nodes are still never written.
 	ResetSeeded bool
 	// Force applies ConflictPreferMemoryState and SaveExistingOverwrite during the
-	// persistence phase, overriding manual edits on disk.
+	// persistence phase, overriding both baseline conflicts and unbaselined
+	// existing files on disk.
 	Force bool
 	// DryRun executes Load, Seed, Prepare, Render, and Validate in memory
 	// without performing any Ensure or Save disk writes.
@@ -52,7 +53,10 @@ type GenerateOptions[L any] struct {
 //
 //   - Default: creates missing steward:"seeded" nodes (preserving existing ones
 //     on disk) and recomputes + saves steward:"auto-generated" nodes under
-//     ConflictPolicy.
+//     SaveExistingPolicy and ConflictPolicy. With layout.DefaultContext()
+//     (SaveExistingRequireBaseline + ConflictFail), existing divergent outputs on
+//     a fresh struct without a baseline are rejected as unverifiable unless the
+//     caller sets SaveExistingOverwrite, establishes a baseline, or sets Force.
 //   - ResetSeeded: clears, re-seeds/re-renders, and overwrites saveable
 //     steward:"seeded" nodes as well (and ensures missing bare seeded files).
 //   - Force: overrides Save ConflictPolicy with ConflictPreferMemoryState and

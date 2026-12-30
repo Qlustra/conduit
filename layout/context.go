@@ -31,22 +31,26 @@ type Context struct {
 	Reporter              Reporter
 }
 
-// DefaultContext is an explicitly selected profile for local and deep operations.
-var DefaultContext = Context{
-	ObservationPolicy:     policy.ObserveAll,
-	ConflictPolicy:        policy.ConflictFail,
-	RefreshStalePolicy:    policy.RefreshStaleMark,
-	RefreshContentPolicy:  policy.RefreshContentOff,
-	LoadStalePolicy:       policy.LoadStaleIgnore,
-	LoadUnaccountedPolicy: policy.LoadUnaccountedIgnore,
-	SaveExistingPolicy:    policy.SaveExistingOverwrite,
-	DirMode:               0o755,
-	FileMode:              0o644,
-	ExecMode:              0o755,
-	EnsurePolicy:          policy.EnsureAll,
-	PathSafetyPolicy:      policy.RejectSymlinkParents,
-	WritePolicy:           policy.WriteDirect,
-	TempFilePlacement:     policy.TempSystem,
+// DefaultContext returns a fresh explicitly selected profile for local and deep
+// operations. Returning a fresh value prevents accidental process-global
+// mutation of security defaults.
+func DefaultContext() Context {
+	return Context{
+		ObservationPolicy:     policy.ObserveAll,
+		ConflictPolicy:        policy.ConflictFail,
+		RefreshStalePolicy:    policy.RefreshStaleMark,
+		RefreshContentPolicy:  policy.RefreshContentOff,
+		LoadStalePolicy:       policy.LoadStaleIgnore,
+		LoadUnaccountedPolicy: policy.LoadUnaccountedIgnore,
+		SaveExistingPolicy:    policy.SaveExistingRequireBaseline,
+		DirMode:               0o755,
+		FileMode:              0o644,
+		ExecMode:              0o755,
+		EnsurePolicy:          policy.EnsureAll,
+		PathSafetyPolicy:      policy.RejectSymlinkParents,
+		WritePolicy:           policy.WriteDirect,
+		TempFilePlacement:     policy.TempSystem,
+	}
 }
 
 func (ctx Context) ensurePolicy() policy.Ensure              { return ctx.EnsurePolicy }
@@ -80,9 +84,31 @@ func (ctx Context) ValidateFor(op Operation) error {
 	case OpValidate:
 		return validatePolicies(ctx.PathSafetyPolicy)
 	case OpEnsure:
-		return validatePolicies(ctx.EnsurePolicy)
+		if err := ctx.EnsurePolicy.Validate(); err != nil {
+			return err
+		}
+		if ctx.EnsurePolicy == policy.EnsureNone {
+			return nil
+		}
+		if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+			return err
+		}
+		if ctx.EnsurePolicy&(policy.EnsureFiles|policy.EnsureExecs|policy.EnsureStateful) != 0 {
+			if err := validateWritePolicies(ctx); err != nil {
+				return err
+			}
+		}
+		if ctx.EnsurePolicy&policy.EnsureStateful != 0 {
+			if err := ctx.ObservationPolicy.Validate(); err != nil {
+				return err
+			}
+		}
+		return nil
 	case OpSave:
-		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.SaveExistingPolicy, ctx.ConflictPolicy)
+		if err := validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.SaveExistingPolicy, ctx.ConflictPolicy); err != nil {
+			return err
+		}
+		return validateWritePolicies(ctx)
 	case OpLoad:
 		return validatePolicies(ctx.ObservationPolicy, ctx.PathSafetyPolicy, ctx.LoadStalePolicy, ctx.LoadUnaccountedPolicy, ctx.ConflictPolicy)
 	case OpRefresh:
@@ -117,16 +143,20 @@ type CopyOptions struct {
 	DirMode          os.FileMode
 }
 
-// DefaultCopyOptions preserves source modes and symlinks and fails if the
-// destination already exists.
-var DefaultCopyOptions = CopyOptions{
-	Overwrite:        policy.CopyOverwriteFail,
-	Symlinks:         policy.CopySymlinkPreserve,
-	PathSafetyPolicy: policy.RejectSymlinkParents,
-	PreserveMode:     true,
+// DefaultCopyOptions returns a fresh copy profile that preserves source modes
+// and symlinks, rejects symlink parents, and fails if the destination already
+// exists.
+func DefaultCopyOptions() CopyOptions {
+	return CopyOptions{
+		Overwrite:        policy.CopyOverwriteFail,
+		Symlinks:         policy.CopySymlinkPreserve,
+		PathSafetyPolicy: policy.RejectSymlinkParents,
+		PreserveMode:     true,
+	}
 }
 
 func (opts CopyOptions) toCopyOptions() icopy.Options {
+	defaults := DefaultContext()
 	return icopy.Options{
 		Overwrite:       opts.Overwrite,
 		Symlinks:        opts.Symlinks,
@@ -134,7 +164,7 @@ func (opts CopyOptions) toCopyOptions() icopy.Options {
 		PreserveMode:    opts.PreserveMode,
 		FileMode:        opts.FileMode,
 		DirMode:         opts.DirMode,
-		DefaultFileMode: DefaultContext.FileMode,
-		DefaultDirMode:  DefaultContext.DirMode,
+		DefaultFileMode: defaults.FileMode,
+		DefaultDirMode:  defaults.DirMode,
 	}
 }

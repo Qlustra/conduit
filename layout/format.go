@@ -46,7 +46,7 @@ func (f *Format[T, C]) MustGet() T {
 // Set replaces the cached typed value and marks memory state dirty.
 func (f *Format[T, C]) Set(value T) {
 	f.content = &value
-	f.memory = MemoryDirty
+	f.setMemory(MemoryDirty)
 }
 
 // SetDefault stores value only when no cached content is present.
@@ -65,7 +65,7 @@ func (f *Format[T, C]) SetDefault(value T) bool {
 // It preserves the current disk-state metadata.
 func (f *Format[T, C]) Clear() {
 	f.content = nil
-	f.memory = MemoryUnknown
+	f.setMemory(MemoryUnknown)
 }
 
 // ClearContents removes cached content while preserving disk knowledge.
@@ -133,9 +133,10 @@ func (f *Format[T, C]) Write(value T, ctx Context) error {
 	return f.File.WriteBytes(data, ctx)
 }
 
-// Read reads and unmarshals the file from disk without changing cached state.
-func (f Format[T, C]) Read() (T, error) {
-	data, err := f.File.ReadBytes()
+// Read reads and unmarshals the file from disk under ctx.PathSafetyPolicy
+// without changing cached state.
+func (f Format[T, C]) Read(ctx Context) (T, error) {
+	data, err := f.File.ReadBytes(ctx)
 	if err != nil {
 		var zero T
 		return zero, err
@@ -143,11 +144,12 @@ func (f Format[T, C]) Read() (T, error) {
 	return f.codec().Unmarshal(data)
 }
 
-// ReadIfExists reads and unmarshals the file when it exists.
+// ReadIfExists reads and unmarshals the file when it exists under
+// ctx.PathSafetyPolicy.
 //
 // It returns ok == false for a missing file and does not change cached state.
-func (f Format[T, C]) ReadIfExists() (T, bool, error) {
-	data, ok, err := f.File.ReadBytesIfExists()
+func (f Format[T, C]) ReadIfExists(ctx Context) (T, bool, error) {
+	data, ok, err := f.File.ReadBytesIfExists(ctx)
 	if err != nil || !ok {
 		var zero T
 		return zero, ok, err
@@ -197,7 +199,7 @@ func (f Format[T, C]) HasContent() bool {
 // It preserves the current disk-state metadata.
 func (f *Format[T, C]) Unload() {
 	f.content = nil
-	f.memory = MemoryUnknown
+	f.setMemory(MemoryUnknown)
 }
 
 // States
@@ -221,7 +223,7 @@ func (f Format[T, C]) DiskState() DiskState {
 
 // MemoryState returns the last known memory-state metadata.
 func (f Format[T, C]) MemoryState() MemoryState {
-	return f.memory
+	return f.memoryState()
 }
 
 // HasKnownDiskState reports whether disk state is something other than
@@ -238,13 +240,13 @@ func (f Format[T, C]) WasObservedOnDisk() bool {
 // HasKnownMemoryState reports whether memory state is something other than
 // MemoryUnknown. It does not imply a cached value is present; use HasContent.
 func (f Format[T, C]) HasKnownMemoryState() bool {
-	return f.memory != MemoryUnknown
+	return f.memoryState() != MemoryUnknown
 }
 
 // IsDirty reports whether the cached value was set or changed in memory since
 // the last load or sync.
 func (f Format[T, C]) IsDirty() bool {
-	return f.memory == MemoryDirty
+	return f.memoryState() == MemoryDirty
 }
 
 func (Format[T, C]) ensureKind() policy.Ensure { return policy.EnsureStateful }
@@ -311,11 +313,11 @@ func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
 	if o.disk == DiskMissing {
 		return loadMissing(ctx, f.Path(), f.ClearContents)
 	}
-	data, err := readFileContent(f.Path())
+	data, err := readFileContent(f.Path(), ctx.PathSafetyPolicy)
 	if err != nil {
 		return EffectFailed, fmt.Errorf("load %s: %w", f.Path(), err)
 	}
-	if f.memory == MemoryDirty && f.content != nil {
+	if f.memoryState() == MemoryDirty && f.content != nil {
 		intended, err := f.codec().Marshal(*f.content)
 		if err != nil {
 			return EffectFailed, fmt.Errorf("encode intent %s: %w", f.Path(), err)
@@ -332,7 +334,7 @@ func (f *Format[T, C]) Load(ctx Context) (ResultCode, error) {
 		return EffectFailed, fmt.Errorf("decode %s: %w", f.Path(), err)
 	}
 	f.content = &value
-	f.memory = MemoryLoaded
+	f.setMemory(MemoryLoaded)
 	return EffectApplied, nil
 }
 
@@ -353,7 +355,7 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 		}
 	}
 	if o.disk == DiskPresent {
-		disk, err := readFileContent(f.Path())
+		disk, err := readFileContent(f.Path(), ctx.PathSafetyPolicy)
 		if err != nil {
 			return EffectFailed, err
 		}
@@ -366,9 +368,6 @@ func (f *Format[T, C]) Save(ctx Context) (ResultCode, error) {
 	result, err := saveMutationAllowed(ctx, f.Path(), f.Baseline(), o)
 	if err != nil || result != EffectApplied {
 		return result, err
-	}
-	if err := validateWritePolicies(ctx); err != nil {
-		return EffectFailed, err
 	}
 	if err := f.File.WriteBytes(data, ctx); err != nil {
 		return EffectFailed, err

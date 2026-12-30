@@ -6,7 +6,7 @@ Conduit is a contract-based content manager for Go.
 The module is split into six public packages:
 
 - `github.com/qlustra/conduit` for topology composition (`ComposeLayout`) and deep operations (`Ensure`, `Load`, `Save`, `AcceptBaseline`, `Refresh`, `Status`, `Validate`, `Render`, `Seed`, `Clear`, `Empty`, `Reset`)
-- `github.com/qlustra/conduit/layout` for filesystem handlers (`Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `Format[T, C]`, `TextTemplate[C]`), `Context` / `DefaultContext`, observation, validation, and reporting types
+- `github.com/qlustra/conduit/layout` for filesystem handlers (`Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `Format[T, C]`, `TextTemplate[C]`), `Context` / `DefaultContext()`, observation, validation, and reporting types
 - `github.com/qlustra/conduit/policy` for pure operation and filesystem intent policy enums
 - `github.com/qlustra/conduit/scope` for non-hereditary declaration tags and typed traversal pre-filter selectors (`Context.Scope`)
 - `github.com/qlustra/conduit/recipe` for higher-level composite procedures (`Detect`, `Scaffold`, `ScaffoldMember`, `Generate`, `Update`, `UpdateLink`)
@@ -60,10 +60,10 @@ func main() {
 	var app App
 
 	_ = conduit.ComposeLayout("/workspace/app", &app)
-	_ = app.Root.Ensure(layout.DefaultContext)
-	_ = app.Config.Ensure(layout.DefaultContext)
+	_ = app.Root.Ensure(layout.DefaultContext())
+	_ = app.Config.Ensure(layout.DefaultContext())
 
-	loadCtx := layout.DefaultContext
+	loadCtx := layout.DefaultContext()
 	loadCtx.LoadStalePolicy = policy.LoadStaleClear
 	_, _ = app.Config.LoadOrInit(AppConfig{
 		Name: "billing",
@@ -74,7 +74,7 @@ func main() {
 	cfg.Port = 9000
 	app.Config.Set(cfg)
 
-	_, _ = app.Config.Save(layout.DefaultContext)
+	_, _ = app.Config.Save(layout.DefaultContext())
 }
 ```
 
@@ -91,15 +91,15 @@ type Workspace struct {
 var ws Workspace
 _ = conduit.ComposeLayout("/workspace", &ws)
 
-_ = ws.Apps.Ensure(layout.DefaultContext)
+_ = ws.Apps.Ensure(layout.DefaultContext())
 app, _ := ws.Apps.At("billing")
-_ = app.Root.Ensure(layout.DefaultContext)
-_ = app.Config.Ensure(layout.DefaultContext)
-loadCtx := layout.DefaultContext
+_ = app.Root.Ensure(layout.DefaultContext())
+_ = app.Config.Ensure(layout.DefaultContext())
+loadCtx := layout.DefaultContext()
 loadCtx.LoadStalePolicy = policy.LoadStaleClear
 _, _ = app.Config.LoadOrInit(AppConfig{Name: "billing", Port: 8080}, loadCtx)
 
-_, _ = app.Config.Save(layout.DefaultContext)
+_, _ = app.Config.Save(layout.DefaultContext())
 ```
 
 Slot type arguments name the member type: `Slot[App]` stores shared `*App` members.
@@ -117,13 +117,13 @@ type Workspace struct {
 var ws Workspace
 _ = conduit.ComposeLayout("/workspace", &ws)
 
-_ = ws.Configs.Ensure(layout.DefaultContext)
+_ = ws.Configs.Ensure(layout.DefaultContext())
 cfg, _ := ws.Configs.At("billing.yaml")
-_ = cfg.Ensure(layout.DefaultContext)
-loadCtx := layout.DefaultContext
+_ = cfg.Ensure(layout.DefaultContext())
+loadCtx := layout.DefaultContext()
 loadCtx.LoadStalePolicy = policy.LoadStaleClear
 _, _ = cfg.LoadOrInit(AppConfig{Name: "billing", Port: 8080}, loadCtx)
-_, _ = cfg.Save(layout.DefaultContext)
+_, _ = cfg.Save(layout.DefaultContext())
 ```
 
 `FileSlot[T]` and `LinkSlot[T]` likewise store and expose pointers to their member
@@ -152,19 +152,20 @@ type Tooling struct {
 var tools Tooling
 _ = conduit.ComposeLayout("/workspace", &tools)
 
-out, _ := tools.Build.Output(context.Background(), layout.RunOptions{
-	Args: []string{"--check"},
-	Dir:  tools.Root.Path(),
-})
+opts := layout.DefaultRunOptions()
+opts.Args = []string{"--check"}
+opts.Dir = tools.Root.Path()
+out, _ := tools.Build.Output(context.Background(), opts)
 
 _ = out
 ```
 
 ## Documentation
 
-Start with the usage guides:
+Start with the usage guides and security posture:
 
 - [Docs index](docs/readme.md)
+- [Security & Safety Posture](docs/security.md)
 - [Layout usage](docs/usage/layout.md)
 - [Operations usage](docs/usage/operations.md)
 - [Formats usage](docs/usage/formats.md)

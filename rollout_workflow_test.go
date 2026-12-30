@@ -44,7 +44,7 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 	if err := conduit.ComposeLayout(root, &tree); err != nil {
 		t.Fatal(err)
 	}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	check := func(name string, completion layout.Completion, err error) {
 		t.Helper()
 		if err != nil || completion != layout.CompletionComplete {
@@ -87,7 +87,7 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 	if err != nil || string(data) != "99\n" {
 		t.Fatalf("saved data %q %v", data, err)
 	}
-	ctx = layout.DefaultContext
+	ctx = layout.DefaultContext()
 	memberPath := filepath.Join(tree.Members.Path(), "external.json")
 	if err := os.WriteFile(memberPath, []byte("7\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 		t.Fatalf("stale evidence %#v %v", e, ok)
 	}
 	memberBaseline := member.Baseline()
-	ctx = layout.DefaultContext
+	ctx = layout.DefaultContext()
 	c, err = conduit.Load(&tree, ctx)
 	if err != nil || c != layout.CompletionIncomplete || member.MustGet() != 8 {
 		t.Fatalf("Load ignore %v %v", c, err)
@@ -137,18 +137,18 @@ func TestDeepOperationsRolloutWorkflow(t *testing.T) {
 	}
 	prior.Set(4)
 	tree.Members.resetSeed = true
-	c, err = conduit.Reset(&tree, layout.DefaultContext)
+	c, err = conduit.Reset(&tree, layout.DefaultContext())
 	check("Reset", c, err)
 	added, ok := tree.Members.Get("added")
 	if tree.Members.sawPriorContent || prior.MustGet() != 13 || !ok || added.MustGet() != 19 {
 		t.Fatal("Reset did not complete Clear before parent Seed")
 	}
-	c, err = conduit.Render(&tree, layout.DefaultContext)
+	c, err = conduit.Render(&tree, layout.DefaultContext())
 	check("Render", c, err)
-	c, err = conduit.Validate(&tree, layout.DefaultContext)
+	c, err = conduit.Validate(&tree, layout.DefaultContext())
 	check("Validate", c, err)
-	c, err = conduit.Clear(&tree, layout.DefaultContext)
+	c, err = conduit.Clear(&tree, layout.DefaultContext())
 	check("Clear", c, err)
-	c, err = conduit.Empty(&tree.Members, layout.DefaultContext)
+	c, err = conduit.Empty(&tree.Members, layout.DefaultContext())
 	check("Empty", c, err)
 }

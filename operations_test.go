@@ -76,7 +76,7 @@ func TestSetterPanicAndCustomValidationDetails(t *testing.T) {
 	v := &reportingValidator{}
 	v.ComposePath(filepath.Join(root, "validator"))
 	report = &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	result, err = conduit.Validate(v, ctx)
 	if result != layout.CompletionComplete || err != nil || report.Len() != 2 || report.Entries()[1].Result != layout.ValidateOK {
@@ -166,7 +166,7 @@ func TestCachedDirectAndPathlessSubjects(t *testing.T) {
 	}
 	child.File.ComposePath(filepath.Join(t.TempDir(), "child"))
 	report = &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	result, err = conduit.Validate(&outer, ctx)
 	if result != layout.CompletionComplete || err != nil || !child.File.ReporterSeen || report.Len() != 1 {
@@ -256,7 +256,7 @@ func TestValidateFailFastReportingAndPolicy(t *testing.T) {
 	tree.Fail.Name, tree.Fail.Calls, tree.Fail.Fail = "fail", &calls, true
 	tree.Last.Name, tree.Last.Calls = "last", &calls
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	result, err := conduit.Validate(&tree, ctx)
 	if result != layout.CompletionIncomplete || !errors.Is(err, opFailure) || !reflect.DeepEqual(calls, []string{"first", "fail"}) || !tree.First.ReporterSeen {
@@ -284,7 +284,7 @@ func TestValidateFailFastReportingAndPolicy(t *testing.T) {
 	if result != layout.CompletionIncomplete || err == nil {
 		t.Fatalf("invalid policy: %v %v", result, err)
 	}
-	result, err = conduit.Validate(&file, layout.DefaultContext)
+	result, err = conduit.Validate(&file, layout.DefaultContext())
 	if result != layout.CompletionComplete || err != nil {
 		t.Fatalf("valid policy: %v %v", result, err)
 	}
@@ -309,11 +309,11 @@ func TestValidateForwardsPathSafety(t *testing.T) {
 		t.Skipf("symlink unavailable: %v", err)
 	}
 	file := layout.NewFile(filepath.Join(root, "alias", "file"))
-	result, err := conduit.Validate(&file, layout.DefaultContext)
+	result, err := conduit.Validate(&file, layout.DefaultContext())
 	if result != layout.CompletionIncomplete || err == nil {
 		t.Fatalf("reject: %v %v", result, err)
 	}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.PathSafetyPolicy = policy.FollowSymlinks
 	result, err = conduit.Validate(&file, ctx)
 	if result != layout.CompletionComplete || err != nil {

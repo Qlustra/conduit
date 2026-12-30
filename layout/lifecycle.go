@@ -3,6 +3,7 @@ package layout
 import (
 	"fmt"
 
+	"github.com/qlustra/conduit/internal/cache"
 	"github.com/qlustra/conduit/internal/fsys"
 	"github.com/qlustra/conduit/policy"
 )
@@ -46,11 +47,13 @@ const (
 
 type cacheState struct {
 	baseline Observation
-	memory   MemoryState
+	memoryGuard
 }
 
 func (c *cacheState) acceptBaseline(o Observation) { c.baseline = o }
-func (c *cacheState) markSynced()                  { c.memory = MemorySynced }
+func (c cacheState) memoryState() MemoryState      { return MemoryState(cache.Read(c.memoryGuard)) }
+func (c *cacheState) setMemory(m MemoryState)      { cache.Write(&c.memoryGuard, uint8(m)) }
+func (c *cacheState) markSynced()                  { c.setMemory(MemorySynced) }
 
 // ensurePresence checks path safety and kind in a single Lstat pass without
 // publishing an observation.
@@ -110,8 +113,8 @@ func validateLocalLoad(ctx Context) error {
 }
 
 // readFileContent delegates safe regular-file reading to internal/fsys.
-func readFileContent(path string) ([]byte, error) {
-	return fsys.ReadFile(path, 0)
+func readFileContent(path string, safety policy.PathSafety) ([]byte, error) {
+	return fsys.ReadFile(path, safety)
 }
 
 func saveMutationAllowed(ctx Context, path string, baseline, fresh Observation) (ResultCode, error) {
@@ -119,7 +122,10 @@ func saveMutationAllowed(ctx Context, path string, baseline, fresh Observation) 
 		return EffectPreservedPolicy, nil
 	}
 	if baseline.disk == DiskUnknown {
-		return EffectApplied, nil
+		if fresh.disk == DiskMissing || ctx.SaveExistingPolicy == policy.SaveExistingOverwrite {
+			return EffectApplied, nil
+		}
+		return saveConflict(path, ctx.ConflictPolicy, Unverifiable)
 	}
 	alignment, err := CompareObservations(baseline, fresh, ctx.ObservationPolicy)
 	if err != nil {

@@ -1,12 +1,11 @@
 package layout
 
 import (
+	"errors"
 	"fmt"
 	"iter"
 	"os"
-	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/qlustra/conduit/internal/carrier"
 	"github.com/qlustra/conduit/internal/composition/binding"
@@ -92,8 +91,9 @@ func (s *slotCore[T, S]) JoinComposedPath(parts ...string) (string, bool) {
 	return s.Root().JoinComposedPath(parts...)
 }
 
-// Exists reports whether the slot root currently exists on disk.
-func (s *slotCore[T, S]) Exists() bool { return s.root.Exists() }
+// Exists reports whether the slot root currently exists on disk under
+// ctx.PathSafetyPolicy.
+func (s *slotCore[T, S]) Exists(ctx Context) (bool, error) { return s.root.Exists(ctx) }
 
 // Root returns the slot root directory handle carrying its bound composition anchor.
 func (s *slotCore[T, S]) Root() Dir {
@@ -112,15 +112,32 @@ func (s *slotCore[T, S]) Len() int {
 // IsEmpty reports whether the collection has no cached members.
 func (s *slotCore[T, S]) IsEmpty() bool { return s.Len() == 0 }
 
-// Has reports whether a matching direct child entry currently exists on disk.
-// Leaf symlinks are never followed for directory or file slots.
-func (s *slotCore[T, S]) Has(name string) bool {
+// Has reports whether a matching direct child entry currently exists on disk
+// under ctx.PathSafetyPolicy. Leaf symlinks are never followed for directory
+// or file slots.
+func (s *slotCore[T, S]) Has(name string, ctx Context) (bool, error) {
+	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+		return false, err
+	}
 	var spec S
 	if err := validateSlotItemName(spec.itemLabel(), name); err != nil {
-		return false
+		return false, err
 	}
-	entry, err := fsys.Inspect(spec.childPath(s.Root(), name), spec.kind(), policy.FollowSymlinks)
-	return err == nil && entry.Present
+	if s.Path() == "" {
+		return false, fmt.Errorf("slot root path must not be empty")
+	}
+	child := spec.childPath(s.Root(), name)
+	if err := fsys.GuardParents(child, ctx.PathSafetyPolicy); err != nil {
+		return false, err
+	}
+	info, err := os.Lstat(child)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return spec.kind().Matches(info.Mode()), nil
 }
 
 // Get returns the cached item for name without composing a missing one.
@@ -128,9 +145,13 @@ func (s *slotCore[T, S]) Get(name string) (*T, bool) {
 	return carrier.StoreGet(&s.memberStore, name)
 }
 
-// Put inserts or replaces a cached item without touching disk. It rejects nil.
+// Put inserts or replaces a cached item without touching disk. It rejects
+// invalid member names and nil items.
 func (s *slotCore[T, S]) Put(name string, item *T) error {
 	var spec S
+	if err := validateSlotItemName(spec.itemLabel(), name); err != nil {
+		return err
+	}
 	if item == nil {
 		return fmt.Errorf("%s %q is nil", spec.itemLabel(), name)
 	}
@@ -256,13 +277,20 @@ func (s *slotCore[T, S]) MustAt(name string) *T {
 	return v
 }
 
-// Require returns the named item only if a matching entry already exists on disk.
-func (s *slotCore[T, S]) Require(name string) (*T, error) {
+// Require returns the named item only if a matching entry already exists on
+// disk under ctx.PathSafetyPolicy.
+func (s *slotCore[T, S]) Require(name string, ctx Context) (*T, error) {
+	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+		return nil, err
+	}
 	var spec S
 	if err := validateSlotItemName(spec.itemLabel(), name); err != nil {
 		return nil, err
 	}
-	entry, err := fsys.Inspect(spec.childPath(s.Root(), name), spec.kind(), policy.FollowSymlinks)
+	if s.Path() == "" {
+		return nil, fmt.Errorf("slot root path must not be empty")
+	}
+	entry, err := fsys.Inspect(spec.childPath(s.Root(), name), spec.kind(), ctx.PathSafetyPolicy)
 	if err != nil {
 		return nil, fmt.Errorf("%s %q not found under %s: %w", spec.itemLabel(), name, s.Path(), err)
 	}
@@ -339,22 +367,7 @@ func composeSlotMember[T any](composer binding.MemberComposer, path string, root
 }
 
 func validateSlotItemName(kind string, name string) error {
-	if name == "" {
-		return fmt.Errorf("invalid %s name %q: name must not be empty", kind, name)
-	}
-	if filepath.IsAbs(name) {
-		return fmt.Errorf("invalid %s name %q: name must not be absolute", kind, name)
-	}
-	if name == "." || name == ".." {
-		return fmt.Errorf("invalid %s name %q: name must identify a direct child", kind, name)
-	}
-	if strings.ContainsAny(name, `/\`) {
-		return fmt.Errorf("invalid %s name %q: name must identify a single direct child", kind, name)
-	}
-	if clean := filepath.Clean(name); clean != name {
-		return fmt.Errorf("invalid %s name %q: name must remain unchanged after path cleaning", kind, name)
-	}
-	return nil
+	return fsys.ValidateChildName(kind, name)
 }
 
 // unaccountedEntries never composes or changes members. Enumeration via
