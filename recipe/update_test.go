@@ -340,8 +340,9 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 
 	nested := filepath.Join(root, "cache")
 	det, err := recipe.Detect[scaffoldProject](nested, recipe.DetectOptions{
-		Search: recipe.DetectWalkUpward,
-		Match:  recipe.DetectAll,
+		Context: layout.DefaultContext,
+		Search:  recipe.DetectWalkUpward,
+		Match:   recipe.DetectAll,
 	})
 	if err != nil || !det.Matched || det.Root != root {
 		t.Fatalf("step 2 Detect: det=%+v err=%v", det, err)

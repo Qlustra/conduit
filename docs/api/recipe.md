@@ -54,7 +54,9 @@ Checks whether `root` (or an enclosing ancestor directory under `DetectWalkUpwar
 - **Policies (`DetectOptions`):**
   - `Search`: `DetectExact` (default) or `DetectWalkUpward`
   - `Match`: `DetectAny` (default) or `DetectAll`
-  - `Context`: supplies `PathSafetyPolicy` (defaults to `layout.DefaultContext.PathSafetyPolicy` if zero) and optional `Scope` filter
+  - `Context`: supplies `PathSafetyPolicy` (required; zero is invalid — start from `layout.DefaultContext`) and optional `Scope` filter
+  - `CeilingDirs`: optional exclusive outer boundary directories for `DetectWalkUpward` (stops cleanly before inspecting any ceiling directory). Non-existent ceilings are allowed for portable deny lists; existing ceilings are validated with `fsys.Inspect(..., KindDir, safety)` so symlink leaves and non-directories are unconditionally rejected and ancestors honor `Context.PathSafetyPolicy`. On platforms where temp paths contain symlinks (e.g. macOS `/tmp` or `/var`), canonicalize them with `filepath.EvalSymlinks(os.TempDir())`. Starting `root` equal to a ceiling or passing `CeilingDirs` with `DetectExact` returns an error.
+  - `DiscoverAcrossFilesystem`: when `false` (default), `DetectWalkUpward` stops cleanly before crossing a filesystem/mount boundary (`st_dev` change on Unix, matching Git); set `true` to permit crossing mounts. Setting `true` with `DetectExact` returns an error.
 - **Broken boundaries:** If any marker at a candidate directory has the wrong filesystem entry kind or cannot be inspected due to an OS/path-safety error, `Detect` returns `ErrBrokenBoundary` with `BrokenBoundary: true`, `Root` set to that candidate, and diagnostic `Signals` — halting `DetectWalkUpward` rather than silently escaping to an outer directory.
 - Declaring zero markers on `L` returns a configuration error rather than a vacuous match.
 

@@ -48,11 +48,32 @@ const (
 
 // DetectOptions configures Detect.
 type DetectOptions struct {
-	// Context supplies PathSafetyPolicy and optional Scope filter.
-	// When PathSafetyPolicy is zero, layout.DefaultContext.PathSafetyPolicy is used.
+	// Context supplies PathSafetyPolicy (required; zero is invalid) and
+	// optional Scope filter.
 	Context layout.Context
 	Search  DetectSearch
 	Match   DetectMatch
+
+	// CeilingDirs lists exclusive outer boundary directories for
+	// DetectWalkUpward. Upward traversal stops cleanly before inspecting any
+	// ceiling directory. Non-existent ceilings are permitted (supporting
+	// portable deny lists), while existing ceilings must be real directories
+	// (symlink leaves and non-directories are always rejected, and ceiling
+	// ancestors honor Context.PathSafetyPolicy). On platforms where temp paths
+	// contain symlinks (such as macOS /tmp or /var), canonicalize them with
+	// filepath.EvalSymlinks before passing them as ceilings.
+	//
+	// Setting CeilingDirs with DetectExact or starting root equal to a ceiling
+	// directory returns an error.
+	CeilingDirs []string
+
+	// DiscoverAcrossFilesystem controls whether DetectWalkUpward may climb
+	// across filesystem/mount boundaries (st_dev changes on Unix). When false
+	// (default), upward search stops cleanly before entering a parent on a
+	// different filesystem, matching Git's discovery boundary.
+	//
+	// Setting DiscoverAcrossFilesystem with DetectExact returns an error.
+	DiscoverAcrossFilesystem bool
 }
 
 // MarkerSignal records the physical presence/kind inspection of one marker
@@ -97,13 +118,18 @@ func Detect[L any](root string, opts DetectOptions) (DetectOutcome, error) {
 	if opts.Match != DetectAny && opts.Match != DetectAll {
 		return DetectOutcome{}, fmt.Errorf("detect: invalid match policy %d", opts.Match)
 	}
+	if opts.Search == DetectExact {
+		if len(opts.CeilingDirs) > 0 {
+			return DetectOutcome{}, fmt.Errorf("detect: CeilingDirs is only valid with DetectWalkUpward")
+		}
+		if opts.DiscoverAcrossFilesystem {
+			return DetectOutcome{}, fmt.Errorf("detect: DiscoverAcrossFilesystem is only valid with DetectWalkUpward")
+		}
+	}
 	if err := opts.Context.Scope.Validate(); err != nil {
 		return DetectOutcome{}, fmt.Errorf("detect: %w", err)
 	}
 	safety := opts.Context.PathSafetyPolicy
-	if safety == 0 {
-		safety = layout.DefaultContext.PathSafetyPolicy
-	}
 	if err := safety.Validate(); err != nil {
 		return DetectOutcome{}, fmt.Errorf("detect: %w", err)
 	}
@@ -118,12 +144,23 @@ func Detect[L any](root string, opts DetectOptions) (DetectOutcome, error) {
 	}
 
 	candidate := filepath.Clean(root)
+	var ceilings map[string]struct{}
+	var fsBoundary deviceTracker
 	if opts.Search == DetectWalkUpward {
 		abs, err := filepath.Abs(candidate)
 		if err != nil {
 			return DetectOutcome{}, fmt.Errorf("detect: resolve root %q: %w", root, err)
 		}
 		candidate = abs
+		ceilings, err = resolveCeilingDirs(candidate, opts.CeilingDirs, safety)
+		if err != nil {
+			return DetectOutcome{}, err
+		}
+		if !opts.DiscoverAcrossFilesystem {
+			if _, err := fsBoundary.step(candidate); err != nil {
+				return DetectOutcome{}, fmt.Errorf("detect: %w", err)
+			}
+		}
 	}
 
 	for {
@@ -135,8 +172,44 @@ func Detect[L any](root string, opts DetectOptions) (DetectOutcome, error) {
 		if parent == candidate {
 			return DetectOutcome{Matched: false}, nil
 		}
+		if _, hitCeiling := ceilings[parent]; hitCeiling {
+			return DetectOutcome{Matched: false}, nil
+		}
+		if !opts.DiscoverAcrossFilesystem {
+			crossed, err := fsBoundary.step(parent)
+			if err != nil {
+				return DetectOutcome{}, fmt.Errorf("detect: %w", err)
+			}
+			if crossed {
+				return DetectOutcome{Matched: false}, nil
+			}
+		}
 		candidate = parent
 	}
+}
+
+func resolveCeilingDirs(startRoot string, rawCeilings []string, safety policy.PathSafety) (map[string]struct{}, error) {
+	if len(rawCeilings) == 0 {
+		return nil, nil
+	}
+	ceilings := make(map[string]struct{}, len(rawCeilings))
+	for _, raw := range rawCeilings {
+		if strings.TrimSpace(raw) == "" {
+			return nil, fmt.Errorf("detect: ceiling directory must not be empty")
+		}
+		abs, err := filepath.Abs(filepath.Clean(raw))
+		if err != nil {
+			return nil, fmt.Errorf("detect: resolve ceiling %q: %w", raw, err)
+		}
+		if _, err := fsys.Inspect(abs, fsys.KindDir, safety); err != nil {
+			return nil, fmt.Errorf("detect: invalid ceiling directory %q: %w", raw, err)
+		}
+		if abs == startRoot {
+			return nil, fmt.Errorf("detect: starting root %q cannot be a ceiling directory", startRoot)
+		}
+		ceilings[abs] = struct{}{}
+	}
+	return ceilings, nil
 }
 
 type markerPrefix struct {
