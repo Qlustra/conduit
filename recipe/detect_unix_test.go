@@ -38,7 +38,7 @@ func TestDetectWalkUpwardDiscoverAcrossFilesystemBoundary(t *testing.T) {
 
 	// Default DiscoverAcrossFilesystem=false stops cleanly before climbing from mountDir (dev 200) to outer (dev 100).
 	out, err := Detect[fsBoundaryLayout](nested, DetectOptions{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Search:  DetectWalkUpward,
 	})
 	if err != nil || out.Matched || out.BrokenBoundary {
@@ -47,7 +47,7 @@ func TestDetectWalkUpwardDiscoverAcrossFilesystemBoundary(t *testing.T) {
 
 	// Opting into DiscoverAcrossFilesystem=true crosses into outer and finds .project.
 	out, err = Detect[fsBoundaryLayout](nested, DetectOptions{
-		Context:                  layout.DefaultContext,
+		Context:                  layout.DefaultContext(),
 		Search:                   DetectWalkUpward,
 		DiscoverAcrossFilesystem: true,
 	})

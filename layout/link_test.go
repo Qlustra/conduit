@@ -55,7 +55,7 @@ func TestLinkLoadMissingUpdatesState(t *testing.T) {
 	link.ComposePath(filepath.Join(t.TempDir(), "missing.link"))
 	link.SetTarget("stale.txt")
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.LoadStalePolicy = policy.LoadStaleClear
 	loaded, err := link.Load(ctx)
 	if err != nil {
@@ -86,27 +86,27 @@ func TestLinkLoadDanglingSymlink(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	loaded, err := link.Load(DefaultContext)
+	loaded, err := link.Load(DefaultContext())
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
 	if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
-	if exists, err := link.Exists(DefaultContext); err != nil || !exists {
+	if exists, err := link.Exists(DefaultContext()); err != nil || !exists {
 		t.Fatalf("Exists() = %v, %v; want true, nil", exists, err)
 	}
 	if got := link.MustTarget(); got != "missing/config.yaml" {
 		t.Fatalf("MustTarget() = %q, want %q", got, "missing/config.yaml")
 	}
-	exists, err := link.TargetExists(DefaultContext)
+	exists, err := link.TargetExists(DefaultContext())
 	if err != nil {
 		t.Fatalf("TargetExists() error = %v", err)
 	}
 	if exists {
 		t.Fatal("TargetExists() = true, want false")
 	}
-	dangling, err := link.IsDangling(DefaultContext)
+	dangling, err := link.IsDangling(DefaultContext())
 	if err != nil {
 		t.Fatalf("IsDangling() error = %v", err)
 	}
@@ -129,7 +129,7 @@ func TestLinkObserveRejectsNonSymlinkEntry(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	_, err := link.Observe(DefaultContext)
+	_, err := link.Observe(DefaultContext())
 	if err == nil {
 		t.Fatal("Observe() error = nil, want non-nil")
 	}
@@ -143,7 +143,7 @@ func TestLinkSyncCreatesSymlinkAndMarksSynced(t *testing.T) {
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 	link.SetTarget("configs/app.yaml")
 
-	result, err := link.Save(DefaultContext)
+	result, err := link.Save(DefaultContext())
 	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
@@ -170,7 +170,7 @@ func TestLinkSyncWithoutTargetIsNoop(t *testing.T) {
 	var link Link
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 
-	result, err := link.Save(DefaultContext)
+	result, err := link.Save(DefaultContext())
 	if err != ErrSaveNoTarget || result != EffectFailed {
 		t.Fatalf("Save() = %v, %v, want missing target error", result, err)
 	}
@@ -188,7 +188,7 @@ func TestLinkSyncRejectsNonSymlinkEntry(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	result, err := link.Save(DefaultContext)
+	result, err := link.Save(DefaultContext())
 	if err == nil {
 		t.Fatal("Sync() error = nil, want non-nil")
 	}
@@ -202,10 +202,10 @@ func TestLinkDeleteRemovesSymlinkAndKeepsTargetKindChecksLocal(t *testing.T) {
 	link.ComposePath(filepath.Join(t.TempDir(), "config.link"))
 	link.SetTarget("configs/app.yaml")
 
-	if _, err := link.Save(DefaultContext); err != nil {
+	if _, err := link.Save(DefaultContext()); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	if err := link.Delete(DefaultContext); err != nil {
+	if err := link.Delete(DefaultContext()); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 	if _, err := os.Lstat(link.Path()); !os.IsNotExist(err) {
@@ -341,7 +341,7 @@ func TestLinkConversionAllowsMissingLinkWithoutCachedTarget(t *testing.T) {
 	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err != nil {
 		t.Fatalf("AsFileLink() for missing link without cached target error = %v", err)
 	}
-	if exists, err := link.Exists(DefaultContext); err != nil || exists {
+	if exists, err := link.Exists(DefaultContext()); err != nil || exists {
 		t.Fatalf("conversion Exists() = %v, %v; want false, nil", exists, err)
 	}
 }
@@ -484,7 +484,7 @@ func TestLinkStatUsesBoundPath(t *testing.T) {
 	link := NewLink(linkPath)
 	link.SetTarget("cached-but-different")
 
-	info, err := link.Stat(DefaultContext)
+	info, err := link.Stat(DefaultContext())
 	if err != nil {
 		t.Fatalf("Stat() error = %v", err)
 	}
@@ -530,7 +530,7 @@ func TestTypedLinkStatUsesBoundLinkPath(t *testing.T) {
 			if err := os.Symlink(filepath.Join(base, "dangling"), path); err != nil {
 				t.Fatal(err)
 			}
-			info, err := typed.Stat(DefaultContext)
+			info, err := typed.Stat(DefaultContext())
 			if err != nil {
 				t.Fatalf("Stat() error = %v", err)
 			}
@@ -555,7 +555,7 @@ func TestLinkSaveInvalidTargetPreservesExistingSymlink(t *testing.T) {
 	link := NewLink(linkPath)
 	for _, bad := range []string{"", "v2\x00bad"} {
 		link.SetTarget(bad)
-		result, err := link.Save(DefaultContext)
+		result, err := link.Save(DefaultContext())
 		if result != EffectFailed || err == nil {
 			t.Fatalf("Save(%q) = %v, %v; want EffectFailed, error", bad, result, err)
 		}
@@ -568,7 +568,7 @@ func TestLinkSaveInvalidTargetPreservesExistingSymlink(t *testing.T) {
 	// Ensure also rejects empty/NUL targets before creating parent directories.
 	missing := NewLink(filepath.Join(base, "newdir", "link"))
 	missing.SetTarget("")
-	if result, err := missing.EnsureWithResult(DefaultContext); result != EnsureFailed || err == nil {
+	if result, err := missing.EnsureWithResult(DefaultContext()); result != EnsureFailed || err == nil {
 		t.Fatalf("EnsureWithResult(\"\") = %v, %v; want EnsureFailed, error", result, err)
 	}
 	if _, err := os.Lstat(filepath.Join(base, "newdir")); !os.IsNotExist(err) {
@@ -588,7 +588,7 @@ func TestLinkSaveHonorsAtomicWritePolicy(t *testing.T) {
 	}
 
 	link := NewLink(linkPath)
-	obs, err := link.Observe(DefaultContext)
+	obs, err := link.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +597,7 @@ func TestLinkSaveHonorsAtomicWritePolicy(t *testing.T) {
 	}
 	link.SetTarget("v2")
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.WritePolicy = policy.WriteAtomicReplace
 	ctx.TempFilePlacement = policy.TempDir
 	ctx.TempDir = NewDir(tempDir)
@@ -614,7 +614,7 @@ func TestLinkSaveHonorsAtomicWritePolicy(t *testing.T) {
 
 	// Invalid WritePolicy fails on Save.
 	link.SetTarget("v3")
-	bad := DefaultContext
+	bad := DefaultContext()
 	bad.WritePolicy = 0
 	if result, err := link.Save(bad); result != EffectFailed || err == nil {
 		t.Fatalf("Save(WritePolicy=0) = %v, %v; want EffectFailed, error", result, err)

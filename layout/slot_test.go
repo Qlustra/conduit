@@ -48,7 +48,7 @@ func TestSlotDeleteRemovesDiskAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("At() error = %v", err)
 	}
-	if err := added.Config.Ensure(DefaultContext); err != nil {
+	if err := added.Config.Ensure(DefaultContext()); err != nil {
 		t.Fatalf("Config.Ensure() error = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(slot.Path(), "api")); err != nil {
@@ -58,7 +58,7 @@ func TestSlotDeleteRemovesDiskAndCache(t *testing.T) {
 		t.Fatalf("os.Stat(config file) error = %v", err)
 	}
 
-	if err := slot.Delete("api", DefaultContext); err != nil {
+	if err := slot.Delete("api", DefaultContext()); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
@@ -183,16 +183,16 @@ func TestSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 
 	invalid := []string{"", ".", "..", "nested/api", "../api", `/tmp/api`}
 	for _, name := range invalid {
-		if ok, err := slot.Has(name, DefaultContext); err == nil || ok {
+		if ok, err := slot.Has(name, DefaultContext()); err == nil || ok {
 			t.Fatalf("Has(%q) = %v, %v; want false, error", name, ok, err)
 		}
 		if _, err := slot.At(name); err == nil {
 			t.Fatalf("At(%q) error = nil, want non-nil", name)
 		}
-		if _, err := slot.Require(name, DefaultContext); err == nil {
+		if _, err := slot.Require(name, DefaultContext()); err == nil {
 			t.Fatalf("Require(%q) error = nil, want non-nil", name)
 		}
-		if err := slot.Delete(name, DefaultContext); err == nil {
+		if err := slot.Delete(name, DefaultContext()); err == nil {
 			t.Fatalf("Delete(%q) error = nil, want non-nil", name)
 		}
 	}
@@ -221,17 +221,17 @@ func TestSlotHasAndRequireRejectSymlinksAndFiles(t *testing.T) {
 	}
 
 	for _, bad := range []string{"missing", "linked", "plain"} {
-		if ok, err := slot.Has(bad, DefaultContext); err != nil || ok {
+		if ok, err := slot.Has(bad, DefaultContext()); err != nil || ok {
 			t.Errorf("Has(%q) = %v, %v; want false, nil", bad, ok, err)
 		}
-		if _, err := slot.Require(bad, DefaultContext); err == nil {
+		if _, err := slot.Require(bad, DefaultContext()); err == nil {
 			t.Errorf("Require(%q) error = nil, want error", bad)
 		}
 	}
-	if ok, err := slot.Has("valid", DefaultContext); err != nil || !ok {
+	if ok, err := slot.Has("valid", DefaultContext()); err != nil || !ok {
 		t.Fatalf("Has(valid) = %v, %v; want true, nil", ok, err)
 	}
-	if _, err := slot.Require("valid", DefaultContext); err != nil {
+	if _, err := slot.Require("valid", DefaultContext()); err != nil {
 		t.Fatalf("Require(valid) error = %v", err)
 	}
 }
@@ -268,7 +268,7 @@ func TestFileSlotDeleteRemovesDiskAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("At() error = %v", err)
 	}
-	if err := added.Ensure(DefaultContext); err != nil {
+	if err := added.Ensure(DefaultContext()); err != nil {
 		t.Fatalf("Ensure() error = %v", err)
 	}
 	if _, err := os.Stat(slot.Path()); err != nil {
@@ -278,7 +278,7 @@ func TestFileSlotDeleteRemovesDiskAndCache(t *testing.T) {
 		t.Fatalf("os.Stat(item file) error = %v", err)
 	}
 
-	if err := slot.Delete("api.json", DefaultContext); err != nil {
+	if err := slot.Delete("api.json", DefaultContext()); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
@@ -380,7 +380,7 @@ func TestFileSlotRequireNeedsExistingFile(t *testing.T) {
 	var slot FileSlot[testMapFile]
 	composeTest(t, filepath.Join(t.TempDir(), "configs"), &slot)
 
-	if _, err := slot.Require("missing.json", DefaultContext); err == nil {
+	if _, err := slot.Require("missing.json", DefaultContext()); err == nil {
 		t.Fatal("Require() error = nil, want error for missing file")
 	}
 
@@ -391,7 +391,7 @@ func TestFileSlotRequireNeedsExistingFile(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	item, err := slot.Require("api.json", DefaultContext)
+	item, err := slot.Require("api.json", DefaultContext())
 	if err != nil {
 		t.Fatalf("Require() error = %v", err)
 	}
@@ -415,10 +415,10 @@ func TestFileSlotHasAndRequireRejectSymlinkChildren(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if ok, err := slot.Has("linked.json", DefaultContext); err != nil || ok {
+	if ok, err := slot.Has("linked.json", DefaultContext()); err != nil || ok {
 		t.Fatalf("Has(linked.json) = %v, %v; want false, nil for symlink", ok, err)
 	}
-	if _, err := slot.Require("linked.json", DefaultContext); err == nil {
+	if _, err := slot.Require("linked.json", DefaultContext()); err == nil {
 		t.Fatal("Require(linked.json) error = nil, want non-nil")
 	}
 }
@@ -429,16 +429,16 @@ func TestFileSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 
 	invalid := []string{"", ".", "..", "nested/api.json", "../api.json", `/tmp/api.json`}
 	for _, name := range invalid {
-		if ok, err := slot.Has(name, DefaultContext); err == nil || ok {
+		if ok, err := slot.Has(name, DefaultContext()); err == nil || ok {
 			t.Fatalf("Has(%q) = %v, %v; want false, error", name, ok, err)
 		}
 		if _, err := slot.At(name); err == nil {
 			t.Fatalf("At(%q) error = nil, want non-nil", name)
 		}
-		if _, err := slot.Require(name, DefaultContext); err == nil {
+		if _, err := slot.Require(name, DefaultContext()); err == nil {
 			t.Fatalf("Require(%q) error = nil, want non-nil", name)
 		}
-		if err := slot.Delete(name, DefaultContext); err == nil {
+		if err := slot.Delete(name, DefaultContext()); err == nil {
 			t.Fatalf("Delete(%q) error = nil, want non-nil", name)
 		}
 	}
@@ -478,10 +478,10 @@ func TestLinkSlotDeleteRemovesSymlinkAndCache(t *testing.T) {
 	}
 	item.SetTarget("docs/README.md")
 
-	if _, err := item.Save(DefaultContext); err != nil {
+	if _, err := item.Save(DefaultContext()); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	if err := slot.Delete("README", DefaultContext); err != nil {
+	if err := slot.Delete("README", DefaultContext()); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
@@ -497,10 +497,10 @@ func TestLinkSlotHasAndRequireUseSymlinkSemantics(t *testing.T) {
 	var slot LinkSlot[Link]
 	composeTest(t, filepath.Join(t.TempDir(), "context"), &slot)
 
-	if ok, err := slot.Has("missing", DefaultContext); err != nil || ok {
+	if ok, err := slot.Has("missing", DefaultContext()); err != nil || ok {
 		t.Fatalf("Has(missing) = %v, %v; want false, nil", ok, err)
 	}
-	if _, err := slot.Require("missing", DefaultContext); err == nil {
+	if _, err := slot.Require("missing", DefaultContext()); err == nil {
 		t.Fatal("Require() error = nil, want error for missing symlink")
 	}
 
@@ -510,21 +510,21 @@ func TestLinkSlotHasAndRequireUseSymlinkSemantics(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(slot.Path(), "plain.txt"), []byte("plain"), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if ok, err := slot.Has("plain.txt", DefaultContext); err != nil || ok {
+	if ok, err := slot.Has("plain.txt", DefaultContext()); err != nil || ok {
 		t.Fatalf("Has(plain.txt) = %v, %v; want false, nil for regular file", ok, err)
 	}
-	if _, err := slot.Require("plain.txt", DefaultContext); err == nil {
+	if _, err := slot.Require("plain.txt", DefaultContext()); err == nil {
 		t.Fatal("Require(plain.txt) error = nil, want non-symlink error")
 	}
 
 	if err := os.Symlink("docs/README.md", filepath.Join(slot.Path(), "README")); err != nil {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
-	if ok, err := slot.Has("README", DefaultContext); err != nil || !ok {
+	if ok, err := slot.Has("README", DefaultContext()); err != nil || !ok {
 		t.Fatalf("Has(README) = %v, %v; want true, nil", ok, err)
 	}
 
-	item, err := slot.Require("README", DefaultContext)
+	item, err := slot.Require("README", DefaultContext())
 	if err != nil {
 		t.Fatalf("Require(README) error = %v", err)
 	}
@@ -541,7 +541,7 @@ func TestLinkLoadReadsDanglingAndDirectoryTargets(t *testing.T) {
 	}
 	var readme Link
 	readme.ComposePath(linkPath)
-	loaded, err := readme.Load(DefaultContext)
+	loaded, err := readme.Load(DefaultContext())
 	if err != nil {
 		t.Fatalf("Load(dangling link) error = %v", err)
 	}
@@ -561,7 +561,7 @@ func TestLinkLoadReadsDanglingAndDirectoryTargets(t *testing.T) {
 	}
 	var assets Link
 	assets.ComposePath(assetsPath)
-	loaded, err = assets.Load(DefaultContext)
+	loaded, err = assets.Load(DefaultContext())
 	if err != nil {
 		t.Fatalf("Load(directory target) error = %v", err)
 	}
@@ -582,7 +582,7 @@ func TestLinkObservePreservesTargetWithoutLoading(t *testing.T) {
 	var cached Link
 	cached.ComposePath(cachedPath)
 	cached.SetTarget("cached/README.md")
-	state, err := cached.Observe(DefaultContext)
+	state, err := cached.Observe(DefaultContext())
 	if err != nil {
 		t.Fatalf("Observe(cached) error = %v", err)
 	}
@@ -602,7 +602,7 @@ func TestLinkObservePreservesTargetWithoutLoading(t *testing.T) {
 	}
 	var uncached Link
 	uncached.ComposePath(uncachedPath)
-	state, err = uncached.Observe(DefaultContext)
+	state, err = uncached.Observe(DefaultContext())
 	if err != nil {
 		t.Fatalf("Observe(uncached) error = %v", err)
 	}
@@ -627,7 +627,7 @@ func TestLinkSlotSupportsTypedLinkVariants(t *testing.T) {
 	}
 	readme.SetTarget("docs/README.md")
 
-	if _, err := readme.Save(DefaultContext); err != nil {
+	if _, err := readme.Save(DefaultContext()); err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
 	if got := files.MustAt("README").MemoryState(); got != MemorySynced {
@@ -649,16 +649,16 @@ func TestLinkSlotRejectsNamesOutsideDirectChildren(t *testing.T) {
 
 	invalid := []string{"", ".", "..", "nested/README", "../README", `/tmp/README`}
 	for _, name := range invalid {
-		if ok, err := slot.Has(name, DefaultContext); err == nil || ok {
+		if ok, err := slot.Has(name, DefaultContext()); err == nil || ok {
 			t.Fatalf("Has(%q) = %v, %v; want false, error", name, ok, err)
 		}
 		if _, err := slot.At(name); err == nil {
 			t.Fatalf("At(%q) error = nil, want non-nil", name)
 		}
-		if _, err := slot.Require(name, DefaultContext); err == nil {
+		if _, err := slot.Require(name, DefaultContext()); err == nil {
 			t.Fatalf("Require(%q) error = nil, want non-nil", name)
 		}
-		if err := slot.Delete(name, DefaultContext); err == nil {
+		if err := slot.Delete(name, DefaultContext()); err == nil {
 			t.Fatalf("Delete(%q) error = nil, want non-nil", name)
 		}
 	}

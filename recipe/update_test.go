@@ -31,8 +31,8 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 	out, err := recipe.Update(&cfg, func(c *updateConfig) error {
 		c.Name = "new"
 		return nil
-	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
-	cfgExists, cfgExistsErr := cfg.Exists(layout.DefaultContext)
+	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext()})
+	cfgExists, cfgExistsErr := cfg.Exists(layout.DefaultContext())
 	if err == nil || out.FailedPhase != recipe.PhaseLoad || out.Applied || cfgExistsErr != nil || cfgExists {
 		t.Fatalf("missing file Update: out=%+v err=%v exists=%v(%v)", out, err, cfgExists, cfgExistsErr)
 	}
@@ -49,7 +49,7 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 		c.Tags[0] = "MUTATED"
 		c.Meta["k"] = "MUTATED"
 		return editErr
-	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext()})
 	if !errors.Is(err, editErr) || out.FailedPhase != recipe.PhaseEdit || out.Applied {
 		t.Fatalf("failed edit: out=%+v err=%v", out, err)
 	}
@@ -64,7 +64,7 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 		c.Name = ""
 		return nil
 	}, recipe.UpdateOptions[updateConfig]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Validate: func(c updateConfig) error {
 			if c.Name == "" {
 				return valErr
@@ -81,7 +81,7 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 
 	// 3. Successful Update persists and records entries across Load/Validate/Save.
 	callerReport := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = callerReport
 	out, err = recipe.Update(&cfg, func(c *updateConfig) error {
 		c.Name = "v2"
@@ -92,7 +92,7 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 	if err != nil || !out.OK() || !out.Applied || callerReport.Len() != 3 {
 		t.Fatalf("successful Update: out=%+v err=%v report=%d", out, err, callerReport.Len())
 	}
-	onDisk, err := cfg.Read(layout.DefaultContext)
+	onDisk, err := cfg.Read(layout.DefaultContext())
 	if err != nil || onDisk.Name != "v2" || !reflect.DeepEqual(onDisk.Tags, []string{"a", "b"}) || onDisk.Meta["k"] != "2" {
 		t.Fatalf("on disk = %+v err=%v", onDisk, err)
 	}
@@ -100,7 +100,7 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 	// 4. Dirty cache conflict rejected by default ConflictFail.
 	cfg.Set(updateConfig{Name: "unsaved-draft"})
 	out, err = recipe.Update(&cfg, func(c *updateConfig) error { return nil }, recipe.UpdateOptions[updateConfig]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 	})
 	if !errors.Is(err, layout.ErrLoadConflict) || out.FailedPhase != recipe.PhaseLoad || out.Applied {
 		t.Fatalf("dirty conflict: out=%+v err=%v", out, err)
@@ -124,7 +124,7 @@ func TestUpdateOuterWrapperValidatorRestoresCacheOnFailure(t *testing.T) {
 	out, err := recipe.Update(&m, func(v *scaffoldManifest) error {
 		v.Title = "   "
 		return nil
-	}, recipe.UpdateOptions[scaffoldManifest]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[scaffoldManifest]{Context: layout.DefaultContext()})
 	if err == nil || out.FailedPhase != recipe.PhaseValidate || out.Applied {
 		t.Fatalf("outer validator failure: out=%+v err=%v", out, err)
 	}
@@ -153,11 +153,11 @@ func TestUpdateFreshNodeRMWDetectsConcurrentModificationAndPreservesExistingBase
 	out, err := recipe.Update(&cfg, func(c *updateConfig) error {
 		c.Name = "v2-local"
 		return os.WriteFile(cfg.Path(), []byte(`{"name":"v2-external"}`), 0o644)
-	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext()})
 	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
 		t.Fatalf("concurrent RMW: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
 	}
-	onDisk, err := cfg.Read(layout.DefaultContext)
+	onDisk, err := cfg.Read(layout.DefaultContext())
 	if err != nil || onDisk.Name != "v2-external" {
 		t.Fatalf("concurrent external edit clobbered: %+v err=%v", onDisk, err)
 	}
@@ -170,7 +170,7 @@ func TestUpdateFreshNodeRMWDetectsConcurrentModificationAndPreservesExistingBase
 	if err := os.WriteFile(cfg2.Path(), []byte(`{"name":"base"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	baseObs, err := cfg2.Observe(layout.DefaultContext)
+	baseObs, err := cfg2.Observe(layout.DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestUpdateFreshNodeRMWDetectsConcurrentModificationAndPreservesExistingBase
 	out, err = recipe.Update(&cfg2, func(c *updateConfig) error {
 		c.Name = "edited"
 		return nil
-	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext()})
 	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
 		t.Fatalf("existing baseline conflict: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
 	}
@@ -215,7 +215,7 @@ func TestUpdateLinkSupportsTypedLinksRMWConflictAndCleanRollback(t *testing.T) {
 	out, err := recipe.UpdateLink(&fl, func(target *string) error {
 		*target = "target-dir"
 		return nil
-	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext()})
 	if err == nil || out.FailedPhase != recipe.PhaseValidate || out.Applied {
 		t.Fatalf("FileLink dir target: out=%+v err=%v, want PhaseValidate error", out, err)
 	}
@@ -236,11 +236,11 @@ func TestUpdateLinkSupportsTypedLinksRMWConflictAndCleanRollback(t *testing.T) {
 			return err
 		}
 		return os.Symlink("external.txt", fl.Path())
-	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext()})
 	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
 		t.Fatalf("UpdateLink concurrent RMW: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
 	}
-	if got, err := fl.Readlink(layout.DefaultContext); err != nil || got != "external.txt" {
+	if got, err := fl.Readlink(layout.DefaultContext()); err != nil || got != "external.txt" {
 		t.Fatalf("concurrent symlink edit clobbered: readlink=%q err=%v", got, err)
 	}
 
@@ -255,7 +255,7 @@ func TestUpdateLinkSupportsTypedLinksRMWConflictAndCleanRollback(t *testing.T) {
 	out, err = recipe.UpdateLink(&dl, func(target *string) error {
 		*target = "target.txt"
 		return nil
-	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext()})
 	if err == nil || out.FailedPhase != recipe.PhaseValidate {
 		t.Fatalf("DirLink file target: out=%+v err=%v, want PhaseValidate error", out, err)
 	}
@@ -272,7 +272,7 @@ func TestUpdateLink(t *testing.T) {
 	if out, err := recipe.UpdateLink(&lnk, func(target *string) error {
 		*target = "v2"
 		return nil
-	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext}); err == nil || out.FailedPhase != recipe.PhaseLoad {
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext()}); err == nil || out.FailedPhase != recipe.PhaseLoad {
 		t.Fatalf("missing link: out=%+v err=%v", out, err)
 	}
 
@@ -285,7 +285,7 @@ func TestUpdateLink(t *testing.T) {
 		*target = ""
 		return nil
 	}, recipe.UpdateOptions[string]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Validate: func(target string) error {
 			if target == "" {
 				return errors.New("empty target")
@@ -303,11 +303,11 @@ func TestUpdateLink(t *testing.T) {
 	out, err := recipe.UpdateLink(&lnk, func(target *string) error {
 		*target = "v2"
 		return nil
-	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext})
+	}, recipe.UpdateOptions[string]{Context: layout.DefaultContext()})
 	if err != nil || !out.OK() || !out.Applied {
 		t.Fatalf("UpdateLink success: out=%+v err=%v", out, err)
 	}
-	if got, err := lnk.Readlink(layout.DefaultContext); err != nil || got != "v2" {
+	if got, err := lnk.Readlink(layout.DefaultContext()); err != nil || got != "v2" {
 		t.Fatalf("link on disk = %q err=%v", got, err)
 	}
 }
@@ -330,7 +330,7 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 	}
 
 	if out, err := recipe.Scaffold(&proj, recipe.ScaffoldOptions[scaffoldProject]{
-		Context:   layout.DefaultContext,
+		Context:   layout.DefaultContext(),
 		Admission: recipe.AdmitNewRootOnly,
 		Root:      root,
 		Prepare:   prepProj,
@@ -340,7 +340,7 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 
 	nested := filepath.Join(root, "cache")
 	det, err := recipe.Detect[scaffoldProject](nested, recipe.DetectOptions{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Search:  recipe.DetectWalkUpward,
 		Match:   recipe.DetectAll,
 	})
@@ -351,7 +351,7 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 	nb, out, err := recipe.ScaffoldMember(&proj.Notes, "research", recipe.MemberOptions[scaffoldNotebook]{
 		Parent: recipe.ParentEnsureMissing,
 		Scaffold: recipe.ScaffoldOptions[scaffoldNotebook]{
-			Context: layout.DefaultContext,
+			Context: layout.DefaultContext(),
 			Prepare: func(n *scaffoldNotebook) error {
 				n.Manifest.Set(scaffoldManifest{Title: "Research"})
 				n.Summary.SetContext(n.Manifest.MustGet())
@@ -367,11 +367,11 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 	if out, err := recipe.Update(&proj.Manifest, func(m *scaffoldManifest) error {
 		m.Title = "Updated Project"
 		return nil
-	}, recipe.UpdateOptions[scaffoldManifest]{Context: layout.DefaultContext}); err != nil || !out.OK() {
+	}, recipe.UpdateOptions[scaffoldManifest]{Context: layout.DefaultContext()}); err != nil || !out.OK() {
 		t.Fatalf("step 4a Update: out=%+v err=%v", out, err)
 	}
 
-	genCtx := layout.DefaultContext
+	genCtx := layout.DefaultContext()
 	genCtx.ConflictPolicy = policy.ConflictFail
 	if out, err := recipe.Generate(&proj, recipe.GenerateOptions[scaffoldProject]{
 		Context: genCtx,
@@ -380,7 +380,7 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 		t.Fatalf("step 4b Generate: out=%+v err=%v", out, err)
 	}
 
-	gotSummary, err := proj.Summary.ReadBytes(layout.DefaultContext)
+	gotSummary, err := proj.Summary.ReadBytes(layout.DefaultContext())
 	if err != nil || string(gotSummary) != "# Updated Project\n" {
 		t.Fatalf("final summary = %q err=%v", string(gotSummary), err)
 	}

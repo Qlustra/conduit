@@ -54,7 +54,7 @@ Checks whether `root` (or an enclosing ancestor directory under `DetectWalkUpwar
 - **Policies (`DetectOptions`):**
   - `Search`: `DetectExact` (default) or `DetectWalkUpward`
   - `Match`: `DetectAny` (default) or `DetectAll`
-  - `Context`: supplies `PathSafetyPolicy` (required; zero is invalid — start from `layout.DefaultContext`) and optional `Scope` filter
+  - `Context`: supplies `PathSafetyPolicy` (required; zero is invalid — start from `layout.DefaultContext()`) and optional `Scope` filter
   - `CeilingDirs`: optional exclusive outer boundary directories for `DetectWalkUpward` (stops cleanly before inspecting any ceiling directory). Non-existent ceilings are allowed for portable deny lists; existing ceilings are validated with `fsys.Inspect(..., KindDir, safety)` so symlink leaves and non-directories are unconditionally rejected and ancestors honor `Context.PathSafetyPolicy`. On platforms where temp paths contain symlinks (e.g. macOS `/tmp` or `/var`), canonicalize them with `filepath.EvalSymlinks(os.TempDir())`. Starting `root` equal to a ceiling or passing `CeilingDirs` with `DetectExact` returns an error.
   - `DiscoverAcrossFilesystem`: when `false` (default), `DetectWalkUpward` stops cleanly before crossing a filesystem/mount boundary (`st_dev` change on Unix, matching Git); set `true` to permit crossing mounts. Setting `true` with `DetectExact` returns an error.
 - **Broken boundaries:** If any marker at a candidate directory has the wrong filesystem entry kind or cannot be inspected due to an OS/path-safety error, `Detect` returns `ErrBrokenBoundary` with `BrokenBoundary: true`, `Root` set to that candidate, and diagnostic `Signals` — halting `DetectWalkUpward` rather than silently escaping to an outer directory.
@@ -103,7 +103,7 @@ Recomputes and persists generatable leaf nodes without scaffolding unrelated dir
 - **Default:** loads authoritative inputs (untagged + existing `seeded`; skips decoding existing `auto-generated` files so corrupted generated outputs can be cleanly regenerated), seeds missing defaults, runs optional `Prepare`, renders, validates, ensures missing `seeded` nodes (preserving existing ones), and saves `auto-generated` nodes under `ConflictPolicy`.
 - **`ResetSeeded: true`:** clears, re-seeds/re-renders, and overwrites existing saveable `seeded` nodes in addition to `auto-generated` nodes (and ensures missing bare seeded files). Untagged user-managed files are still never written.
 - **`Force: true`:** overrides the Save phase with `policy.ConflictPreferMemoryState` and `policy.SaveExistingOverwrite` (overriding both baseline conflicts and unbaselined existing outputs).
-- **Fresh structs without a baseline:** with `layout.DefaultContext` (`SaveExistingRequireBaseline` + `ConflictFail`), existing divergent `auto-generated` files on disk are rejected as unverifiable unless the caller establishes a baseline, sets `policy.SaveExistingOverwrite`, or passes `Force: true`.
+- **Fresh structs without a baseline:** with `layout.DefaultContext()` (`SaveExistingRequireBaseline` + `ConflictFail`), existing divergent `auto-generated` files on disk are rejected as unverifiable unless the caller establishes a baseline, sets `policy.SaveExistingOverwrite`, or passes `Force: true`.
 - **`DryRun: true`:** runs `Load`, `Seed`, `Prepare`, `Render`, and `Validate` in memory without performing any `Ensure` or `Save` disk writes.
 
 `Generate` composes orthogonally with `Context.Scope` (use `GenerateContexts.Load` if inputs live outside the generated scope).

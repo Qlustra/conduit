@@ -174,7 +174,7 @@ func TestRecordApplyIfAndGuardOutcomesAndPanics(t *testing.T) {
 	t.Run("Record", func(t *testing.T) {
 		for _, mode := range []string{"complete", "incomplete", "error", "panic"} {
 			report := &layout.Report{}
-			ctx := layout.DefaultContext
+			ctx := layout.DefaultContext()
 			ctx.Reporter = report
 			tr, err := newTraversal(layout.OpSave, "save", ctx)
 			if err != nil {

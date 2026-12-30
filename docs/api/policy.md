@@ -2,7 +2,7 @@
 
 This page documents the exported `github.com/qlustra/conduit/policy` package.
 
-All policies are pure value contracts with zero dependencies on handlers, topology, or traversal. Zero values are unspecified and rejected across every policy type; `layout.DefaultContext`, `layout.DefaultCopyOptions`, and `layout.DefaultRunOptions` supply explicitly selected defaults.
+All policies are pure value contracts with zero dependencies on handlers, topology, or traversal. Zero values are unspecified and rejected across every policy type; `layout.DefaultContext()`, `layout.DefaultCopyOptions()`, and `layout.DefaultRunOptions()` supply explicitly selected defaults.
 
 ## Filesystem & Write Policies
 

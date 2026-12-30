@@ -16,22 +16,22 @@ func TestFileInspectAndMatchRejectNilCallbacksAndInvalidOptions(t *testing.T) {
 	if err := os.WriteFile(file.Path(), []byte("payload"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Inspect(DefaultContext, nil); err == nil {
+	if err := file.Inspect(DefaultContext(), nil); err == nil {
 		t.Fatal("Inspect(nil) = nil, want error")
 	}
-	if _, err := file.Match(DefaultContext, nil); err == nil {
+	if _, err := file.Match(DefaultContext(), nil); err == nil {
 		t.Fatal("Match(nil) = nil, want error")
 	}
-	if err := file.InspectTokens(DefaultContext, TokenOptions{}, nil); err == nil {
+	if err := file.InspectTokens(DefaultContext(), TokenOptions{}, nil); err == nil {
 		t.Fatal("InspectTokens(nil) = nil, want error")
 	}
-	if err := file.InspectTokens(DefaultContext, TokenOptions{MaxTokenSize: -1}, func(string) error { return nil }); err == nil {
+	if err := file.InspectTokens(DefaultContext(), TokenOptions{MaxTokenSize: -1}, func(string) error { return nil }); err == nil {
 		t.Fatal("InspectTokens(negative MaxTokenSize) = nil, want error")
 	}
-	if _, err := file.MatchTokens(DefaultContext, TokenOptions{}, nil); err == nil {
+	if _, err := file.MatchTokens(DefaultContext(), TokenOptions{}, nil); err == nil {
 		t.Fatal("MatchTokens(nil) = nil, want error")
 	}
-	if _, err := file.MatchTokens(DefaultContext, TokenOptions{MaxTokenSize: -1}, func(string) (bool, error) { return false, nil }); err == nil {
+	if _, err := file.MatchTokens(DefaultContext(), TokenOptions{MaxTokenSize: -1}, func(string) (bool, error) { return false, nil }); err == nil {
 		t.Fatal("MatchTokens(negative MaxTokenSize) = nil, want error")
 	}
 }
@@ -43,7 +43,7 @@ func TestFileInspectReadsExistingFile(t *testing.T) {
 	}
 
 	var lines []string
-	err := file.Inspect(DefaultContext, func(src io.Reader) error {
+	err := file.Inspect(DefaultContext(), func(src io.Reader) error {
 		scanner := bufio.NewScanner(src)
 		for scanner.Scan() {
 			lines = append(lines, scanner.Text())
@@ -65,7 +65,7 @@ func TestFileInspectReturnsCallbackError(t *testing.T) {
 	}
 
 	wantErr := errors.New("stop")
-	err := file.Inspect(DefaultContext, func(src io.Reader) error {
+	err := file.Inspect(DefaultContext(), func(src io.Reader) error {
 		_, _ = io.Copy(io.Discard, src)
 		return wantErr
 	})
@@ -80,7 +80,7 @@ func TestFileMatchReadsExistingFile(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	matched, err := file.Match(DefaultContext, func(src io.Reader) (bool, error) {
+	matched, err := file.Match(DefaultContext(), func(src io.Reader) (bool, error) {
 		scanner := bufio.NewScanner(src)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
@@ -106,7 +106,7 @@ func TestFileMatchReturnsCallbackError(t *testing.T) {
 	}
 
 	wantErr := errors.New("boom")
-	matched, err := file.Match(DefaultContext, func(src io.Reader) (bool, error) {
+	matched, err := file.Match(DefaultContext(), func(src io.Reader) (bool, error) {
 		_, _ = io.Copy(io.Discard, src)
 		return false, wantErr
 	})
@@ -122,7 +122,7 @@ func TestFileMatchIfExistsReturnsFalseForMissingFile(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "missing.txt"))
 	called := false
 
-	matched, err := file.MatchIfExists(DefaultContext, func(src io.Reader) (bool, error) {
+	matched, err := file.MatchIfExists(DefaultContext(), func(src io.Reader) (bool, error) {
 		called = true
 		return true, nil
 	})
@@ -143,7 +143,7 @@ func TestFileMatchIfExistsMatchesPresentFile(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	matched, err := file.MatchIfExists(DefaultContext, func(src io.Reader) (bool, error) {
+	matched, err := file.MatchIfExists(DefaultContext(), func(src io.Reader) (bool, error) {
 		scanner := bufio.NewScanner(src)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
@@ -169,7 +169,7 @@ func TestFileInspectAndMatchTokensAndLines(t *testing.T) {
 	}
 
 	var tokens []string
-	if err := file.InspectTokens(DefaultContext, TokenOptions{Split: bufio.ScanWords}, func(token string) error {
+	if err := file.InspectTokens(DefaultContext(), TokenOptions{Split: bufio.ScanWords}, func(token string) error {
 		tokens = append(tokens, token)
 		return nil
 	}); err != nil {
@@ -179,7 +179,7 @@ func TestFileInspectAndMatchTokensAndLines(t *testing.T) {
 		t.Fatalf("InspectTokens() tokens = %q, want %q", strings.Join(tokens, ","), "alpha,beta,gamma")
 	}
 
-	matched, err := file.MatchTokens(DefaultContext, TokenOptions{Split: bufio.ScanWords}, func(token string) (bool, error) {
+	matched, err := file.MatchTokens(DefaultContext(), TokenOptions{Split: bufio.ScanWords}, func(token string) (bool, error) {
 		return token == "gamma", nil
 	})
 	if err != nil || !matched {
@@ -187,7 +187,7 @@ func TestFileInspectAndMatchTokensAndLines(t *testing.T) {
 	}
 
 	var lines []string
-	if err := file.InspectLines(DefaultContext, func(line string) error {
+	if err := file.InspectLines(DefaultContext(), func(line string) error {
 		lines = append(lines, line)
 		return nil
 	}); err != nil {
@@ -197,7 +197,7 @@ func TestFileInspectAndMatchTokensAndLines(t *testing.T) {
 		t.Fatalf("InspectLines() = %q, want %q", strings.Join(lines, "|"), "alpha beta|gamma")
 	}
 
-	matched, err = file.MatchLines(DefaultContext, func(line string) (bool, error) {
+	matched, err = file.MatchLines(DefaultContext(), func(line string) (bool, error) {
 		return line == "gamma", nil
 	})
 	if err != nil || !matched {
@@ -209,7 +209,7 @@ func TestFileInspectAndMatchTokensAndLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	var gotLong string
-	if err := file.InspectTokens(DefaultContext, TokenOptions{MaxTokenSize: len(long) + 1}, func(token string) error {
+	if err := file.InspectTokens(DefaultContext(), TokenOptions{MaxTokenSize: len(long) + 1}, func(token string) error {
 		gotLong = token
 		return nil
 	}); err != nil || gotLong != long {
@@ -221,7 +221,7 @@ func TestFileMatchLinesIfExistsReturnsFalseForMissingFile(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "missing.txt"))
 	called := false
 
-	matched, err := file.MatchLinesIfExists(DefaultContext, func(line string) (bool, error) {
+	matched, err := file.MatchLinesIfExists(DefaultContext(), func(line string) (bool, error) {
 		called = true
 		return true, nil
 	})
@@ -239,7 +239,7 @@ func TestFileMatchLinesIfExistsReturnsFalseForMissingFile(t *testing.T) {
 func TestFileMatchLinesIfExistsRejectsNilCallbackForMissingFile(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "missing.txt"))
 
-	if _, err := file.MatchLinesIfExists(DefaultContext, nil); err == nil {
+	if _, err := file.MatchLinesIfExists(DefaultContext(), nil); err == nil {
 		t.Fatal("MatchLinesIfExists() error = nil, want non-nil for nil callback")
 	}
 }
@@ -254,7 +254,7 @@ func TestFileConcatStringsUsesOptions(t *testing.T) {
 		EntryPrefix:    []byte("["),
 		EntrySuffix:    []byte("]"),
 	}
-	if err := dst.ConcatStrings(DefaultContext, opts, "one", "two"); err != nil {
+	if err := dst.ConcatStrings(DefaultContext(), opts, "one", "two"); err != nil {
 		t.Fatalf("ConcatStrings() error = %v", err)
 	}
 	got, err := os.ReadFile(dst.Path())
@@ -280,7 +280,7 @@ func TestFileConcatFilesAllowsDestinationAsSource(t *testing.T) {
 	}
 
 	opts := ConcatOptions{Separator: []byte("+"), EntryPrefix: []byte("<"), EntrySuffix: []byte(">")}
-	if err := dst.ConcatFiles(DefaultContext, opts, dst, src); err != nil {
+	if err := dst.ConcatFiles(DefaultContext(), opts, dst, src); err != nil {
 		t.Fatalf("ConcatFiles() error = %v", err)
 	}
 
@@ -306,7 +306,7 @@ func TestFileConcatFilesLeavesDestinationOnReadError(t *testing.T) {
 		t.Fatalf("os.WriteFile(src) error = %v", err)
 	}
 
-	err := dst.ConcatFiles(DefaultContext, ConcatOptions{}, src, missing)
+	err := dst.ConcatFiles(DefaultContext(), ConcatOptions{}, src, missing)
 	if err == nil {
 		t.Fatal("ConcatFiles() error = nil, want non-nil")
 	}
@@ -326,7 +326,7 @@ func TestFileConcatReadersRejectsNilSourceAndLeavesDestination(t *testing.T) {
 		t.Fatalf("os.WriteFile(dst) error = %v", err)
 	}
 
-	err := dst.ConcatReaders(DefaultContext, ConcatOptions{}, strings.NewReader("one"), nil)
+	err := dst.ConcatReaders(DefaultContext(), ConcatOptions{}, strings.NewReader("one"), nil)
 	if err == nil {
 		t.Fatal("ConcatReaders() error = nil, want non-nil")
 	}
@@ -349,11 +349,11 @@ func TestFileHashAndHashHex(t *testing.T) {
 	if err := os.WriteFile(file.Path(), []byte(data), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	gotBytes, err := file.Hash(DefaultContext, sha256.New())
+	gotBytes, err := file.Hash(DefaultContext(), sha256.New())
 	if err != nil || string(gotBytes) != string(wantBytes[:]) {
 		t.Fatalf("Hash() = %x, %v, want %x", gotBytes, err, wantBytes)
 	}
-	fileHex, err := file.HashHex(DefaultContext, sha256.New())
+	fileHex, err := file.HashHex(DefaultContext(), sha256.New())
 	if err != nil {
 		t.Fatalf("HashHex() error = %v", err)
 	}
@@ -374,7 +374,7 @@ func TestFileTransformFileWritesAfterSuccess(t *testing.T) {
 		t.Fatalf("os.WriteFile(src) error = %v", err)
 	}
 
-	if err := dst.TransformFile(DefaultContext, src, upperTransform); err != nil {
+	if err := dst.TransformFile(DefaultContext(), src, upperTransform); err != nil {
 		t.Fatalf("TransformFile() error = %v", err)
 	}
 
@@ -394,7 +394,7 @@ func TestFileTransformFailureLeavesDestination(t *testing.T) {
 	}
 
 	wantErr := errors.New("boom")
-	err := dst.TransformString(DefaultContext, "alpha", func(dst io.Writer, src io.Reader) error {
+	err := dst.TransformString(DefaultContext(), "alpha", func(dst io.Writer, src io.Reader) error {
 		if _, err := dst.Write([]byte("partial")); err != nil {
 			return err
 		}
@@ -419,7 +419,7 @@ func TestFileTransformSelfBuffersBeforeRewrite(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	if err := file.Transform(DefaultContext, upperTransform); err != nil {
+	if err := file.Transform(DefaultContext(), upperTransform); err != nil {
 		t.Fatalf("Transform() error = %v", err)
 	}
 
@@ -452,13 +452,13 @@ func TestProcessingFileSourceRejectsSymlinkParentByDefault(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if err := dst.TransformFile(DefaultContext, src, upperTransform); err == nil {
+	if err := dst.TransformFile(DefaultContext(), src, upperTransform); err == nil {
 		t.Fatal("TransformFile() error = nil, want non-nil for symlink parent")
 	}
-	if err := dst.ConcatFiles(DefaultContext, ConcatOptions{}, src); err == nil {
+	if err := dst.ConcatFiles(DefaultContext(), ConcatOptions{}, src); err == nil {
 		t.Fatal("ConcatFiles() error = nil, want non-nil for symlink parent")
 	}
-	if _, err := src.Hash(DefaultContext, sha256.New()); err == nil {
+	if _, err := src.Hash(DefaultContext(), sha256.New()); err == nil {
 		t.Fatal("Hash() error = nil, want non-nil for symlink parent")
 	}
 }

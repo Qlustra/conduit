@@ -14,7 +14,7 @@ func TestYAMLFileSaveAndLoad(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "config.yaml"))
 	f.Set(map[string]string{"name": "value"})
 
-	if _, err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext()); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -28,7 +28,7 @@ func TestYAMLFileSaveAndLoad(t *testing.T) {
 
 	var loaded YAMLFile[map[string]string]
 	loaded.ComposePath(f.Path())
-	ok, err := loaded.Load(layout.DefaultContext)
+	ok, err := loaded.Load(layout.DefaultContext())
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}

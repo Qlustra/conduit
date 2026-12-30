@@ -77,10 +77,10 @@ func TestFormatDeleteClearsContentAndMarksMissing(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "state.json"))
 	f.Set(map[string]string{"a": "b"})
 
-	if _, err := f.Save(DefaultContext); err != nil {
+	if _, err := f.Save(DefaultContext()); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
-	if err := f.Delete(DefaultContext); err != nil {
+	if err := f.Delete(DefaultContext()); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 

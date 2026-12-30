@@ -197,7 +197,7 @@ Exposed API:
 
 Notable behavior:
 
-- `EnvFile` honors `Context.FileMode` uniformly with other files; when storing secrets in a `.env` file, set `Context.FileMode = 0o600` explicitly rather than relying on `DefaultContext.FileMode` (`0o644`)
+- `EnvFile` honors `Context.FileMode` uniformly with other files; when storing secrets in a `.env` file, set `Context.FileMode = 0o600` explicitly rather than relying on `DefaultContext().FileMode` (`0o644`)
 
 ### Functions
 

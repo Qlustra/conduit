@@ -41,7 +41,7 @@ func TestEnsureDirectPartialWrite(t *testing.T) {
 		file.ComposePath(path)
 		file.Set(strings.Repeat("x", 64))
 		var report layout.Report
-		ctx := layout.DefaultContext
+		ctx := layout.DefaultContext()
 		ctx.WritePolicy = policy.WriteDirect
 		ctx.Reporter = &report
 		completion, err := conduit.Ensure(&file, ctx)

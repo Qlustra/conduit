@@ -16,12 +16,12 @@ func TestFileFingerprintScanMetadataRecordsCurrentOnly(t *testing.T) {
 	if err := os.WriteFile(file.Path(), []byte("payload"), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if err := file.Chtimes(mtime, mtime, DefaultContext); err != nil {
+	if err := file.Chtimes(mtime, mtime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes() error = %v", err)
 	}
 
 	fp := file.Fingerprint()
-	state, err := fp.ScanMetadata(DefaultContext)
+	state, err := fp.ScanMetadata(DefaultContext())
 	if err != nil {
 		t.Fatalf("ScanMetadata() error = %v", err)
 	}
@@ -85,7 +85,7 @@ func TestFileFingerprintScanTracksPresenceAndContentChange(t *testing.T) {
 	file := NewFile(filepath.Join(t.TempDir(), "payload.txt"))
 	fp := file.Fingerprint()
 
-	state, err := fp.Scan(DefaultContext)
+	state, err := fp.Scan(DefaultContext())
 	if err != nil {
 		t.Fatalf("first Scan() error = %v", err)
 	}
@@ -104,11 +104,11 @@ func TestFileFingerprintScanTracksPresenceAndContentChange(t *testing.T) {
 	if err := os.WriteFile(file.Path(), []byte(content), 0o644); err != nil {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
-	if err := file.Chtimes(mtime, mtime, DefaultContext); err != nil {
+	if err := file.Chtimes(mtime, mtime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes() error = %v", err)
 	}
 
-	state, err = fp.Scan(DefaultContext)
+	state, err = fp.Scan(DefaultContext())
 	if err != nil {
 		t.Fatalf("second Scan() error = %v", err)
 	}
@@ -150,20 +150,20 @@ func TestFileFingerprintScanContentDistinguishesMetadataOnlyChange(t *testing.T)
 	if err := os.WriteFile(file.Path(), []byte(content), 0o644); err != nil {
 		t.Fatalf("os.WriteFile(first) error = %v", err)
 	}
-	if err := file.Chtimes(firstMTime, firstMTime, DefaultContext); err != nil {
+	if err := file.Chtimes(firstMTime, firstMTime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes(first) error = %v", err)
 	}
 
 	fp := file.Fingerprint()
-	if _, err := fp.ScanContent(DefaultContext); err != nil {
+	if _, err := fp.ScanContent(DefaultContext()); err != nil {
 		t.Fatalf("first ScanContent() error = %v", err)
 	}
 
-	if err := file.Chtimes(secondMTime, secondMTime, DefaultContext); err != nil {
+	if err := file.Chtimes(secondMTime, secondMTime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes(second) error = %v", err)
 	}
 
-	if _, err := fp.ScanContent(DefaultContext); err != nil {
+	if _, err := fp.ScanContent(DefaultContext()); err != nil {
 		t.Fatalf("second ScanContent() error = %v", err)
 	}
 	if fp.PresenceChanged() {
@@ -196,23 +196,23 @@ func TestFileFingerprintScanContentTracksChecksumChange(t *testing.T) {
 	if err := os.WriteFile(file.Path(), []byte(firstContent), 0o644); err != nil {
 		t.Fatalf("os.WriteFile(first) error = %v", err)
 	}
-	if err := file.Chtimes(firstMTime, firstMTime, DefaultContext); err != nil {
+	if err := file.Chtimes(firstMTime, firstMTime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes(first) error = %v", err)
 	}
 
 	fp := file.Fingerprint()
-	if _, err := fp.ScanContent(DefaultContext); err != nil {
+	if _, err := fp.ScanContent(DefaultContext()); err != nil {
 		t.Fatalf("first ScanContent() error = %v", err)
 	}
 
 	if err := os.WriteFile(file.Path(), []byte(secondContent), 0o644); err != nil {
 		t.Fatalf("os.WriteFile(second) error = %v", err)
 	}
-	if err := file.Chtimes(secondMTime, secondMTime, DefaultContext); err != nil {
+	if err := file.Chtimes(secondMTime, secondMTime, DefaultContext()); err != nil {
 		t.Fatalf("Chtimes(second) error = %v", err)
 	}
 
-	if _, err := fp.ScanContent(DefaultContext); err != nil {
+	if _, err := fp.ScanContent(DefaultContext()); err != nil {
 		t.Fatalf("second ScanContent() error = %v", err)
 	}
 	if !fp.ChangedMetadata() {
@@ -245,7 +245,7 @@ func TestFileFingerprintScanErrorPreservesMetadataAndContentHistory(t *testing.T
 	}
 
 	fp := file.Fingerprint()
-	if _, err := fp.Scan(DefaultContext); err != nil {
+	if _, err := fp.Scan(DefaultContext()); err != nil {
 		t.Fatalf("first Scan() error = %v", err)
 	}
 	checksum := fp.Checksum()
@@ -260,7 +260,7 @@ func TestFileFingerprintScanErrorPreservesMetadataAndContentHistory(t *testing.T
 		t.Fatalf("os.WriteFile(parent file) error = %v", err)
 	}
 
-	state, err := fp.Scan(DefaultContext)
+	state, err := fp.Scan(DefaultContext())
 	if err == nil {
 		t.Fatal("Scan() error = nil, want non-nil")
 	}

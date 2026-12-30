@@ -33,7 +33,7 @@ func TestLoadConflictPoliciesAndEvidence(t *testing.T) {
 			}
 			var f formats.JSONFile[string]
 			f.ComposePath(path)
-			baseline, err := f.Observe(layout.DefaultContext)
+			baseline, err := f.Observe(layout.DefaultContext())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,7 +41,7 @@ func TestLoadConflictPoliciesAndEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.Set("memory")
-			ctx := layout.DefaultContext
+			ctx := layout.DefaultContext()
 			ctx.ConflictPolicy = tc.conflict
 			r := &layout.Report{}
 			ctx.Reporter = r
@@ -68,7 +68,7 @@ func TestLoadDirtyEqualAndStalePolicies(t *testing.T) {
 	if err := os.WriteFile(path, []byte("\"same\"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := conduit.Load(&f, layout.DefaultContext); err != nil || got != layout.CompletionComplete {
+	if got, err := conduit.Load(&f, layout.DefaultContext()); err != nil || got != layout.CompletionComplete {
 		t.Fatalf("equal %v %v", got, err)
 	}
 	if err := os.Remove(path); err != nil {
@@ -76,7 +76,7 @@ func TestLoadDirtyEqualAndStalePolicies(t *testing.T) {
 	}
 	for _, stale := range []policy.LoadStale{policy.LoadStaleIgnore, policy.LoadStaleClear, policy.LoadStaleFail} {
 		f.Set("dirty")
-		ctx := layout.DefaultContext
+		ctx := layout.DefaultContext()
 		ctx.LoadStalePolicy = stale
 		ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 		got, err := conduit.Load(&f, ctx)
@@ -116,7 +116,7 @@ func TestLoadWholeViewPreflightAndNoAdoption(t *testing.T) {
 	if err := conduit.ComposeLayout(root, &view); err != nil {
 		t.Fatal(err)
 	}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
 	report := &layout.Report{}
 	ctx.Reporter = report
@@ -156,7 +156,7 @@ func TestLoadRetainsErrorIdentity(t *testing.T) {
 	}
 	f := &errorLoad{}
 	f.ComposePath(path)
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	report := &layout.Report{}
 	ctx.Reporter = report
 	result, err := conduit.Load(f, ctx)
@@ -174,7 +174,7 @@ func TestLoadPanicReporting(t *testing.T) {
 	}
 	f := &panicLoad{}
 	f.ComposePath(path)
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	r := &layout.Report{}
 	ctx.Reporter = r
 	got, err := conduit.Load(f, ctx)
@@ -211,7 +211,7 @@ func TestLoadPreflightAndLaterDisappearance(t *testing.T) {
 		t.Fatal(err)
 	}
 	view.First.remove = second
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.LoadStalePolicy = policy.LoadStaleFail
 	report := &layout.Report{}
 	ctx.Reporter = report
@@ -261,7 +261,7 @@ func TestLoadReobservesNonContentSubjectsAfterPreflight(t *testing.T) {
 				if err := conduit.ComposeLayout(root, &view); err != nil {
 					t.Fatal(err)
 				}
-				baseline, err := view.First.Observe(layout.DefaultContext)
+				baseline, err := view.First.Observe(layout.DefaultContext())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -269,7 +269,7 @@ func TestLoadReobservesNonContentSubjectsAfterPreflight(t *testing.T) {
 					t.Fatal(err)
 				}
 				view.First.remove = filepath.Join(root, kind)
-				ctx := layout.DefaultContext
+				ctx := layout.DefaultContext()
 				ctx.LoadStalePolicy = stale
 				report := &layout.Report{}
 				ctx.Reporter = report
@@ -325,7 +325,7 @@ func TestLoadReobservesNonContentSubjectsAfterPreflight(t *testing.T) {
 func TestLoadAndStatusValidateBeforeCallbacks(t *testing.T) {
 	f := &panicLoad{}
 	f.ComposePath(filepath.Join(t.TempDir(), "not-created"))
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.PathSafetyPolicy = 0
 	if _, err := conduit.Status(f, ctx); err == nil || f.Observation().DiskState() != layout.DiskUnknown {
 		t.Fatalf("status: %v", err)
@@ -333,7 +333,7 @@ func TestLoadAndStatusValidateBeforeCallbacks(t *testing.T) {
 	if _, err := conduit.Load(f, ctx); err == nil || f.Observation().DiskState() != layout.DiskUnknown {
 		t.Fatalf("load: %v", err)
 	}
-	ctx = layout.DefaultContext
+	ctx = layout.DefaultContext()
 	ctx.SaveExistingPolicy = 0
 	if _, err := conduit.Status(f, ctx); err != nil {
 		t.Fatalf("irrelevant policy: %v", err)
@@ -362,7 +362,7 @@ func TestLoadNestedCachedCollectionPreflight(t *testing.T) {
 	if err := slot.Put("member", &child); err != nil {
 		t.Fatal(err)
 	}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
 	if _, err := conduit.Load(&slot, ctx); !errors.Is(err, layout.ErrLoadUnaccounted) {
 		t.Fatalf("nested preflight: %v", err)

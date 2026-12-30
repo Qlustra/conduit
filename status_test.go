@@ -18,7 +18,7 @@ func TestStatusPreservesContentAndBaseline(t *testing.T) {
 	f := &formats.JSONFile[map[string]string]{}
 	f.ComposePath(path)
 	f.Set(map[string]string{"value": "memory"})
-	baseline, err := f.Observe(layout.DefaultContext)
+	baseline, err := f.Observe(layout.DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestStatusPreservesContentAndBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	completion, err := conduit.Status(f, ctx)
 	if err != nil || completion != layout.CompletionComplete {

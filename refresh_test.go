@@ -53,7 +53,7 @@ func TestRefreshPopulationAndStaleSubtree(t *testing.T) {
 	}
 	tree.Declared.Set("keep")
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	ctx.LoadStalePolicy = 0
 	ctx.LoadUnaccountedPolicy = 0
@@ -136,12 +136,12 @@ func TestRefreshContentPolicies(t *testing.T) {
 			if err := conduit.ComposeLayout(path, &f); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := conduit.AcceptBaseline(&f, layout.DefaultContext); err != nil {
+			if _, err := conduit.AcceptBaseline(&f, layout.DefaultContext()); err != nil {
 				t.Fatal(err)
 			}
 			f.Set("memory")
 			baseline := f.Baseline()
-			ctx := layout.DefaultContext
+			ctx := layout.DefaultContext()
 			ctx.RefreshContentPolicy = policy.RefreshContentOn
 			ctx.ConflictPolicy = tc.conflict
 			ctx.LoadStalePolicy = 0
@@ -176,7 +176,7 @@ func TestEnsureBareCollectionDoesNotReportApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	if _, err := conduit.Ensure(c, ctx); err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestRefreshMissingRootAndDeclarationRetainDirtyContent(t *testing.T) {
 	}
 	link.SetTarget("unsaved")
 	tree.Declared.Set("keep")
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.RefreshContentPolicy = policy.RefreshContentOn
 	ctx.LoadStalePolicy = policy.LoadStaleClear
 	ctx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
@@ -230,7 +230,7 @@ func TestLocalLoadPreservedMissingFacade(t *testing.T) {
 	link := layout.NewLink(filepath.Join(root, "link"))
 	link.SetTarget("dirty")
 	for _, load := range []func(layout.Context) (layout.ResultCode, error){file.Load, link.Load} {
-		result, err := load(layout.DefaultContext)
+		result, err := load(layout.DefaultContext())
 		if err != nil || result != layout.LoadPreservedMissing {
 			t.Fatalf("local Load: %v %v", result, err)
 		}
@@ -258,7 +258,7 @@ func TestRefreshWrongKindRootDoesNotPrune(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.RefreshStalePolicy = policy.RefreshStalePrune
 	completion, err := conduit.Refresh(&slot, ctx)
 	if err == nil || completion != layout.CompletionIncomplete {
@@ -301,7 +301,7 @@ func TestRefreshCustomPreservationIsIncomplete(t *testing.T) {
 	} {
 		f := &policyRefreshLoader{File: layout.NewFile(path), result: result}
 		report := &layout.Report{}
-		ctx := layout.DefaultContext
+		ctx := layout.DefaultContext()
 		ctx.RefreshContentPolicy = policy.RefreshContentOn
 		ctx.Reporter = report
 		complete, err := conduit.Refresh(f, ctx)
@@ -310,7 +310,7 @@ func TestRefreshCustomPreservationIsIncomplete(t *testing.T) {
 		}
 	}
 	f := &unobservedRefreshLoader{File: layout.NewFile(path)}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.RefreshContentPolicy = policy.RefreshContentOn
 	complete, err := conduit.Refresh(f, ctx)
 	if complete != layout.CompletionIncomplete || err != nil {
@@ -333,7 +333,7 @@ func TestRefreshSelectorPanicReportsFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	complete, err := conduit.Refresh(&slot, ctx)
 	if complete != layout.CompletionIncomplete || err == nil || !report.HasErrors() {
@@ -354,7 +354,7 @@ func TestRefreshPartialMembershipReportsErrorOnce(t *testing.T) {
 	dir := layout.NewDir(t.TempDir())
 	collection := &partialRefreshCollection{Slot: layout.NewSlot[layout.File](dir)}
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Reporter = report
 	complete, err := conduit.Refresh(collection, ctx)
 	entries := report.Entries()

@@ -17,7 +17,7 @@ func TestEnvFileSaveAndLoad(t *testing.T) {
 		"MESSAGE": "hello world",
 	})
 
-	if _, err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext()); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -31,7 +31,7 @@ func TestEnvFileSaveAndLoad(t *testing.T) {
 
 	var loaded EnvFile
 	loaded.ComposePath(f.Path())
-	ok, err := loaded.Load(layout.DefaultContext)
+	ok, err := loaded.Load(layout.DefaultContext())
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
@@ -55,7 +55,7 @@ func TestEnvFileLoadAcceptsRelaxedSyntaxAndNormalizesOnSave(t *testing.T) {
 	var f EnvFile
 	f.ComposePath(path)
 
-	ok, err := f.Load(layout.DefaultContext)
+	ok, err := f.Load(layout.DefaultContext())
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
@@ -77,7 +77,7 @@ func TestEnvFileLoadAcceptsRelaxedSyntaxAndNormalizesOnSave(t *testing.T) {
 	if err := f.AcceptBaseline(f.Observation()); err != nil {
 		t.Fatalf("AcceptBaseline() error = %v", err)
 	}
-	if _, err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext()); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -97,13 +97,13 @@ func TestEnvFilePreservesLiteralExpressionsAcrossRoundTrip(t *testing.T) {
 		"EXAMPLE_VAR": "${EXAMPLE_VAR:-default}",
 	})
 
-	if _, err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext()); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
 	var loaded EnvFile
 	loaded.ComposePath(f.Path())
-	ok, err := loaded.Load(layout.DefaultContext)
+	ok, err := loaded.Load(layout.DefaultContext())
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
@@ -343,7 +343,7 @@ func TestEnvFileClonesMapsDefensively(t *testing.T) {
 	}
 
 	// Verify Save + Load + mutating returned map does not silently corrupt cache or dirty state.
-	if _, err := f.Save(layout.DefaultContext); err != nil {
+	if _, err := f.Save(layout.DefaultContext()); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 	if f.MemoryState() != layout.MemorySynced {

@@ -13,7 +13,7 @@ import (
 )
 
 func TestExecEnsureAppliesExecutableMode(t *testing.T) {
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.ExecMode = 0o750
 
 	// Missing file is created with ctx.ExecMode directly.
@@ -91,7 +91,7 @@ func TestExecEnsureWithResultAddsBoundedExecuteBitsForExistingFiles(t *testing.T
 				t.Fatalf("os.Chmod(%#o) error = %v", tc.initial, err)
 			}
 
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.FileMode = tc.fileMode
 			ctx.ExecMode = tc.execMode
 			result, err := execFile.EnsureWithResult(ctx)
@@ -147,7 +147,7 @@ func TestExecOutputRejectsExplicitWriters(t *testing.T) {
 func TestExecRunRejectsInvalidConfiguration(t *testing.T) {
 	execFile := NewExec(filepath.Join(t.TempDir(), "script.sh"))
 
-	if err := execFile.Run(nil, DefaultRunOptions); !errors.Is(err, errExecNilContext) {
+	if err := execFile.Run(nil, DefaultRunOptions()); !errors.Is(err, errExecNilContext) {
 		t.Fatalf("Run(nil) error = %v, want %v", err, errExecNilContext)
 	}
 
@@ -155,7 +155,7 @@ func TestExecRunRejectsInvalidConfiguration(t *testing.T) {
 		t.Fatalf("Run(zero PathSafetyPolicy) error = %v, want PathSafetyPolicy error", err)
 	}
 
-	opts := DefaultRunOptions
+	opts := DefaultRunOptions()
 	opts.Interpreter = []string{""}
 	err := execFile.Run(context.Background(), opts)
 	if !errors.Is(err, errExecInterpreterEmpty) {
@@ -175,7 +175,7 @@ func TestExecCommandNormalizesBareAndDashRelativePaths(t *testing.T) {
 	}
 
 	// Bare relative path must be prefixed with ./ so os/exec never searches $PATH.
-	opts := DefaultRunOptions
+	opts := DefaultRunOptions()
 	opts.Dir = dir
 	cmd := NewExec("hook.sh").Command(context.Background(), opts)
 	if cmd.Err != nil {
@@ -192,7 +192,7 @@ func TestExecCommandNormalizesBareAndDashRelativePaths(t *testing.T) {
 
 	// Dash-prefixed relative path under an interpreter must be prefixed with ./
 	// so the interpreter executes the file instead of parsing it as a flag.
-	interpOpts := DefaultRunOptions
+	interpOpts := DefaultRunOptions()
 	interpOpts.Dir = dir
 	interpOpts.Interpreter = []string{"sh"}
 	interpOpts.Args = []string{"echo INJECTED"}
@@ -202,7 +202,7 @@ func TestExecCommandNormalizesBareAndDashRelativePaths(t *testing.T) {
 	}
 
 	// Dash-prefixed nested relative path must also be prefixed with ./.
-	nestedOpts := DefaultRunOptions
+	nestedOpts := DefaultRunOptions()
 	nestedOpts.Interpreter = []string{"sh"}
 	nested := NewExec(filepath.Join("-dir", "run.sh")).Command(context.Background(), nestedOpts)
 	wantNested := "." + string(filepath.Separator) + filepath.Join("-dir", "run.sh")
@@ -231,9 +231,9 @@ func TestExecRunEnforcesPathSafetyAndRejectsSymlinkLeaf(t *testing.T) {
 	}
 
 	// Rejects symlink leaf even under FollowSymlinks.
-	followOpts := DefaultRunOptions
+	followOpts := DefaultRunOptions()
 	followOpts.PathSafetyPolicy = policy.FollowSymlinks
-	if _, err := NewExec(leafLink).Output(context.Background(), DefaultRunOptions); err == nil || !strings.Contains(err.Error(), "symlink") {
+	if _, err := NewExec(leafLink).Output(context.Background(), DefaultRunOptions()); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("Output(symlink leaf) = %v, want symlink error", err)
 	}
 	if _, err := NewExec(leafLink).Output(context.Background(), followOpts); err == nil || !strings.Contains(err.Error(), "symlink") {
@@ -241,7 +241,7 @@ func TestExecRunEnforcesPathSafetyAndRejectsSymlinkLeaf(t *testing.T) {
 	}
 
 	// Rejects symlink parent under DefaultRunOptions, allows under FollowSymlinks.
-	if _, err := NewExec(filepath.Join(aliasDir, "run.sh")).Output(context.Background(), DefaultRunOptions); err == nil || !strings.Contains(err.Error(), "symlink") {
+	if _, err := NewExec(filepath.Join(aliasDir, "run.sh")).Output(context.Background(), DefaultRunOptions()); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("Output(symlink parent) = %v, want symlink-parent error", err)
 	}
 	out, err := NewExec(filepath.Join(aliasDir, "run.sh")).Output(context.Background(), followOpts)
@@ -261,7 +261,7 @@ func TestExecEnsurePreservesAlreadyExecutablePermissions(t *testing.T) {
 
 	// DefaultContext has ExecMode=0o755, but the file is already executable (0o700):
 	// Ensure must preserve 0o700 rather than widening it to 0o755.
-	result, err := execFile.EnsureWithResult(DefaultContext)
+	result, err := execFile.EnsureWithResult(DefaultContext())
 	if err != nil || result != EffectAlreadySatisfied {
 		t.Fatalf("EnsureWithResult() = %v, %v; want EffectAlreadySatisfied, nil", result, err)
 	}

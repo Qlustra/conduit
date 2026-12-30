@@ -34,7 +34,7 @@ func TestSaveGuardAndConvergence(t *testing.T) {
 			}
 			var f Format[string, stringCodec]
 			f.ComposePath(path)
-			old, err := f.Observe(DefaultContext)
+			old, err := f.Observe(DefaultContext())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -47,7 +47,7 @@ func TestSaveGuardAndConvergence(t *testing.T) {
 				}
 			}
 			f.Set(tc.intent)
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.ConflictPolicy = tc.conflict
 			result, err := f.Save(ctx)
 			if result != tc.want || errors.Is(err, ErrSaveConflict) != tc.hasErr {
@@ -75,7 +75,7 @@ func TestSaveEmptyAndCriteria(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "state")
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	if result, err := f.Save(DefaultContext); err != nil || result != EffectApplied {
+	if result, err := f.Save(DefaultContext()); err != nil || result != EffectApplied {
 		t.Fatalf("%v %v", result, err)
 	}
 	if f.HasContent() || f.MemoryState() != MemorySynced || !f.HasKnownMemoryState() || f.IsDirty() {
@@ -89,18 +89,18 @@ func TestSaveEmptyAndCriteria(t *testing.T) {
 	if f.HasContent() || f.MemoryState() != MemoryUnknown || f.HasKnownMemoryState() {
 		t.Fatal("clear did not reset memory state")
 	}
-	if result, err := f.Save(DefaultContext); err != nil || result != EffectAlreadySatisfied {
+	if result, err := f.Save(DefaultContext()); err != nil || result != EffectAlreadySatisfied {
 		t.Fatalf("%v %v", result, err)
 	}
 	if f.HasContent() || f.MemoryState() != MemorySynced || !f.HasKnownMemoryState() {
 		t.Fatal("verified empty intent did not sync without cached content")
 	}
 	f.Set("")
-	if result, err := f.Save(DefaultContext); err != nil || result != EffectAlreadySatisfied || f.MemoryState() != MemorySynced || !f.HasContent() {
+	if result, err := f.Save(DefaultContext()); err != nil || result != EffectAlreadySatisfied || f.MemoryState() != MemorySynced || !f.HasContent() {
 		t.Fatalf("%v %v", result, err)
 	}
 
-	weak := DefaultContext
+	weak := DefaultContext()
 	weak.ObservationPolicy = policy.ObserveSize
 	o, err := f.Observe(weak)
 	if err != nil {
@@ -110,10 +110,10 @@ func TestSaveEmptyAndCriteria(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("x")
-	if _, err := f.Save(DefaultContext); !errors.Is(err, ErrSaveUnverifiable) {
+	if _, err := f.Save(DefaultContext()); !errors.Is(err, ErrSaveUnverifiable) {
 		t.Fatalf("strengthened criteria: %v", err)
 	}
-	preferDisk := DefaultContext
+	preferDisk := DefaultContext()
 	preferDisk.ConflictPolicy = policy.ConflictPreferDiskState
 	if result, err := f.Save(preferDisk); err != nil || result != EffectPreservedUnverifiable {
 		t.Fatalf("unverifiable preservation: %v %v", result, err)
@@ -130,7 +130,7 @@ func TestSaveMissingBaselineGuardsArrival(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file")
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	missing, err := f.Observe(DefaultContext)
+	missing, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestSaveMissingBaselineGuardsArrival(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("intended")
-	if _, err := f.Save(DefaultContext); !errors.Is(err, ErrSaveConflict) {
+	if _, err := f.Save(DefaultContext()); !errors.Is(err, ErrSaveConflict) {
 		t.Fatalf("%v", err)
 	}
 	if f.Baseline() != missing {
@@ -157,7 +157,7 @@ func TestSavePreserveAndFirstFailure(t *testing.T) {
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
 	f.Set("y")
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.SaveExistingPolicy = policy.SaveExistingPreserve
 	if result, err := f.Save(ctx); err != nil || result != EffectPreservedPolicy {
 		t.Fatalf("%v %v", result, err)
@@ -175,20 +175,20 @@ func TestSavePreserveAndFirstFailure(t *testing.T) {
 	}
 	// DefaultContext uses SaveExistingRequireBaseline + ConflictFail, so an
 	// unbaselined existing file is rejected as unverifiable.
-	if result, err := f.Save(DefaultContext); result != EffectFailed || !errors.Is(err, ErrSaveConflict) || !errors.Is(err, ErrSaveUnverifiable) {
+	if result, err := f.Save(DefaultContext()); result != EffectFailed || !errors.Is(err, ErrSaveConflict) || !errors.Is(err, ErrSaveUnverifiable) {
 		t.Fatalf("unbaselined Save(DefaultContext) = %v, %v; want ErrSaveUnverifiable", result, err)
 	}
 	if f.Baseline().DiskState() != DiskUnknown {
 		t.Fatal("unverifiable rejection initialized baseline")
 	}
 	// PreferDiskState preserves unbaselined existing file as EffectPreservedUnverifiable.
-	preferDisk := DefaultContext
+	preferDisk := DefaultContext()
 	preferDisk.ConflictPolicy = policy.ConflictPreferDiskState
 	if result, err := f.Save(preferDisk); err != nil || result != EffectPreservedUnverifiable {
 		t.Fatalf("unbaselined Save(PreferDiskState) = %v, %v; want EffectPreservedUnverifiable", result, err)
 	}
 	// Explicit SaveExistingOverwrite overwrites unbaselined existing file and establishes baseline.
-	overwrite := DefaultContext
+	overwrite := DefaultContext()
 	overwrite.SaveExistingPolicy = policy.SaveExistingOverwrite
 	if result, err := f.Save(overwrite); err != nil || result != EffectApplied {
 		t.Fatalf("unbaselined Save(SaveExistingOverwrite) = %v, %v; want EffectApplied", result, err)
@@ -205,7 +205,7 @@ func TestSaveAbsentContentDeclineAndFailurePreserveMemory(t *testing.T) {
 	}
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.SaveExistingPolicy = policy.SaveExistingPreserve
 	if result, err := f.Save(ctx); err != nil || result != EffectPreservedPolicy {
 		t.Fatalf("%v %v", result, err)
@@ -227,7 +227,7 @@ func TestSaveInvalidWritePolicyRetainsBaseline(t *testing.T) {
 	}
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	old, err := f.Observe(DefaultContext)
+	old, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestSaveInvalidWritePolicyRetainsBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("new")
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.WritePolicy = 0
 	if _, err := f.Save(ctx); err == nil {
 		t.Fatal("invalid write policy accepted")
@@ -265,7 +265,7 @@ func TestSaveInvalidWritePoliciesFailFastWithoutIO(t *testing.T) {
 			}
 			var f Format[string, stringCodec]
 			f.ComposePath(path)
-			baseline, err := f.Observe(DefaultContext)
+			baseline, err := f.Observe(DefaultContext())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -276,7 +276,7 @@ func TestSaveInvalidWritePoliciesFailFastWithoutIO(t *testing.T) {
 			if err := os.WriteFile(path, []byte("X"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 			tc.configure(&ctx)
 			result, err := f.Save(ctx)
@@ -313,7 +313,7 @@ func TestSaveDirectWriteIgnoresTempPlacement(t *testing.T) {
 			if converged {
 				f.Set("disk")
 			}
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.WritePolicy = policy.WriteDirect
 			ctx.TempFilePlacement = 0
 			ctx.SaveExistingPolicy = policy.SaveExistingPreserve
@@ -336,7 +336,7 @@ func TestSaveAtomicStagingFailureRetainsBaseline(t *testing.T) {
 	}
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	o, err := f.Observe(DefaultContext)
+	o, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestSaveAtomicStagingFailureRetainsBaseline(t *testing.T) {
 	if err := os.WriteFile(block, []byte("block"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.WritePolicy = policy.WriteAtomicReplace
 	ctx.TempFilePlacement = policy.TempDir
 	ctx.TempDir = NewDir(block)
@@ -368,7 +368,7 @@ func TestLinkSaveFailureRetainsFreshObservation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "link")
 	var l Link
 	l.ComposePath(path)
-	baseline, err := l.Observe(DefaultContext)
+	baseline, err := l.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestLinkSaveFailureRetainsFreshObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.SetTarget("invalid\x00target")
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 	result, err := l.Save(ctx)
 	if result != EffectFailed || err == nil {
@@ -394,7 +394,7 @@ func TestFormatWriteRetainsObservation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file")
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	o, err := f.Observe(DefaultContext)
+	o, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestFormatWriteRetainsObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("cached")
-	if err := f.Write("written", DefaultContext); err != nil {
+	if err := f.Write("written", DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if f.Observation() != o || f.Baseline() != o || f.MemoryState() != MemoryDirty || f.MustGet() != "cached" {
@@ -414,7 +414,7 @@ func TestFormatWriteRetainsObservation(t *testing.T) {
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Write("fails", DefaultContext); err == nil {
+	if err := f.Write("fails", DefaultContext()); err == nil {
 		t.Fatal("expected direct write failure")
 	}
 	if f.Observation() != o || f.Baseline() != o || f.MemoryState() != MemoryDirty || f.MustGet() != "cached" {
@@ -435,7 +435,7 @@ func TestSaveDirectWritePermissionFailure(t *testing.T) {
 	}
 	var f Format[string, stringCodec]
 	f.ComposePath(path)
-	baseline, err := f.Observe(DefaultContext)
+	baseline, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func TestSaveDirectWritePermissionFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("new")
-	result, err := f.Save(DefaultContext)
+	result, err := f.Save(DefaultContext())
 	if result != EffectFailed || !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("%v %v", result, err)
 	}
@@ -469,7 +469,7 @@ func TestSavePostWriteObservationPermissionFailure(t *testing.T) {
 			var f Format[string, stringCodec]
 			f.ComposePath(path)
 			if acceptMissing {
-				missing, err := f.Observe(DefaultContext)
+				missing, err := f.Observe(DefaultContext())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -479,7 +479,7 @@ func TestSavePostWriteObservationPermissionFailure(t *testing.T) {
 			}
 			old := f.Baseline()
 			f.Set("written")
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.FileMode = 0
 			result, err := f.Save(ctx)
 			if result != EffectFailed || !errors.Is(err, os.ErrPermission) {
@@ -498,7 +498,7 @@ func TestSavePostWriteObservationPermissionFailure(t *testing.T) {
 		path := filepath.Join(root, "empty")
 		var f Format[string, stringCodec]
 		f.ComposePath(path)
-		ctx := DefaultContext
+		ctx := DefaultContext()
 		ctx.FileMode = 0
 		result, err := f.Save(ctx)
 		if result != EffectFailed || !errors.Is(err, os.ErrPermission) {

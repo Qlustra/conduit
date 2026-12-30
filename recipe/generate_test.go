@@ -50,7 +50,7 @@ func TestGenerateDefaultMissingSeededPreservesExistingAndSkipsDirs(t *testing.T)
 	}
 
 	out, err := recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Prepare: func(l *genLayout) error {
 			in := l.UserFile.MustGet()
 			l.Summary.SetContext(in)
@@ -63,17 +63,17 @@ func TestGenerateDefaultMissingSeededPreservesExistingAndSkipsDirs(t *testing.T)
 	}
 
 	// ExtraDir must NOT be created by Generate (Generate only touches generatable files!).
-	if exists, err := g.ExtraDir.Exists(layout.DefaultContext); err != nil || exists {
+	if exists, err := g.ExtraDir.Exists(layout.DefaultContext()); err != nil || exists {
 		t.Fatalf("Generate must not scaffold unrelated directories: exists=%v err=%v", exists, err)
 	}
 	// Missing seeded files were created.
-	seededOK, seededErr := g.Seeded.Exists(layout.DefaultContext)
-	bareOK, bareErr := g.BareSeed.Exists(layout.DefaultContext)
+	seededOK, seededErr := g.Seeded.Exists(layout.DefaultContext())
+	bareOK, bareErr := g.BareSeed.Exists(layout.DefaultContext())
 	if seededErr != nil || bareErr != nil || !seededOK || !bareOK {
 		t.Fatalf("missing seeded files were not created: seeded=%v(%v) bare=%v(%v)", seededOK, seededErr, bareOK, bareErr)
 	}
 	// Auto-generated files were rendered from authoritative user input and written.
-	gotSum, _ := g.Summary.ReadBytes(layout.DefaultContext)
+	gotSum, _ := g.Summary.ReadBytes(layout.DefaultContext())
 	if string(gotSum) != "summary:alpha" {
 		t.Fatalf("Summary = %q, want summary:alpha", string(gotSum))
 	}
@@ -89,7 +89,7 @@ func TestGenerateDefaultMissingSeededPreservesExistingAndSkipsDirs(t *testing.T)
 	}
 
 	out, err = recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Prepare: func(l *genLayout) error {
 			in := l.UserFile.MustGet()
 			l.Summary.SetContext(in)
@@ -100,11 +100,11 @@ func TestGenerateDefaultMissingSeededPreservesExistingAndSkipsDirs(t *testing.T)
 	if err != nil || !out.OK() {
 		t.Fatalf("Generate second run: out=%+v err=%v", out, err)
 	}
-	gotSeeded, _ := g.Seeded.ReadBytes(layout.DefaultContext)
+	gotSeeded, _ := g.Seeded.ReadBytes(layout.DefaultContext())
 	if string(gotSeeded) != `{"name":"human-edit"}` {
 		t.Fatalf("default Generate overwrote existing seeded file: %q", string(gotSeeded))
 	}
-	gotSum, _ = g.Summary.ReadBytes(layout.DefaultContext)
+	gotSum, _ = g.Summary.ReadBytes(layout.DefaultContext())
 	if string(gotSum) != "summary:beta" {
 		t.Fatalf("Summary not regenerated: %q", string(gotSum))
 	}
@@ -129,15 +129,15 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 
 	// 1. DryRun runs Load/Seed/Prepare/Render/Validate without writing to disk.
 	out, err := recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		DryRun:  true,
 		Prepare: prep,
 	})
 	if err != nil || !out.OK() || out.Applied {
 		t.Fatalf("DryRun: out=%+v err=%v", out, err)
 	}
-	sumExists, sumErr := g.Summary.Exists(layout.DefaultContext)
-	seedExists, seedErr := g.Seeded.Exists(layout.DefaultContext)
+	sumExists, sumErr := g.Summary.Exists(layout.DefaultContext())
+	seedExists, seedErr := g.Seeded.Exists(layout.DefaultContext())
 	if sumErr != nil || seedErr != nil || sumExists || seedExists {
 		t.Fatalf("DryRun must not write to disk: summary=%v(%v) seeded=%v(%v)", sumExists, sumErr, seedExists, seedErr)
 	}
@@ -147,7 +147,7 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 
 	// 2. Real Generate establishes baselines on auto-generated Summary.
 	if out, err = recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Prepare: prep,
 	}); err != nil || !out.OK() {
 		t.Fatalf("initial Generate: out=%+v err=%v", out, err)
@@ -161,7 +161,7 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Prepare: prep,
 	})
 	if err == nil || out.FailedPhase != recipe.PhaseSave {
@@ -174,7 +174,7 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
-		Context:     layout.DefaultContext,
+		Context:     layout.DefaultContext(),
 		ResetSeeded: true,
 		Force:       true,
 		Prepare:     prep,
@@ -182,15 +182,15 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 	if err != nil || !out.OK() || !out.Applied {
 		t.Fatalf("Force+ResetSeeded: out=%+v err=%v", out, err)
 	}
-	gotSum, _ := g.Summary.ReadBytes(layout.DefaultContext)
+	gotSum, _ := g.Summary.ReadBytes(layout.DefaultContext())
 	if string(gotSum) != "summary:v2" {
 		t.Fatalf("Force did not overwrite Summary: %q", string(gotSum))
 	}
-	gotSeeded, err := g.Seeded.Read(layout.DefaultContext)
+	gotSeeded, err := g.Seeded.Read(layout.DefaultContext())
 	if err != nil || gotSeeded.Name != "default-cfg" {
 		t.Fatalf("ResetSeeded did not reset Seeded: %+v err=%v", gotSeeded, err)
 	}
-	gotUser, err := g.UserFile.Read(layout.DefaultContext)
+	gotUser, err := g.UserFile.Read(layout.DefaultContext())
 	if err != nil || gotUser.Name != "v2" {
 		t.Fatalf("UserFile was clobbered: %+v err=%v", gotUser, err)
 	}
@@ -199,9 +199,9 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 	if err := os.WriteFile(g.UserFile.Path(), []byte(`{"name":"v3"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	docsCtx := layout.DefaultContext
+	docsCtx := layout.DefaultContext()
 	docsCtx.Scope = scope.Has("docs")
-	loadAll := layout.DefaultContext
+	loadAll := layout.DefaultContext()
 	out, err = recipe.Generate(&g, recipe.GenerateOptions[genLayout]{
 		Context:  docsCtx,
 		Contexts: recipe.GenerateContexts{Load: &loadAll},
@@ -210,8 +210,8 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 	if err != nil || !out.OK() {
 		t.Fatalf("scoped Generate: out=%+v err=%v", out, err)
 	}
-	gotSum, _ = g.Summary.ReadBytes(layout.DefaultContext)
-	gotIdx, _ := g.Index.ReadBytes(layout.DefaultContext)
+	gotSum, _ = g.Summary.ReadBytes(layout.DefaultContext())
+	gotIdx, _ := g.Index.ReadBytes(layout.DefaultContext())
 	if string(gotSum) != "summary:v3" || string(gotIdx) != "summary:v2" {
 		t.Fatalf("scoped Generate: summary=%q index=%q", string(gotSum), string(gotIdx))
 	}
@@ -228,12 +228,12 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, err = recipe.Generate(&fresh, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Prepare: prep,
 	}); err == nil || out.FailedPhase != recipe.PhaseSave {
 		t.Fatalf("fresh Generate with DefaultContext over unbaselined file: out=%+v err=%v, want PhaseSave error", out, err)
 	}
-	ctxOverwrite := layout.DefaultContext
+	ctxOverwrite := layout.DefaultContext()
 	ctxOverwrite.SaveExistingPolicy = policy.SaveExistingOverwrite
 	if out, err = recipe.Generate(&fresh, recipe.GenerateOptions[genLayout]{
 		Context: ctxOverwrite,
@@ -245,7 +245,7 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, err = recipe.Generate(&fresh, recipe.GenerateOptions[genLayout]{
-		Context: layout.DefaultContext,
+		Context: layout.DefaultContext(),
 		Prepare: prep,
 	}); err == nil || out.FailedPhase != recipe.PhaseLoad {
 		t.Fatalf("expected PhaseLoad failure on malformed user file: out=%+v err=%v", out, err)

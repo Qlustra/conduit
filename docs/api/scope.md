@@ -77,7 +77,7 @@ Functions and methods:
 ## Example
 
 ```go
-ctx := layout.DefaultContext
+ctx := layout.DefaultContext()
 ctx.Scope = scope.Or(
 	scope.Has("build").Descendant(scope.Has("log")),
 	scope.Has("validation"),

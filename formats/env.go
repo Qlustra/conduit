@@ -104,7 +104,7 @@ func (c EnvCodec) Unmarshal(data []byte) (map[string]string, error) {
 //
 // EnvFile honors Context.FileMode uniformly with other files. When storing
 // secrets or credentials in a .env file, set Context.FileMode = 0o600
-// explicitly rather than relying on DefaultContext.FileMode (0o644).
+// explicitly rather than relying on DefaultContext().FileMode (0o644).
 type EnvFile struct {
 	layout.Format[map[string]string, EnvCodec]
 }
@@ -174,6 +174,12 @@ func EnvMap(entries []string) (map[string]string, error) {
 // Defaults define the baseline key set and fallback values. Scope decides
 // which extra keys outside that baseline may be admitted. Precedence decides
 // whether process or file values win when both are present.
+//
+// Trust boundary: passing EnvKeepFile (especially with EnvFileWins) from an
+// untrusted .env file into process execution (such as layout.Exec) allows the
+// file to inject or override sensitive variables like PATH, LD_PRELOAD, or
+// BASH_ENV. Restrict Scope to EnvBaselineOnly or filter keys explicitly when
+// .env files are not fully trusted.
 func ResolveEnv(defaults, processEnv, fileEnv map[string]string, opts EnvResolveOptions) map[string]string {
 	keys := make(map[string]struct{}, len(defaults))
 	for key := range defaults {

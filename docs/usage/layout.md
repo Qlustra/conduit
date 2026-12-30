@@ -6,7 +6,7 @@ relative to a root path and binds the corresponding filesystem handles or typed 
 In code, that usually means:
 
 - import `github.com/qlustra/conduit` for operations such as `ComposeLayout`, `Ensure`, `Load`, `Save`, and `Refresh`
-- import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `TextTemplate[C]`, `Context`, and `DefaultContext`
+- import `github.com/qlustra/conduit/layout` for `Dir`, `File`, `Link`, `FileLink`, `DirLink`, `Exec`, `Slot[T]`, `FileSlot[T]`, `LinkSlot[T]`, `TextTemplate[C]`, `Context`, and `DefaultContext()`
 - import `github.com/qlustra/conduit/policy` for policy values such as `policy.LoadStaleClear` or `policy.WriteAtomicReplace`
 - import `github.com/qlustra/conduit/scope` for declaration tag selectors (`Context.Scope`)
 - import `github.com/qlustra/conduit/recipe` for composite procedures (`Detect`, `Scaffold`, `ScaffoldMember`, `Generate`, `Update`)
@@ -168,13 +168,13 @@ Use `TokenOptions` when you want a different `bufio.Scanner` split function or n
 cfg := layout.NewFile("config.yaml")
 fp := cfg.Fingerprint()
 
-if _, err := fp.ScanMetadata(layout.DefaultContext); err != nil {
+if _, err := fp.ScanMetadata(layout.DefaultContext()); err != nil {
 	return err
 }
 
 // ... later ...
 
-if _, err := fp.Scan(layout.DefaultContext); err != nil {
+if _, err := fp.Scan(layout.DefaultContext()); err != nil {
 	return err
 }
 
@@ -198,10 +198,10 @@ if fp.Changed() {
 Mutating `File`, `Dir`, and `Exec` operations are type-strict: they expect the on-disk leaf to match the handle kind and reject symlink leaves instead of following them. `Link` is the type that intentionally manages symlink leaves.
 
 `Context.PathSafetyPolicy` controls whether mutating operations reject symlink parents during path resolution.
-`layout.DefaultContext` explicitly selects `policy.RejectSymlinkParents`; zero is unspecified.
+`layout.DefaultContext()` explicitly selects `policy.RejectSymlinkParents`; zero is unspecified.
 Select `policy.FollowSymlinks` only when following symlink parents is intentional.
 
-Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `policy.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `policy.CopySymlinkFollow` or `policy.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `policy.FollowSymlinks` when destination symlink parents are intentional.
+Copy helpers use `layout.CopyOptions`. `layout.DefaultCopyOptions()` preserves source modes, preserves source symlinks as symlinks, rejects symlink parents in destination paths, and fails when the destination already exists. Switch `Overwrite` to `policy.CopyOverwriteReplace` when you want replacement semantics, switch `Symlinks` to `policy.CopySymlinkFollow` or `policy.CopySymlinkReject` for source-tree behavior, and switch `PathSafetyPolicy` to `policy.FollowSymlinks` when destination symlink parents are intentional.
 
 ### `Exec`
 
@@ -218,7 +218,7 @@ Useful methods:
 - `IsExecutable(ctx)` reports whether the current target is an executable regular file under `ctx.PathSafetyPolicy`.
 - `Command(ctx, opts)`, `Run(ctx, opts)`, `Output(ctx, opts)`, and `CombinedOutput(ctx, opts)` run the managed file.
 
-`RunOptions` supports (start from `layout.DefaultRunOptions` for safe `PathSafetyPolicy`):
+`RunOptions` supports (start from `layout.DefaultRunOptions()` for safe `PathSafetyPolicy`):
 
 - `Args` for argv
 - `Dir` for the working directory

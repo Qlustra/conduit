@@ -16,7 +16,7 @@ func TestFormatLoadMissingUpdatesState(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 	f.Set(map[string]string{"stale": "value"})
 
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.LoadStalePolicy = policy.LoadStaleClear
 	loaded, err := f.Load(ctx)
 	if err != nil {
@@ -44,7 +44,7 @@ func TestLoadOrInitMissingHonorsStalePolicy(t *testing.T) {
 			if cached {
 				f.Set(map[string]string{"name": "existing"})
 			}
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.LoadStalePolicy = stale
 			result, err := f.LoadOrInit(map[string]string{"name": "default"}, ctx)
 			switch stale {
@@ -79,7 +79,7 @@ func TestFormatLoadPresentUpdatesState(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	loaded, err := f.Load(DefaultContext)
+	loaded, err := f.Load(DefaultContext())
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
@@ -107,7 +107,7 @@ func TestFormatLoadOrInitUsesDefaultOnlyWhenMissing(t *testing.T) {
 		var f testMapFile
 		f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 
-		ctx := DefaultContext
+		ctx := DefaultContext()
 		ctx.LoadStalePolicy = policy.LoadStaleClear
 		if _, err := f.LoadOrInit(map[string]string{"name": "default"}, ctx); err != nil {
 			t.Fatalf("LoadOrInit() error = %v", err)
@@ -132,7 +132,7 @@ func TestFormatLoadOrInitUsesDefaultOnlyWhenMissing(t *testing.T) {
 			t.Fatalf("os.WriteFile() error = %v", err)
 		}
 
-		if _, err := f.LoadOrInit(map[string]string{"name": "default"}, DefaultContext); err != nil {
+		if _, err := f.LoadOrInit(map[string]string{"name": "default"}, DefaultContext()); err != nil {
 			t.Fatalf("LoadOrInit() error = %v", err)
 		}
 
@@ -169,7 +169,7 @@ func TestLoadCodecFailuresRetainCacheAndIdentity(t *testing.T) {
 	var decode Format[string, decodeFailure]
 	decode.ComposePath(path)
 	decode.Set("memory")
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.ConflictPolicy = policy.ConflictPreferDiskState
 	if _, err := decode.Load(ctx); !errors.Is(err, errCodec) {
 		t.Fatalf("decode: %v", err)
@@ -201,10 +201,10 @@ func TestLinkLoadPoliciesAndObservation(t *testing.T) {
 	}
 	l := NewLink(path)
 	l.SetTarget("memory")
-	if _, err := l.Load(DefaultContext); !errors.Is(err, ErrLoadConflict) || l.MustTarget() != "memory" {
+	if _, err := l.Load(DefaultContext()); !errors.Is(err, ErrLoadConflict) || l.MustTarget() != "memory" {
 		t.Fatalf("conflict: %v", err)
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.ConflictPolicy = policy.ConflictPreferMemoryState
 	if result, err := l.Load(ctx); err != nil || result != EffectPreservedConflict || l.MustTarget() != "memory" {
 		t.Fatalf("preserve: %v %v", result, err)
@@ -235,7 +235,7 @@ func TestLoadFileEvidenceAndWrongKind(t *testing.T) {
 	}
 	var f Format[string, encodeFailure]
 	f.ComposePath(path)
-	if _, err := f.Load(DefaultContext); err != nil {
+	if _, err := f.Load(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("disk"))
@@ -248,7 +248,7 @@ func TestLoadFileEvidenceAndWrongKind(t *testing.T) {
 	if err := os.Mkdir(path, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Load(DefaultContext); err == nil || f.MustGet() != "disk" {
+	if _, err := f.Load(DefaultContext()); err == nil || f.MustGet() != "disk" {
 		t.Fatalf("wrong kind: %v", err)
 	}
 }
@@ -261,7 +261,7 @@ func TestObservationAndFileContentAreIndependentAcquisitions(t *testing.T) {
 	var f Format[string, encodeFailure]
 	f.ComposePath(path)
 	f.Set("memory")
-	observed, err := f.Observe(DefaultContext)
+	observed, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}

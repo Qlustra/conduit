@@ -222,9 +222,9 @@ Fields:
 
 Notable behavior:
 
-- `DefaultCopyOptions` preserves source symlinks, preserves source modes, rejects symlink parents in destination paths, and fails when the destination already exists
-- select `DefaultCopyOptions` explicitly for the default profile; a zero path safety policy is invalid
-- when `PreserveMode` is false and a mode field is zero, copy falls back to `DefaultContext.FileMode` or `DefaultContext.DirMode`
+- `DefaultCopyOptions()` preserves source symlinks, preserves source modes, rejects symlink parents in destination paths, and fails when the destination already exists
+- select `DefaultCopyOptions()` explicitly for the default profile; a zero path safety policy is invalid
+- when `PreserveMode` is false and a mode field is zero, copy falls back to `DefaultContext().FileMode` or `DefaultContext().DirMode`
 - see [Policy API](policy.md) for `policy.CopyOverwrite`, `policy.CopySymlink`, `policy.PathSafety`, and `policy.Open`
 
 ### `ConcatOptions`
@@ -503,9 +503,7 @@ type RunOptions struct {
 	PathSafetyPolicy policy.PathSafety
 }
 
-var DefaultRunOptions = RunOptions{
-	PathSafetyPolicy: policy.RejectSymlinkParents,
-}
+func DefaultRunOptions() RunOptions // PathSafetyPolicy: policy.RejectSymlinkParents
 ```
 
 Fields:
@@ -517,7 +515,7 @@ Fields:
 - `Stdout`: writer connected to process stdout
 - `Stderr`: writer connected to process stderr
 - `Interpreter`: command prefix used to invoke the file through another program
-- `PathSafetyPolicy`: controls symlink-parent rejection during pre-execution inspection (zero is unspecified and rejected; use `DefaultRunOptions`)
+- `PathSafetyPolicy`: controls symlink-parent rejection during pre-execution inspection (zero is unspecified and rejected; use `DefaultRunOptions()`)
 
 Notable behavior:
 
@@ -856,15 +854,15 @@ Methods:
 - `ValidateFor(op Operation) error`: validates `Scope` and only the policy fields relevant to `op`, allowing zero values on unrelated policies
 - `AllowsEnsure(subject any) bool`: reports whether `EnsurePolicy` permits materializing `subject`
 
-### `DefaultContext`
+### `DefaultContext()`
 
-Type:
+Signature:
 
 ```go
-var DefaultContext Context
+func DefaultContext() Context
 ```
 
-Default value:
+Returns a fresh `Context` value:
 
 ```go
 Context{
@@ -885,15 +883,15 @@ Context{
 }
 ```
 
-### `DefaultCopyOptions`
+### `DefaultCopyOptions()`
 
-Type:
+Signature:
 
 ```go
-var DefaultCopyOptions CopyOptions
+func DefaultCopyOptions() CopyOptions
 ```
 
-Default value:
+Returns a fresh `CopyOptions` value:
 
 ```go
 CopyOptions{

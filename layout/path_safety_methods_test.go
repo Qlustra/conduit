@@ -28,7 +28,7 @@ func TestLayoutFilesystemMethodsEnforcePathSafetyAndLeafKind(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	followCtx := DefaultContext
+	followCtx := DefaultContext()
 	followCtx.PathSafetyPolicy = policy.FollowSymlinks
 
 	// Handles traversing a symlink parent.
@@ -78,7 +78,7 @@ func TestLayoutFilesystemMethodsEnforcePathSafetyAndLeafKind(t *testing.T) {
 			if err := tc.run(Context{}); err == nil {
 				t.Fatalf("%s accepted zero PathSafetyPolicy", tc.name)
 			}
-			if err := tc.run(DefaultContext); err == nil {
+			if err := tc.run(DefaultContext()); err == nil {
 				t.Fatalf("%s accepted symlink parent under RejectSymlinkParents", tc.name)
 			}
 			if err := tc.run(followCtx); err != nil {
@@ -91,7 +91,7 @@ func TestLayoutFilesystemMethodsEnforcePathSafetyAndLeafKind(t *testing.T) {
 	if err := aliasDir.ChangeTo(Context{}); err == nil {
 		t.Fatal("Dir.ChangeTo accepted zero PathSafetyPolicy")
 	}
-	if err := aliasDir.ChangeTo(DefaultContext); err == nil {
+	if err := aliasDir.ChangeTo(DefaultContext()); err == nil {
 		t.Fatal("Dir.ChangeTo accepted symlink parent under RejectSymlinkParents")
 	}
 
@@ -126,10 +126,10 @@ func TestLayoutFilesystemMethodsEnforcePathSafetyAndLeafKind(t *testing.T) {
 	}
 	// Link.Stat and Link.Readlink reject non-symlink leaves.
 	nonLink := NewLink(realFile)
-	if _, err := nonLink.Stat(DefaultContext); err == nil {
+	if _, err := nonLink.Stat(DefaultContext()); err == nil {
 		t.Fatal("Link.Stat accepted regular file")
 	}
-	if _, err := nonLink.Readlink(DefaultContext); err == nil {
+	if _, err := nonLink.Readlink(DefaultContext()); err == nil {
 		t.Fatal("Link.Readlink accepted regular file")
 	}
 }

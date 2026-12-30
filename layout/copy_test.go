@@ -19,7 +19,7 @@ func TestFileCopyIntoDirPreservesContentAndMode(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	if err := src.CopyIntoDir(dstDir, DefaultCopyOptions); err != nil {
+	if err := src.CopyIntoDir(dstDir, DefaultCopyOptions()); err != nil {
 		t.Fatalf("CopyIntoDir() error = %v", err)
 	}
 
@@ -53,7 +53,7 @@ func TestFileCopyToPathRejectsExistingDestinationByDefault(t *testing.T) {
 		t.Fatalf("os.WriteFile(dest) error = %v", err)
 	}
 
-	err := src.CopyToPath(dst, DefaultCopyOptions)
+	err := src.CopyToPath(dst, DefaultCopyOptions())
 	if err == nil {
 		t.Fatal("CopyToPath() error = nil, want non-nil")
 	}
@@ -71,7 +71,7 @@ func TestFileCopyToFileCanReplaceDestination(t *testing.T) {
 		t.Fatalf("os.WriteFile(dest) error = %v", err)
 	}
 
-	opts := DefaultCopyOptions
+	opts := DefaultCopyOptions()
 	opts.Overwrite = policy.CopyOverwriteReplace
 
 	if err := src.CopyToFile(dst, opts); err != nil {
@@ -102,7 +102,7 @@ func TestDirCopyIntoDirPreservesSymlinksByDefault(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	if err := src.CopyIntoDir(parent, DefaultCopyOptions); err != nil {
+	if err := src.CopyIntoDir(parent, DefaultCopyOptions()); err != nil {
 		t.Fatalf("CopyIntoDir() error = %v", err)
 	}
 
@@ -140,7 +140,7 @@ func TestDirCopyToDirCanFollowSymlinks(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	opts := DefaultCopyOptions
+	opts := DefaultCopyOptions()
 	opts.Symlinks = policy.CopySymlinkFollow
 
 	if err := src.CopyToDir(dst, opts); err != nil {
@@ -175,7 +175,7 @@ func TestDirCopyToPathRejectsSymlinksWhenConfigured(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	opts := DefaultCopyOptions
+	opts := DefaultCopyOptions()
 	opts.Symlinks = policy.CopySymlinkReject
 
 	err := src.CopyToPath(filepath.Join(base, "snapshot"), opts)
@@ -203,7 +203,7 @@ func TestDirCopyToPathCanReplaceExistingTree(t *testing.T) {
 		t.Fatalf("os.WriteFile(dest) error = %v", err)
 	}
 
-	opts := DefaultCopyOptions
+	opts := DefaultCopyOptions()
 	opts.Overwrite = policy.CopyOverwriteReplace
 
 	if err := src.CopyToPath(dst, opts); err != nil {
@@ -231,7 +231,7 @@ func TestDirCopyToPathRejectsDestinationInsideSource(t *testing.T) {
 		t.Fatalf("os.MkdirAll() error = %v", err)
 	}
 
-	err := src.CopyToPath(filepath.Join(src.Path(), "nested", "copy"), DefaultCopyOptions)
+	err := src.CopyToPath(filepath.Join(src.Path(), "nested", "copy"), DefaultCopyOptions())
 	if err == nil {
 		t.Fatal("CopyToPath() error = nil, want non-nil")
 	}

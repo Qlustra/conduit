@@ -16,7 +16,7 @@ func TestObservationCoverageAndBaseline(t *testing.T) {
 	}
 	var f testMapFile
 	f.ComposePath(path)
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.ObservationPolicy = policy.ObserveSize
 	first, err := f.Observe(ctx)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestLinkObservationAndDetachedView(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := NewLink(path)
-	first, err := l.Observe(DefaultContext)
+	first, err := l.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,14 +66,14 @@ func TestLinkObservationAndDetachedView(t *testing.T) {
 	if err := l.AcceptBaseline(first); err != nil {
 		t.Fatal(err)
 	}
-	view, err := l.AsFileLink(DefaultContext.PathSafetyPolicy)
+	view, err := l.AsFileLink(DefaultContext().PathSafetyPolicy)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := view.Observe(DefaultContext); err != nil {
+	if _, err := view.Observe(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if l.Observation() != first || view.Observation().DiskState() != DiskMissing {
@@ -98,7 +98,7 @@ func TestSlotRootObservation(t *testing.T) {
 		if before.DiskState() != DiskUnknown {
 			t.Fatal("unexpected initial evidence")
 		}
-		if _, err := slot.Observe(DefaultContext); err != nil {
+		if _, err := slot.Observe(DefaultContext()); err != nil {
 			t.Fatal(err)
 		}
 		if slot.Observation().DiskState() != DiskPresent {
@@ -118,14 +118,14 @@ func TestObservationChangesAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := NewFile(path)
-	first, err := f.Observe(DefaultContext)
+	first, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("bbb"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.Observe(DefaultContext)
+	second, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,14 +135,14 @@ func TestObservationChangesAndErrors(t *testing.T) {
 	if err := os.Chmod(path, 0o640); err != nil {
 		t.Fatal(err)
 	}
-	third, err := f.Observe(DefaultContext)
+	third, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, err := CompareObservations(second, third, policy.ObservePermissions); err != nil || got != Diverged {
 		t.Fatalf("permissions relation = %v, %v", got, err)
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.ObservationPolicy = 0
 	if _, err := f.Observe(ctx); err == nil {
 		t.Fatal("accepted invalid policy")
@@ -156,14 +156,14 @@ func TestObservationChangesAndErrors(t *testing.T) {
 	if err := os.Symlink("other", path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Observe(DefaultContext); err == nil {
+	if _, err := f.Observe(DefaultContext()); err == nil {
 		t.Fatal("accepted link as file")
 	}
 	if f.Observation() != third {
 		t.Fatal("wrong-kind acquisition changed evidence")
 	}
 	missing := NewFile(filepath.Join(dir, "missing"))
-	o, err := missing.Observe(DefaultContext)
+	o, err := missing.Observe(DefaultContext())
 	if err != nil || o.DiskState() != DiskMissing {
 		t.Fatalf("missing: %+v, %v", o, err)
 	}
@@ -206,10 +206,10 @@ func TestObservationParentPolicyAndCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := NewFile(filepath.Join(alias, "file"))
-	if _, err := f.Observe(DefaultContext); err == nil {
+	if _, err := f.Observe(DefaultContext()); err == nil {
 		t.Fatal("accepted symlink parent")
 	}
-	ctx := DefaultContext
+	ctx := DefaultContext()
 	ctx.PathSafetyPolicy = policy.FollowSymlinks
 	old, err := f.Observe(ctx)
 	if err != nil {
@@ -224,13 +224,13 @@ func TestObservationParentPolicyAndCopies(t *testing.T) {
 		t.Fatal("copied file state shared")
 	}
 	d := NewDir(parent)
-	oldDir, err := d.Observe(DefaultContext)
+	oldDir, err := d.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
 	dcopy := d
 	dcopy.ComposePath(filepath.Join(dir, "missing"))
-	if _, err := dcopy.Observe(DefaultContext); err != nil {
+	if _, err := dcopy.Observe(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if d.Observation() != oldDir {
@@ -249,7 +249,7 @@ func TestLinkReferentAndRebind(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := NewLink(path)
-	first, err := l.Observe(DefaultContext)
+	first, err := l.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestLinkReferentAndRebind(t *testing.T) {
 	if err := os.WriteFile(target, []byte("different"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	second, err := l.Observe(DefaultContext)
+	second, err := l.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestFormatRejectsWrongKindWithoutPublishing(t *testing.T) {
 			}
 			var f testMapFile
 			f.ComposePath(path)
-			old, err := f.Observe(DefaultContext)
+			old, err := f.Observe(DefaultContext())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -309,13 +309,13 @@ func TestFormatRejectsWrongKindWithoutPublishing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.Observe(DefaultContext); err == nil {
+			if _, err := f.Observe(DefaultContext()); err == nil {
 				t.Fatal("Observe accepted wrong kind")
 			}
-			if _, err := f.Load(DefaultContext); err == nil {
+			if _, err := f.Load(DefaultContext()); err == nil {
 				t.Fatal("Load accepted wrong kind")
 			}
-			if _, err := f.Save(DefaultContext); err == nil {
+			if _, err := f.Save(DefaultContext()); err == nil {
 				t.Fatal("Save accepted wrong kind")
 			}
 			if f.Observation() != old || f.Baseline() != old {
@@ -332,7 +332,7 @@ func TestSaveEncodeFailureKeepsBaseline(t *testing.T) {
 	}
 	var f Format[string, failingObservationCodec]
 	f.ComposePath(path)
-	old, err := f.Observe(DefaultContext)
+	old, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestSaveEncodeFailureKeepsBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("new")
-	if _, err := f.Save(DefaultContext); err == nil {
+	if _, err := f.Save(DefaultContext()); err == nil {
 		t.Fatal("marshal succeeded")
 	}
 	if f.Baseline() != old {
@@ -358,7 +358,7 @@ func TestLoadDoesNotAcceptBaseline(t *testing.T) {
 	}
 	var f testMapFile
 	f.ComposePath(path)
-	old, err := f.Observe(DefaultContext)
+	old, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestLoadDoesNotAcceptBaseline(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"a":"new"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Load(DefaultContext); err != nil {
+	if _, err := f.Load(DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if f.Baseline() != old {
@@ -381,7 +381,7 @@ func TestFormatObserveUpdatesDiskStateAndPreservesMemory(t *testing.T) {
 	f.ComposePath(filepath.Join(t.TempDir(), "missing.json"))
 	f.Set(map[string]string{"stale": "value"})
 
-	observation, err := f.Observe(DefaultContext)
+	observation, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}
@@ -412,7 +412,7 @@ func TestFormatObservePresentPreservesDirtyMemory(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	observation, err := f.Observe(DefaultContext)
+	observation, err := f.Observe(DefaultContext())
 	if err != nil {
 		t.Fatalf("Observe() error = %v", err)
 	}

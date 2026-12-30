@@ -398,7 +398,7 @@ func TestComposeLayoutEmptyJunctionIsInertButLeafEnsureCreatesParents(t *testing
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatalf("empty junction materialized filesystem: %v", err)
 	}
-	if err := got.Leaf.Ensure(layout.DefaultContext); err != nil {
+	if err := got.Leaf.Ensure(layout.DefaultContext()); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(got.Leaf.Path()); err != nil || !info.Mode().IsRegular() {

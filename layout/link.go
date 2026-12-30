@@ -468,6 +468,12 @@ func (l *Link) Save(ctx Context) (ResultCode, error) {
 }
 
 // FileLink is a Link that exposes the resolved target as a File handle.
+//
+// Trust boundary: TargetFile resolves the cached symlink target relative to
+// the link's parent directory and intentionally allows targets outside
+// ComposedBaseDir (for example, shared external assets). Callers handling
+// untrusted symlink targets should verify containment explicitly before
+// operating on the returned File.
 type FileLink struct {
 	Link
 	fileLinkRole
@@ -503,6 +509,11 @@ func (l FileLink) Validate(opts ValidateOptions) error {
 }
 
 // DirLink is a Link that exposes the resolved target as a Dir handle.
+//
+// Trust boundary: TargetDir resolves the cached symlink target relative to
+// the link's parent directory and intentionally allows targets outside
+// ComposedBaseDir. Callers handling untrusted symlink targets should verify
+// containment explicitly before operating on the returned Dir.
 type DirLink struct {
 	Link
 	dirLinkRole

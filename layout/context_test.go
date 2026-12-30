@@ -12,7 +12,7 @@ import (
 )
 
 func TestFuturePolicyContractsAndDefaults(t *testing.T) {
-	c := DefaultContext
+	c := DefaultContext()
 	checks := []struct {
 		name                 string
 		valid, zero, invalid error
@@ -55,14 +55,14 @@ func TestFuturePolicyContractsAndDefaults(t *testing.T) {
 	if c.ValidateFor(OpLoad) == nil || c.ValidateFor(OpSave) == nil {
 		t.Fatal("load/save accepted unspecified conflict policy")
 	}
-	c = DefaultContext
+	c = DefaultContext()
 	c.PathSafetyPolicy = 0
 	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave} {
 		if err := c.ValidateFor(op); err == nil {
 			t.Errorf("ValidateFor(%s) accepted zero PathSafetyPolicy", op)
 		}
 	}
-	c = DefaultContext
+	c = DefaultContext()
 	c.Scope = scope.Has("build").Descendant(scope.Has("log"))
 	for _, op := range []Operation{OpStatus, OpAcceptBaseline, OpValidate, OpEnsure, OpRefresh, OpLoad, OpSave, OpRender, OpSeed, OpClear, OpEmpty, OpReset} {
 		if err := c.ValidateFor(op); err != nil {
@@ -170,24 +170,24 @@ func TestValidateForOpEnsureAndOpSaveBitmasks(t *testing.T) {
 	})
 
 	t.Run("save validates write and atomic staging upfront", func(t *testing.T) {
-		ctx := DefaultContext
+		ctx := DefaultContext()
 		ctx.WritePolicy = 0
 		if err := ctx.ValidateFor(OpSave); err == nil {
 			t.Fatal("OpSave accepted zero WritePolicy")
 		}
-		ctx = DefaultContext
+		ctx = DefaultContext()
 		ctx.WritePolicy = policy.WriteDirect
 		ctx.TempFilePlacement = 0
 		if err := ctx.ValidateFor(OpSave); err != nil {
 			t.Fatalf("OpSave direct write rejected zero TempFilePlacement: %v", err)
 		}
-		ctx = DefaultContext
+		ctx = DefaultContext()
 		ctx.WritePolicy = policy.WriteAtomicReplace
 		ctx.TempFilePlacement = 0
 		if err := ctx.ValidateFor(OpSave); err == nil {
 			t.Fatal("OpSave atomic write accepted zero TempFilePlacement")
 		}
-		ctx = DefaultContext
+		ctx = DefaultContext()
 		ctx.WritePolicy = policy.WriteAtomicReplace
 		ctx.TempFilePlacement = policy.TempDir
 		ctx.TempDir = Dir{}
@@ -243,7 +243,7 @@ func TestContextAllowsEnsure(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := DefaultContext
+			ctx := DefaultContext()
 			ctx.EnsurePolicy = tc.p
 			for _, subject := range tc.allowed {
 				if !ctx.AllowsEnsure(subject) {
@@ -264,7 +264,7 @@ func TestRelevantPoliciesBeforeEffects(t *testing.T) {
 	path := filepath.Join(base, "nested", "file")
 	f := NewFile(path)
 	for _, p := range []policy.Ensure{0, policy.EnsureNone | policy.EnsureFiles, 128} {
-		c := DefaultContext
+		c := DefaultContext()
 		c.EnsurePolicy = p
 		if err := f.Ensure(c); err == nil {
 			t.Fatalf("ensure policy %d accepted", p)
@@ -275,21 +275,21 @@ func TestRelevantPoliciesBeforeEffects(t *testing.T) {
 		t.Fatalf("irrelevant policies: %v", err)
 	}
 	for _, safety := range []policy.PathSafety{0, 99} {
-		c = DefaultContext
+		c = DefaultContext()
 		c.PathSafetyPolicy = safety
 		if err := f.Ensure(c); err == nil {
 			t.Fatalf("path policy %d accepted", safety)
 		}
 	}
 	for _, placement := range []policy.TempPlacement{0, 99} {
-		c = DefaultContext
+		c = DefaultContext()
 		c.WritePolicy = policy.WriteAtomicReplace
 		c.TempFilePlacement = placement
 		if err := f.WriteBytes(nil, c); err == nil {
 			t.Fatalf("placement %d accepted", placement)
 		}
 	}
-	c = DefaultContext
+	c = DefaultContext()
 	c.WritePolicy = 0
 	if err := f.WriteBytes(nil, c); err == nil {
 		t.Fatal("zero write policy accepted")
@@ -297,7 +297,7 @@ func TestRelevantPoliciesBeforeEffects(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unexpected filesystem effect: %v", err)
 	}
-	c = DefaultContext
+	c = DefaultContext()
 	c.TempFilePlacement = 99
 	if err := f.WriteBytes(nil, c); err != nil {
 		t.Fatalf("direct write rejected irrelevant temp policy: %v", err)
@@ -361,9 +361,9 @@ func TestCopyAndAppendValidateBeforeSourceIO(t *testing.T) {
 	base := t.TempDir()
 	missing := filepath.Join(base, "missing-source")
 	destination := filepath.Join(base, "destination")
-	badPath := DefaultCopyOptions
+	badPath := DefaultCopyOptions()
 	badPath.PathSafetyPolicy = 0
-	badSymlinks := DefaultCopyOptions
+	badSymlinks := DefaultCopyOptions()
 	badSymlinks.Symlinks = policy.CopySymlink(99)
 	for _, tc := range []struct {
 		name string
@@ -403,7 +403,7 @@ func TestCopyInvalidSymlinkPolicyDoesNotMutateDestination(t *testing.T) {
 	if err := os.WriteFile(keep, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	opts := DefaultCopyOptions
+	opts := DefaultCopyOptions()
 	opts.Overwrite = policy.CopyOverwriteReplace
 	opts.Symlinks = 99
 	if err := NewDir(src).CopyToPath(dst, opts); err == nil {
@@ -425,5 +425,27 @@ func TestCompletionReportVocabulary(t *testing.T) {
 	report.Record(Entry{Op: OpSave, Path: "failed", Result: EffectFailed, Err: errors.New("write failed")})
 	if !report.HasErrors() {
 		t.Fatal("execution failure not reported")
+	}
+}
+
+func TestDefaultPresetFunctionsReturnFreshValues(t *testing.T) {
+	ctx := DefaultContext()
+	ctx.PathSafetyPolicy = policy.FollowSymlinks
+	ctx.FileMode = 0o600
+	if fresh := DefaultContext(); fresh.PathSafetyPolicy != policy.RejectSymlinkParents || fresh.FileMode != 0o644 {
+		t.Fatalf("DefaultContext() mutated globally: %+v", fresh)
+	}
+
+	copyOpts := DefaultCopyOptions()
+	copyOpts.PathSafetyPolicy = policy.FollowSymlinks
+	copyOpts.Overwrite = policy.CopyOverwriteReplace
+	if fresh := DefaultCopyOptions(); fresh.PathSafetyPolicy != policy.RejectSymlinkParents || fresh.Overwrite != policy.CopyOverwriteFail {
+		t.Fatalf("DefaultCopyOptions() mutated globally: %+v", fresh)
+	}
+
+	runOpts := DefaultRunOptions()
+	runOpts.PathSafetyPolicy = policy.FollowSymlinks
+	if fresh := DefaultRunOptions(); fresh.PathSafetyPolicy != policy.RejectSymlinkParents {
+		t.Fatalf("DefaultRunOptions() mutated globally: %+v", fresh)
 	}
 }

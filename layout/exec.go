@@ -85,13 +85,16 @@ type RunOptions struct {
 
 	// PathSafetyPolicy controls whether execution rejects symlink parents during
 	// pre-execution inspection. Zero is unspecified and is rejected; use
-	// DefaultRunOptions for safe defaults.
+	// DefaultRunOptions() for safe defaults.
 	PathSafetyPolicy policy.PathSafety
 }
 
-// DefaultRunOptions configures process execution with RejectSymlinkParents.
-var DefaultRunOptions = RunOptions{
-	PathSafetyPolicy: policy.RejectSymlinkParents,
+// DefaultRunOptions returns a fresh RunOptions configured with
+// policy.RejectSymlinkParents.
+func DefaultRunOptions() RunOptions {
+	return RunOptions{
+		PathSafetyPolicy: policy.RejectSymlinkParents,
+	}
 }
 
 // Command builds an exec.Cmd for the managed file.

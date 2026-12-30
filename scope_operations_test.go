@@ -113,7 +113,7 @@ func TestScopeBuildSystemQueryAndFileSlotChildHop(t *testing.T) {
 		scope.Has("manifest"),
 	)
 	report := &layout.Report{}
-	ctx := layout.DefaultContext
+	ctx := layout.DefaultContext()
 	ctx.Scope = query
 	ctx.Reporter = report
 
@@ -170,7 +170,7 @@ func TestScopeBuildSystemQueryAndFileSlotChildHop(t *testing.T) {
 	// FileSlot direct members: Has("outputs") hits ONLY the slot (non-hereditary);
 	// Has("outputs").Child(Any()) hits ONLY its direct *layout.File cached members.
 	slotReport := &layout.Report{}
-	slotCtx := layout.DefaultContext
+	slotCtx := layout.DefaultContext()
 	slotCtx.Scope = scope.Has("outputs")
 	slotCtx.Reporter = slotReport
 	if comp, err := conduit.Status(&ws, slotCtx); err != nil || comp != layout.CompletionComplete {
@@ -181,7 +181,7 @@ func TestScopeBuildSystemQueryAndFileSlotChildHop(t *testing.T) {
 	}
 
 	childReport := &layout.Report{}
-	childCtx := layout.DefaultContext
+	childCtx := layout.DefaultContext()
 	childCtx.Scope = scope.Has("outputs").Child(scope.Any())
 	childCtx.Reporter = childReport
 	if comp, err := conduit.Status(&ws, childCtx); err != nil || comp != layout.CompletionComplete {
@@ -220,7 +220,7 @@ func TestScopeUnselectedSlotSkipsRefreshAndPreflightChecks(t *testing.T) {
 	//      MemberEligible is skipped (even though Targets has DiskUnknown evidence for "app"),
 	//      yet cached member app.Out.Log IS refreshed and loaded!
 	refreshReport := &layout.Report{}
-	refreshCtx := layout.DefaultContext
+	refreshCtx := layout.DefaultContext()
 	refreshCtx.Scope = scope.Has("build").Descendant(scope.Has("log"))
 	refreshCtx.RefreshContentPolicy = policy.RefreshContentOn
 	refreshCtx.Reporter = refreshReport
@@ -246,7 +246,7 @@ func TestScopeUnselectedSlotSkipsRefreshAndPreflightChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadReport := &layout.Report{}
-	loadCtx := layout.DefaultContext
+	loadCtx := layout.DefaultContext()
 	loadCtx.Scope = scope.Has("build").Descendant(scope.Has("log"))
 	loadCtx.LoadStalePolicy = policy.LoadStaleFail
 	loadCtx.LoadUnaccountedPolicy = policy.LoadUnaccountedFail
@@ -321,7 +321,7 @@ func TestScopeAcrossAllTwelveOperations(t *testing.T) {
 
 	makeCtx := func() (layout.Context, *layout.Report) {
 		report := &layout.Report{}
-		ctx := layout.DefaultContext
+		ctx := layout.DefaultContext()
 		ctx.Scope = scope.Has("keep")
 		ctx.Reporter = report
 		return ctx, report
@@ -467,7 +467,7 @@ func TestScopeAcrossAllTwelveOperations(t *testing.T) {
 
 func TestScopeFailFastAndDirectStandaloneRoots(t *testing.T) {
 	// Invalid Context.Scope rejected upfront across all 12 ops, including Ensure with EnsureNone.
-	badCtx := layout.DefaultContext
+	badCtx := layout.DefaultContext()
 	badCtx.Scope = scope.Has("bad tag")
 	badCtx.EnsurePolicy = policy.EnsureNone
 	var empty struct{}
@@ -492,7 +492,7 @@ func TestScopeFailFastAndDirectStandaloneRoots(t *testing.T) {
 		}
 	}
 	for _, sel := range []scope.Selector{scope.Or(), scope.Has("a").Child(scope.Selector{})} {
-		ctx := layout.DefaultContext
+		ctx := layout.DefaultContext()
 		ctx.Scope = sel
 		if comp, err := conduit.Status(&empty, ctx); err == nil || comp != layout.CompletionIncomplete {
 			t.Fatalf("invalid combinator %v: comp=%v err=%v", sel, comp, err)
@@ -503,7 +503,7 @@ func TestScopeFailFastAndDirectStandaloneRoots(t *testing.T) {
 	var uncomposed struct {
 		Dir layout.Dir `conduit:"dir" path:"d" scope:"bad tag"`
 	}
-	if comp, err := conduit.Save(&uncomposed, layout.DefaultContext); err == nil || comp != layout.CompletionIncomplete || !strings.Contains(err.Error(), "scope tag") {
+	if comp, err := conduit.Save(&uncomposed, layout.DefaultContext()); err == nil || comp != layout.CompletionIncomplete || !strings.Contains(err.Error(), "scope tag") {
 		t.Fatalf("Save on malformed uncomposed tag: comp=%v err=%v", comp, err)
 	}
 

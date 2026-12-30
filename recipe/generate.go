@@ -53,7 +53,7 @@ type GenerateOptions[L any] struct {
 //
 //   - Default: creates missing steward:"seeded" nodes (preserving existing ones
 //     on disk) and recomputes + saves steward:"auto-generated" nodes under
-//     SaveExistingPolicy and ConflictPolicy. With layout.DefaultContext
+//     SaveExistingPolicy and ConflictPolicy. With layout.DefaultContext()
 //     (SaveExistingRequireBaseline + ConflictFail), existing divergent outputs on
 //     a fresh struct without a baseline are rejected as unverifiable unless the
 //     caller sets SaveExistingOverwrite, establishes a baseline, or sets Force.
