@@ -171,6 +171,8 @@ Choose the format based on how the file will be consumed:
 - `Save()` writes normalized managed key/value output when a write is needed
 - comments, duplicate entries, original quoting, separator style, and original line ordering are not preserved
 - no interpolation or shell expression evaluation is performed
+- `Get()`, `MustGet()`, `Set()`, and `SetDefault()` clone `map[string]string` defensively so external map mutations cannot bypass dirty tracking
+- `EnvFile` honors `Context.FileMode`; set `ctx.FileMode = 0o600` when persisting secrets in `.env` files
 
 ### Env resolution helpers
 
@@ -190,7 +192,7 @@ Useful helpers:
 
 - `formats.EnvMap(entries)` parses `KEY=VALUE` entries such as `os.Environ()` into `map[string]string`
 - `formats.ResolveEnv(defaults, processEnv, fileEnv, opts)` resolves the three sources directly
-- `formats.EnvList(env)` renders a deterministic sorted `[]string` snapshot
+- `formats.EnvList(env)` validates keys/values and renders a deterministic sorted `[]string` snapshot
 - `envFile.ResolveWithProcess(defaults, processEnv, opts)` resolves cached file content through the same rules
 
 Example:

@@ -2,7 +2,7 @@ package formats
 
 import (
 	"github.com/qlustra/conduit/layout"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // YAMLCodec marshals and unmarshals typed values as YAML.

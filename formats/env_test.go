@@ -242,10 +242,13 @@ func TestResolveEnvAppliesBaselinePrecedenceAndScope(t *testing.T) {
 }
 
 func TestEnvListReturnsSortedEntries(t *testing.T) {
-	got := EnvList(map[string]string{
+	got, err := EnvList(map[string]string{
 		"LOG_LEVEL": "debug",
 		"APP_MODE":  "local",
 	})
+	if err != nil {
+		t.Fatalf("EnvList() error = %v", err)
+	}
 
 	want := []string{
 		"APP_MODE=local",
@@ -253,6 +256,20 @@ func TestEnvListReturnsSortedEntries(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("EnvList() = %#v, want %#v", got, want)
+	}
+
+	for _, badKey := range []string{"", "A=B", "A\nB", "A\rB", "A\x00B"} {
+		if _, err := EnvList(map[string]string{badKey: "ok"}); err == nil {
+			t.Errorf("EnvList(key=%q) = nil error, want rejection", badKey)
+		}
+	}
+	if _, err := EnvList(map[string]string{"OK": "bad\x00val"}); err == nil {
+		t.Error("EnvList(NUL value) = nil error, want rejection")
+	}
+	for _, badEntry := range []string{"A\nB=ok", "A\rB=ok", "A\x00B=ok", "OK=bad\x00val"} {
+		if _, err := EnvMap([]string{badEntry}); err == nil {
+			t.Errorf("EnvMap(%q) = nil error, want rejection", badEntry)
+		}
 	}
 }
 
@@ -300,5 +317,52 @@ func TestEnvCodecMarshalRejectsMalformedKeys(t *testing.T) {
 		if _, err := codec.Marshal(map[string]string{bad: "val"}); err == nil {
 			t.Errorf("Marshal(key=%q) = nil error, want rejection", bad)
 		}
+	}
+}
+
+func TestEnvFileClonesMapsDefensively(t *testing.T) {
+	var f EnvFile
+	f.ComposePath(filepath.Join(t.TempDir(), ".env"))
+
+	input := map[string]string{"KEY": "v1"}
+	f.Set(input)
+	input["KEY"] = "mutated-after-set"
+	input["EXTRA"] = "injected"
+
+	got, ok := f.Get()
+	if !ok || got["KEY"] != "v1" || len(got) != 1 {
+		t.Fatalf("Get() after caller Set mutation = %#v, %v; want {KEY:v1}", got, ok)
+	}
+
+	got["KEY"] = "mutated-after-get"
+	got["OTHER"] = "injected"
+
+	got2 := f.MustGet()
+	if got2["KEY"] != "v1" || len(got2) != 1 {
+		t.Fatalf("MustGet() after Get mutation = %#v; want {KEY:v1}", got2)
+	}
+
+	// Verify Save + Load + mutating returned map does not silently corrupt cache or dirty state.
+	if _, err := f.Save(layout.DefaultContext); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if f.MemoryState() != layout.MemorySynced {
+		t.Fatalf("MemoryState() = %v, want MemorySynced", f.MemoryState())
+	}
+	synced := f.MustGet()
+	synced["KEY"] = "sneaky"
+	if cur := f.MustGet(); cur["KEY"] != "v1" || f.MemoryState() != layout.MemorySynced {
+		t.Fatalf("after MustGet mutation: cur=%#v state=%v", cur, f.MemoryState())
+	}
+
+	// SetDefault clones too.
+	var f2 EnvFile
+	def := map[string]string{"A": "1"}
+	if !f2.SetDefault(def) {
+		t.Fatal("SetDefault() = false, want true")
+	}
+	def["A"] = "2"
+	if cur := f2.MustGet(); cur["A"] != "1" {
+		t.Fatalf("SetDefault() did not clone input: %#v", cur)
 	}
 }
