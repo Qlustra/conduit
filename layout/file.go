@@ -10,6 +10,7 @@ import (
 	"github.com/qlustra/conduit/internal/composition/binding"
 	icopy "github.com/qlustra/conduit/internal/copy"
 	"github.com/qlustra/conduit/internal/fingerprint"
+	"github.com/qlustra/conduit/internal/fsys"
 	ihash "github.com/qlustra/conduit/internal/hash"
 	"github.com/qlustra/conduit/policy"
 )
@@ -84,15 +85,25 @@ func (f File) HashHex(ctx Context, h hash.Hash) (string, error) {
 	return hex.EncodeToString(sum), nil
 }
 
-// ReadBytes reads the file contents.
-func (f File) ReadBytes() ([]byte, error) {
-	return os.ReadFile(f.path)
+// Stat inspects the file path under ctx.PathSafetyPolicy and returns its
+// os.FileInfo. It rejects symlink leaves, non-regular entries, and missing paths.
+func (f File) Stat(ctx Context) (os.FileInfo, error) {
+	return f.node.stat(ctx, expectFile)
 }
 
-// ReadBytesIfExists reads the file when present and returns ok == false when
-// it is missing.
-func (f File) ReadBytesIfExists() ([]byte, bool, error) {
-	data, err := f.ReadBytes()
+// ReadBytes reads the file contents under ctx.PathSafetyPolicy, rejecting
+// symlink leaves, non-regular files, and disallowed symlink parents.
+func (f File) ReadBytes(ctx Context) ([]byte, error) {
+	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+		return nil, err
+	}
+	return fsys.ReadFile(f.path, ctx.PathSafetyPolicy)
+}
+
+// ReadBytesIfExists reads the file when present under ctx.PathSafetyPolicy and
+// returns ok == false when it is missing.
+func (f File) ReadBytesIfExists(ctx Context) ([]byte, bool, error) {
+	data, err := f.ReadBytes(ctx)
 	if err == nil {
 		return data, true, nil
 	}
@@ -148,13 +159,20 @@ func (f File) Chtimes(atime time.Time, mtime time.Time, ctx Context) error {
 }
 
 // IsExecutable reports whether Path currently points to an executable regular
-// file.
-func (f File) IsExecutable() bool {
-	info, err := os.Stat(f.Path())
-	if err != nil {
-		return false
+// file under ctx.PathSafetyPolicy. Missing and non-regular entries return
+// false, nil; policy, empty-path, symlink-parent, and stat errors are returned.
+func (f File) IsExecutable(ctx Context) (bool, error) {
+	if err := guardPathParents(f.Path(), ctx.pathSafetyPolicy()); err != nil {
+		return false, err
 	}
-	return info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+	info, err := os.Lstat(f.Path())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0, nil
 }
 
 // Ext returns the final extension including the leading dot.
@@ -223,19 +241,21 @@ func (fp FileFingerprint) PresenceChanged() bool      { return fp.tracker.Presen
 func (fp FileFingerprint) ChangedMetadata() bool      { return fp.tracker.ChangedMetadata() }
 func (fp FileFingerprint) ChangedContent() bool       { return fp.tracker.ChangedContent() }
 
-// Scan refreshes both metadata and content observations.
-func (fp *FileFingerprint) Scan() (DiskState, error) {
-	return fp.ScanContent()
+// Scan refreshes both metadata and content observations under ctx.PathSafetyPolicy.
+func (fp *FileFingerprint) Scan(ctx Context) (DiskState, error) {
+	return fp.ScanContent(ctx)
 }
 
-// ScanMetadata refreshes size and modification-time observation state.
-func (fp *FileFingerprint) ScanMetadata() (DiskState, error) {
-	state, err := fp.tracker.ScanMetadata(fp.file.Path())
+// ScanMetadata refreshes size and modification-time observation state under
+// ctx.PathSafetyPolicy.
+func (fp *FileFingerprint) ScanMetadata(ctx Context) (DiskState, error) {
+	state, err := fp.tracker.ScanMetadata(fp.file.Path(), ctx.PathSafetyPolicy)
 	return diskStateFromFingerprint(state), err
 }
 
-// ScanContent refreshes metadata and SHA-256 content checksum state.
-func (fp *FileFingerprint) ScanContent() (DiskState, error) {
-	state, err := fp.tracker.ScanContent(fp.file.Path())
+// ScanContent refreshes metadata and SHA-256 content checksum state under
+// ctx.PathSafetyPolicy.
+func (fp *FileFingerprint) ScanContent(ctx Context) (DiskState, error) {
+	state, err := fp.tracker.ScanContent(fp.file.Path(), ctx.PathSafetyPolicy)
 	return diskStateFromFingerprint(state), err
 }

@@ -408,8 +408,8 @@ func TestFileAppendFilesWithNoSourcesIsNoOp(t *testing.T) {
 	if err := file.AppendFiles(DefaultContext); err != nil {
 		t.Fatalf("AppendFiles() error = %v", err)
 	}
-	if file.Exists() {
-		t.Fatal("AppendFiles() created destination for empty input")
+	if exists, err := file.Exists(DefaultContext); err != nil || exists {
+		t.Fatalf("AppendFiles() Exists() = %v, %v; want false, nil", exists, err)
 	}
 }
 

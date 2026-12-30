@@ -32,8 +32,9 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 		c.Name = "new"
 		return nil
 	}, recipe.UpdateOptions[updateConfig]{Context: layout.DefaultContext})
-	if err == nil || out.FailedPhase != recipe.PhaseLoad || out.Applied || cfg.Exists() {
-		t.Fatalf("missing file Update: out=%+v err=%v exists=%v", out, err, cfg.Exists())
+	cfgExists, cfgExistsErr := cfg.Exists(layout.DefaultContext)
+	if err == nil || out.FailedPhase != recipe.PhaseLoad || out.Applied || cfgExistsErr != nil || cfgExists {
+		t.Fatalf("missing file Update: out=%+v err=%v exists=%v(%v)", out, err, cfgExists, cfgExistsErr)
 	}
 
 	// Write initial valid config on disk.
@@ -91,7 +92,7 @@ func TestUpdateSingleNodeIsolationValidationAndPersistence(t *testing.T) {
 	if err != nil || !out.OK() || !out.Applied || callerReport.Len() != 3 {
 		t.Fatalf("successful Update: out=%+v err=%v report=%d", out, err, callerReport.Len())
 	}
-	onDisk, err := cfg.Read()
+	onDisk, err := cfg.Read(layout.DefaultContext)
 	if err != nil || onDisk.Name != "v2" || !reflect.DeepEqual(onDisk.Tags, []string{"a", "b"}) || onDisk.Meta["k"] != "2" {
 		t.Fatalf("on disk = %+v err=%v", onDisk, err)
 	}
@@ -156,7 +157,7 @@ func TestUpdateFreshNodeRMWDetectsConcurrentModificationAndPreservesExistingBase
 	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
 		t.Fatalf("concurrent RMW: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
 	}
-	onDisk, err := cfg.Read()
+	onDisk, err := cfg.Read(layout.DefaultContext)
 	if err != nil || onDisk.Name != "v2-external" {
 		t.Fatalf("concurrent external edit clobbered: %+v err=%v", onDisk, err)
 	}
@@ -239,7 +240,7 @@ func TestUpdateLinkSupportsTypedLinksRMWConflictAndCleanRollback(t *testing.T) {
 	if !errors.Is(err, layout.ErrSaveConflict) || out.FailedPhase != recipe.PhaseSave {
 		t.Fatalf("UpdateLink concurrent RMW: out=%+v err=%v, want ErrSaveConflict at PhaseSave", out, err)
 	}
-	if got, err := fl.Readlink(); err != nil || got != "external.txt" {
+	if got, err := fl.Readlink(layout.DefaultContext); err != nil || got != "external.txt" {
 		t.Fatalf("concurrent symlink edit clobbered: readlink=%q err=%v", got, err)
 	}
 
@@ -306,7 +307,7 @@ func TestUpdateLink(t *testing.T) {
 	if err != nil || !out.OK() || !out.Applied {
 		t.Fatalf("UpdateLink success: out=%+v err=%v", out, err)
 	}
-	if got, err := lnk.Readlink(); err != nil || got != "v2" {
+	if got, err := lnk.Readlink(layout.DefaultContext); err != nil || got != "v2" {
 		t.Fatalf("link on disk = %q err=%v", got, err)
 	}
 }
@@ -378,7 +379,7 @@ func TestEndToEndRecipeCLIWorkflow(t *testing.T) {
 		t.Fatalf("step 4b Generate: out=%+v err=%v", out, err)
 	}
 
-	gotSummary, err := proj.Summary.ReadBytes()
+	gotSummary, err := proj.Summary.ReadBytes(layout.DefaultContext)
 	if err != nil || string(gotSummary) != "# Updated Project\n" {
 		t.Fatalf("final summary = %q err=%v", string(gotSummary), err)
 	}

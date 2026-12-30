@@ -48,22 +48,29 @@ func (l Link) Ext() string {
 	return ext
 }
 
-// Readlink returns os.Readlink for the symlink path.
-func (l Link) Readlink() (string, error) {
-	return os.Readlink(l.Path())
+// Readlink reads the raw symlink target under ctx.PathSafetyPolicy without
+// following referents.
+func (l Link) Readlink(ctx Context) (string, error) {
+	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+		return "", err
+	}
+	return fsys.ReadLink(l.Path(), ctx.PathSafetyPolicy)
 }
 
-// Stat returns information about the link itself, including when it is dangling.
-func (l Link) Stat() (os.FileInfo, error) {
-	return os.Lstat(l.Path())
+// Stat inspects the symlink entry itself under ctx.PathSafetyPolicy, including
+// when it is dangling, and returns its os.FileInfo.
+func (l Link) Stat(ctx Context) (os.FileInfo, error) {
+	return l.node.stat(ctx, expectLink)
 }
 
-// Exists reports whether a symlink exists at Path.
+// Exists reports whether a symlink exists at Path under ctx.PathSafetyPolicy.
 //
 // Dangling symlinks still count as existing.
-func (l Link) Exists() bool {
-	ok, _ := l.isSymlink()
-	return ok
+func (l Link) Exists(ctx Context) (bool, error) {
+	if err := guardPathParents(l.Path(), ctx.pathSafetyPolicy()); err != nil {
+		return false, err
+	}
+	return l.isSymlink()
 }
 
 // Target returns the cached raw symlink target string, if any.
@@ -149,11 +156,18 @@ func (l Link) ResolvedTargetPath() (string, bool) {
 	return filepath.Clean(filepath.Join(filepath.Dir(l.path), target)), true
 }
 
-// TargetExists reports whether the resolved target currently exists.
-func (l Link) TargetExists() (bool, error) {
+// TargetExists reports whether the resolved cached target currently exists
+// under ctx.PathSafetyPolicy.
+func (l Link) TargetExists(ctx Context) (bool, error) {
+	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+		return false, err
+	}
 	targetPath, ok := l.ResolvedTargetPath()
 	if !ok {
 		return false, nil
+	}
+	if err := guardPathParents(targetPath, ctx.PathSafetyPolicy); err != nil {
+		return false, err
 	}
 	_, err := os.Stat(targetPath)
 	if err == nil {
@@ -166,12 +180,15 @@ func (l Link) TargetExists() (bool, error) {
 }
 
 // IsDangling reports whether the cached target currently resolves to a missing
-// filesystem entry.
-func (l Link) IsDangling() (bool, error) {
+// filesystem entry under ctx.PathSafetyPolicy.
+func (l Link) IsDangling(ctx Context) (bool, error) {
+	if err := ctx.PathSafetyPolicy.Validate(); err != nil {
+		return false, err
+	}
 	if !l.HasTarget() {
 		return false, nil
 	}
-	exists, err := l.TargetExists()
+	exists, err := l.TargetExists(ctx)
 	if err != nil {
 		return false, err
 	}

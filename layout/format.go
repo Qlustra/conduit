@@ -133,9 +133,10 @@ func (f *Format[T, C]) Write(value T, ctx Context) error {
 	return f.File.WriteBytes(data, ctx)
 }
 
-// Read reads and unmarshals the file from disk without changing cached state.
-func (f Format[T, C]) Read() (T, error) {
-	data, err := f.File.ReadBytes()
+// Read reads and unmarshals the file from disk under ctx.PathSafetyPolicy
+// without changing cached state.
+func (f Format[T, C]) Read(ctx Context) (T, error) {
+	data, err := f.File.ReadBytes(ctx)
 	if err != nil {
 		var zero T
 		return zero, err
@@ -143,11 +144,12 @@ func (f Format[T, C]) Read() (T, error) {
 	return f.codec().Unmarshal(data)
 }
 
-// ReadIfExists reads and unmarshals the file when it exists.
+// ReadIfExists reads and unmarshals the file when it exists under
+// ctx.PathSafetyPolicy.
 //
 // It returns ok == false for a missing file and does not change cached state.
-func (f Format[T, C]) ReadIfExists() (T, bool, error) {
-	data, ok, err := f.File.ReadBytesIfExists()
+func (f Format[T, C]) ReadIfExists(ctx Context) (T, bool, error) {
+	data, ok, err := f.File.ReadBytesIfExists(ctx)
 	if err != nil || !ok {
 		var zero T
 		return zero, ok, err

@@ -53,16 +53,18 @@ Methods:
 - `ComposedRelativePath() (string, bool)`: returns the path relative to the compose base directory
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the composed-relative path
 - `ComposePath(path string)`: binds the handle to a concrete path and resets composition metadata
-- `Exists() bool`: reports whether the path currently exists
-- `Stat() (os.FileInfo, error)`: returns `os.Stat` for the directory path
+- `Exists(ctx Context) (bool, error)`: reports whether an entry currently exists at the path under `ctx.PathSafetyPolicy`
+- `Stat(ctx Context) (os.FileInfo, error)`: inspects the directory entry under `ctx.PathSafetyPolicy` (rejects symlink leaves and non-directories)
 - `Chown(uid, gid int, ctx Context) error`: applies `os.Chown` to the directory path
 - `Chmod(mode os.FileMode, ctx Context) error`: applies `os.Chmod` to the directory path
 - `Chtimes(atime, mtime time.Time, ctx Context) error`: applies `os.Chtimes` to the directory path
 - `Open(ctx Context) (*os.File, error)`: opens the directory path
 - `OpenRoot(ctx Context) (*os.Root, error)`: opens the directory as an `os.Root`
 - `Join(parts ...string) string`: joins descendant path segments onto the directory path
-- `List() ([]os.DirEntry, error)`: returns the directory's direct children using `os.ReadDir`
-- `ChangeTo() error`: changes the process working directory to this path
+- `List(ctx Context) ([]os.DirEntry, error)`: returns the directory's direct children using `os.ReadDir` under `ctx.PathSafetyPolicy`
+- `FileList(ctx Context) ([]File, error)`: returns the directory's direct regular files under `ctx.PathSafetyPolicy`
+- `DirList(ctx Context) ([]Dir, error)`: returns the directory's direct subdirectories under `ctx.PathSafetyPolicy`
+- `ChangeTo(ctx Context) error`: changes the process working directory to this path under `ctx.PathSafetyPolicy`
 - `Dir(name string) Dir`: returns a child directory handle
 - `File(name string) File`: returns a child file handle
 - `CopyToPath(path string, opts CopyOptions) error`: copies the directory tree onto an exact destination path
@@ -118,12 +120,12 @@ Methods:
 - `ComposedRelativePath() (string, bool)`: returns the path relative to the compose base directory
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the composed-relative path
 - `ComposePath(path string)`: binds the handle to a concrete path and resets composition metadata
-- `Exists() bool`: reports whether the path currently exists
-- `Stat() (os.FileInfo, error)`: returns `os.Stat` for the file path
+- `Exists(ctx Context) (bool, error)`: reports whether an entry currently exists at the path under `ctx.PathSafetyPolicy`
+- `Stat(ctx Context) (os.FileInfo, error)`: inspects the regular file entry under `ctx.PathSafetyPolicy` (rejects symlink leaves and non-regular files)
 - `Chown(uid, gid int, ctx Context) error`: applies `os.Chown` to the file path
 - `Chmod(mode os.FileMode, ctx Context) error`: applies `os.Chmod` to the file path
 - `Chtimes(atime, mtime time.Time, ctx Context) error`: applies `os.Chtimes` to the file path
-- `IsExecutable() bool`: reports whether the current target is an executable regular file
+- `IsExecutable(ctx Context) (bool, error)`: reports whether the current target is an executable regular file under `ctx.PathSafetyPolicy`
 - `Truncate(size int64, ctx Context) error`: resizes the file using `os.Truncate`
 - `OpenRead(ctx Context, op policy.Open) (*os.File, error)`: opens the file read-only
 - `OpenWrite(ctx Context, op policy.Open) (*os.File, error)`: opens the file write-only without truncating or appending
@@ -162,8 +164,8 @@ Methods:
 - `HashHex(ctx Context, h hash.Hash) (string, error)`: hashes the file content through `h` and returns lowercase hex
 - `Fingerprint() FileFingerprint`: returns a stateful metadata and checksum observer for repeated change-detection scans
 - `WriteBytes(data []byte, ctx Context) error`: creates parent directories and writes raw bytes
-- `ReadBytes() ([]byte, error)`: reads the file contents
-- `ReadBytesIfExists() ([]byte, bool, error)`: reads the file if present and returns `ok == false` for missing files
+- `ReadBytes(ctx Context) ([]byte, error)`: reads the regular file contents under `ctx.PathSafetyPolicy`
+- `ReadBytesIfExists(ctx Context) ([]byte, bool, error)`: reads the regular file if present under `ctx.PathSafetyPolicy` and returns `ok == false` for missing files
 - `CopyToPath(path string, opts CopyOptions) error`: copies the file payload to an exact destination path
 - `CopyToFile(dst File, opts CopyOptions) error`: same exact-path file copy using `dst.Path()`
 - `CopyIntoDir(dir Dir, opts CopyOptions) error`: copies the file under `dir` using the source basename
@@ -282,9 +284,9 @@ Description:
 Methods:
 
 - `File() File`: returns the bound file handle
-- `ScanMetadata() (DiskState, error)`: refreshes size and modification-time observation state from `os.Stat`
-- `ScanContent() (DiskState, error)`: refreshes SHA-256 checksum observation state and also refreshes metadata; acquisition is not atomic
-- `Scan() (DiskState, error)`: refreshes both metadata and content observations
+- `ScanMetadata(ctx Context) (DiskState, error)`: refreshes size and modification-time observation state under `ctx.PathSafetyPolicy`
+- `ScanContent(ctx Context) (DiskState, error)`: refreshes SHA-256 checksum observation state and also refreshes metadata under `ctx.PathSafetyPolicy`; acquisition is not atomic
+- `Scan(ctx Context) (DiskState, error)`: refreshes both metadata and content observations under `ctx.PathSafetyPolicy`
 - `DiskState() DiskState`: returns the last successfully observed disk state
 - `PreviousDiskState() DiskState`: returns the prior successfully observed disk state
 - `HasKnownDiskState() bool`: reports whether a successful observation has been recorded
@@ -341,7 +343,7 @@ Methods:
 - `ComposedRelativePath() (string, bool)`
 - `JoinComposedPath(parts ...string) (string, bool)`
 - `ComposePath(path string)`
-- `Exists() bool`
+- `Exists(ctx Context) (bool, error)`
 - promoted raw `File` helpers such as `Stat`, `Chmod`, `Chtimes`, `Open*`, `Append*`, `Concat*`, `Inspect`, `Match`, `MatchIfExists`, `InspectTokens`, `MatchTokens`, `MatchTokensIfExists`, `InspectLines`, `MatchLines`, `MatchLinesIfExists`, `Transform*`, `Hash`, `HashHex`, `ReadBytes`, `WriteBytes`, and `CopyTo*`
 - `Chown(uid, gid int, ctx Context) error`
 - `Truncate(size int64, ctx Context) error`
@@ -359,8 +361,8 @@ Methods:
 - `InspectLines(ctx Context, inspect InspectTokenFunc) error`
 - `MatchLines(ctx Context, match MatchTokenFunc) (bool, error)`
 - `MatchLinesIfExists(ctx Context, match MatchTokenFunc) (bool, error)`
-- `ReadBytes() ([]byte, error)`
-- `ReadBytesIfExists() ([]byte, bool, error)`
+- `ReadBytes(ctx Context) ([]byte, error)`
+- `ReadBytesIfExists(ctx Context) ([]byte, bool, error)`
 - `WriteBytes(data []byte, ctx Context) error`
 - `DeleteIfExists(ctx Context) error`
 - `CopyToPath(path string, opts CopyOptions) error`
@@ -369,7 +371,7 @@ Methods:
 - `Validate(opts ValidateOptions) error`: validates executable file shape and validation-path policy
 - `Ensure(ctx Context) error`: creates the file and ensures executable permissions
 - `EnsureExecutable(ctx Context) error`: same executable materialization behavior as `Ensure`
-- `IsExecutable() bool`: reports whether the current target is an executable regular file
+- `IsExecutable(ctx Context) (bool, error)`: reports whether the current target is an executable regular file under `ctx.PathSafetyPolicy`
 - `Command(ctx context.Context, opts RunOptions) *exec.Cmd`: builds an `exec.Cmd`
 - `Run(ctx context.Context, opts RunOptions) error`: runs the executable
 - `Output(ctx context.Context, opts RunOptions) ([]byte, error)`: runs and captures stdout
@@ -413,9 +415,9 @@ Methods:
 - `ComposedRelativePath() (string, bool)`: returns the path relative to the compose base directory
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the composed-relative path
 - `ComposePath(path string)`: binds the link to a concrete path and resets cached target and state
-- `Exists() bool`: reports whether a symlink exists at the path
-- `Stat() (os.FileInfo, error)`: returns `os.Lstat` for the symlink path, including dangling links
-- `Readlink() (string, error)`: returns `os.Readlink` for the symlink path
+- `Exists(ctx Context) (bool, error)`: reports whether a symlink exists at the path under `ctx.PathSafetyPolicy`
+- `Stat(ctx Context) (os.FileInfo, error)`: inspects the symlink entry itself under `ctx.PathSafetyPolicy`, including dangling links
+- `Readlink(ctx Context) (string, error)`: reads the raw symlink target under `ctx.PathSafetyPolicy`
 - `Target() (string, bool)`: returns the cached raw symlink target string
 - `MustTarget() string`: returns the cached target string or panics when it is absent
 - `SetTarget(target string)`: stores a raw symlink target string in memory and marks it dirty
@@ -424,8 +426,8 @@ Methods:
 - `HasContent() bool`: reports whether a target is cached
 - `ClearTarget()`: drops the cached target string
 - `ResolvedTargetPath() (string, bool)`: resolves the cached target against the link's parent directory when it is relative
-- `TargetExists() (bool, error)`: reports whether the resolved target currently exists
-- `IsDangling() (bool, error)`: reports whether the cached target is currently missing
+- `TargetExists(ctx Context) (bool, error)`: reports whether the resolved target currently exists under `ctx.PathSafetyPolicy`
+- `IsDangling(ctx Context) (bool, error)`: reports whether the cached target is currently missing under `ctx.PathSafetyPolicy`
 - `Delete(ctx Context) error`: removes the symlink when it exists
 - `Validate(opts ValidateOptions) error`: validates that the path is either missing or a symlink and that validation policy accepts the path shape
 - `Ensure(ctx Context) error` and `EnsureWithResult(ctx Context) (ResultCode, error)`: create a missing link from its cached target without invoking Seed
@@ -623,10 +625,10 @@ Methods:
 - `ComposedRelativePath() (string, bool)`: returns the slot root path relative to the compose base directory
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the slot's composed-relative path
 - `ComposePath(path string)`: binds the slot root and clears the cache
-- `Exists() bool`: reports whether the slot root exists on disk
+- `Exists(ctx Context) (bool, error)`: reports whether the slot root exists on disk
 - `Root() Dir`: returns the slot root as a `Dir`
 - `Len() int`: returns the number of cached items
-- `Has(name string) bool`: reports whether a named child directory exists on disk
+- `Has(name string, ctx Context) (bool, error)`: reports whether a named child directory exists on disk under `ctx.PathSafetyPolicy`
 - `Get(name string) (*T, bool)`: returns a cached item only
 - `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
@@ -637,7 +639,7 @@ Methods:
 - `Keys() []string`: returns sorted cached keys
 - `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
 - `MustAt(name string) *T`: panicking form of `At`
-- `Require(name string) (*T, error)`: returns an item only when the child root already exists on disk
+- `Require(name string, ctx Context) (*T, error)`: returns an item only when the child root already exists on disk under `ctx.PathSafetyPolicy`
 - `Ensure(ctx Context) error`: ensures the slot root directory
 
 Notable behavior:
@@ -681,10 +683,10 @@ Methods:
 - `ComposedRelativePath() (string, bool)`: returns the slot root path relative to the compose base directory
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the slot's composed-relative path
 - `ComposePath(path string)`: binds the slot root and clears the cache
-- `Exists() bool`: reports whether the slot root exists on disk
+- `Exists(ctx Context) (bool, error)`: reports whether the slot root exists on disk
 - `Root() Dir`: returns the slot root as a `Dir`
 - `Len() int`: returns the number of cached items
-- `Has(name string) bool`: reports whether a named child file exists on disk
+- `Has(name string, ctx Context) (bool, error)`: reports whether a named child file exists on disk under `ctx.PathSafetyPolicy`
 - `Get(name string) (*T, bool)`: returns a cached item only
 - `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
@@ -695,7 +697,7 @@ Methods:
 - `Keys() []string`: returns sorted cached keys
 - `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
 - `MustAt(name string) *T`: panicking form of `At`
-- `Require(name string) (*T, error)`: returns an item only when the child file already exists on disk
+- `Require(name string, ctx Context) (*T, error)`: returns an item only when the child file already exists on disk under `ctx.PathSafetyPolicy`
 - `Ensure(ctx Context) error`: ensures the slot root directory
 
 Notable behavior:
@@ -742,10 +744,10 @@ Methods:
 - `ComposedRelativePath() (string, bool)`: returns the slot root path relative to the compose base directory
 - `JoinComposedPath(parts ...string) (string, bool)`: joins path parts onto the slot's composed-relative path
 - `ComposePath(path string)`: binds the slot root and clears the cache
-- `Exists() bool`: reports whether the slot root exists on disk
+- `Exists(ctx Context) (bool, error)`: reports whether the slot root exists on disk
 - `Root() Dir`: returns the slot root as a `Dir`
 - `Len() int`: returns the number of cached items
-- `Has(name string) bool`: reports whether a named child symlink exists on disk
+- `Has(name string, ctx Context) (bool, error)`: reports whether a named child symlink exists on disk under `ctx.PathSafetyPolicy`
 - `Get(name string) (*T, bool)`: returns a cached item only
 - `Put(name string, item *T) error`: inserts or replaces a cached item; returns an error for nil without changing existing membership
 - `Remove(name string)`: removes a cached item
@@ -756,7 +758,7 @@ Methods:
 - `Keys() []string`: returns sorted cached keys
 - `At(name string) (*T, error)`: returns a cached item or composes and caches one lazily
 - `MustAt(name string) *T`: panicking form of `At`
-- `Require(name string) (*T, error)`: returns an item only when the child symlink already exists on disk
+- `Require(name string, ctx Context) (*T, error)`: returns an item only when the child symlink already exists on disk under `ctx.PathSafetyPolicy`
 - `Ensure(ctx Context) error`: ensures the slot root directory
 - `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the slot root directory and returns its outcome
 - `RefreshMembers(ctx Context) (RefreshMembersResult, error)`, `Unaccounted(ctx Context) ([]string, error)`, `MemberEligible(name string) bool`: collection-level membership reconciliation helpers
@@ -1059,8 +1061,8 @@ Exposed API:
 - `Clear()`: clears cached content and resets memory state to unknown
 - `Delete(ctx Context) error`: removes the file from disk, clears cached content, and marks disk state missing
 - `Write(value T, ctx Context) error`: marshals and writes a supplied value directly without changing cached state
-- `Read() (T, error)`: reads and unmarshals from disk without changing cached state
-- `ReadIfExists() (T, bool, error)`: reads and unmarshals when the file exists
+- `Read(ctx Context) (T, error)`: reads and unmarshals from disk under `ctx.PathSafetyPolicy` without changing cached state
+- `ReadIfExists(ctx Context) (T, bool, error)`: reads and unmarshals when the file exists under `ctx.PathSafetyPolicy`
 - `LoadOrInit(defaultValue T, ctx Context) (ResultCode, error)`: loads or, on stale-clear, clears and stores a default
 - `EnsureWithResult(ctx Context) (ResultCode, error)`: ensures the backing file when `ctx.EnsurePolicy` includes stateful
   nodes, returning its outcome without reporting
@@ -1080,7 +1082,7 @@ Exposed API:
 ```go
 type Node interface {
 	Path() string
-	Exists() bool
+	Exists(ctx Context) (bool, error)
 }
 ```
 

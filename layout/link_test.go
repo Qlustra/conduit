@@ -93,20 +93,20 @@ func TestLinkLoadDanglingSymlink(t *testing.T) {
 	if loaded != EffectApplied {
 		t.Fatal("Load() loaded = false, want true")
 	}
-	if !link.Exists() {
-		t.Fatal("Exists() = false, want true")
+	if exists, err := link.Exists(DefaultContext); err != nil || !exists {
+		t.Fatalf("Exists() = %v, %v; want true, nil", exists, err)
 	}
 	if got := link.MustTarget(); got != "missing/config.yaml" {
 		t.Fatalf("MustTarget() = %q, want %q", got, "missing/config.yaml")
 	}
-	exists, err := link.TargetExists()
+	exists, err := link.TargetExists(DefaultContext)
 	if err != nil {
 		t.Fatalf("TargetExists() error = %v", err)
 	}
 	if exists {
 		t.Fatal("TargetExists() = true, want false")
 	}
-	dangling, err := link.IsDangling()
+	dangling, err := link.IsDangling(DefaultContext)
 	if err != nil {
 		t.Fatalf("IsDangling() error = %v", err)
 	}
@@ -341,8 +341,8 @@ func TestLinkConversionAllowsMissingLinkWithoutCachedTarget(t *testing.T) {
 	if _, err := link.AsFileLink(policy.RejectSymlinkParents); err != nil {
 		t.Fatalf("AsFileLink() for missing link without cached target error = %v", err)
 	}
-	if link.Exists() {
-		t.Fatal("conversion unexpectedly created the link path")
+	if exists, err := link.Exists(DefaultContext); err != nil || exists {
+		t.Fatalf("conversion Exists() = %v, %v; want false, nil", exists, err)
 	}
 }
 
@@ -484,7 +484,7 @@ func TestLinkStatUsesBoundPath(t *testing.T) {
 	link := NewLink(linkPath)
 	link.SetTarget("cached-but-different")
 
-	info, err := link.Stat()
+	info, err := link.Stat(DefaultContext)
 	if err != nil {
 		t.Fatalf("Stat() error = %v", err)
 	}
@@ -510,12 +510,12 @@ func TestTypedLinkStatUsesBoundLinkPath(t *testing.T) {
 	base := t.TempDir()
 	for _, tc := range []struct {
 		name  string
-		typed func(Link) (interface{ Stat() (os.FileInfo, error) }, error)
+		typed func(Link) (interface{ Stat(Context) (os.FileInfo, error) }, error)
 	}{
-		{name: "file", typed: func(link Link) (interface{ Stat() (os.FileInfo, error) }, error) {
+		{name: "file", typed: func(link Link) (interface{ Stat(Context) (os.FileInfo, error) }, error) {
 			return link.AsFileLink(policy.RejectSymlinkParents)
 		}},
-		{name: "directory", typed: func(link Link) (interface{ Stat() (os.FileInfo, error) }, error) {
+		{name: "directory", typed: func(link Link) (interface{ Stat(Context) (os.FileInfo, error) }, error) {
 			return link.AsDirLink(policy.RejectSymlinkParents)
 		}},
 	} {
@@ -530,7 +530,7 @@ func TestTypedLinkStatUsesBoundLinkPath(t *testing.T) {
 			if err := os.Symlink(filepath.Join(base, "dangling"), path); err != nil {
 				t.Fatal(err)
 			}
-			info, err := typed.Stat()
+			info, err := typed.Stat(DefaultContext)
 			if err != nil {
 				t.Fatalf("Stat() error = %v", err)
 			}

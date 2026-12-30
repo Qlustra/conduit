@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/qlustra/conduit/internal/fsys"
+	"github.com/qlustra/conduit/policy"
 )
 
 // State tracks whether a scanned file was unknown, missing, or present.
@@ -103,7 +104,10 @@ func (t Tracker) ChangedContent() bool {
 }
 
 // ScanMetadata refreshes presence, size, and modification time for path.
-func (t *Tracker) ScanMetadata(path string) (State, error) {
+func (t *Tracker) ScanMetadata(path string, safety policy.PathSafety) (State, error) {
+	if err := fsys.GuardParents(path, safety); err != nil {
+		return t.DiskState(), err
+	}
 	m, err := fsys.MeasureFile(path, false, nil)
 	if err != nil {
 		return t.DiskState(), err
@@ -114,7 +118,10 @@ func (t *Tracker) ScanMetadata(path string) (State, error) {
 }
 
 // ScanContent refreshes metadata and SHA-256 content checksum for path.
-func (t *Tracker) ScanContent(path string) (State, error) {
+func (t *Tracker) ScanContent(path string, safety policy.PathSafety) (State, error) {
+	if err := fsys.GuardParents(path, safety); err != nil {
+		return t.DiskState(), err
+	}
 	m, err := fsys.MeasureFile(path, true, nil)
 	if err != nil {
 		return t.DiskState(), err

@@ -20,7 +20,7 @@ func TestDirListReturnsSortedEntries(t *testing.T) {
 		t.Fatalf("os.Mkdir(a) error = %v", err)
 	}
 
-	entries, err := root.List()
+	entries, err := root.List(DefaultContext)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -51,7 +51,7 @@ func TestDirChangeToChangesWorkingDirectory(t *testing.T) {
 		t.Fatalf("os.MkdirAll() error = %v", err)
 	}
 
-	if err := target.ChangeTo(); err != nil {
+	if err := target.ChangeTo(DefaultContext); err != nil {
 		t.Fatalf("ChangeTo() error = %v", err)
 	}
 
@@ -89,7 +89,7 @@ func TestDirEmptyRemovesChildrenAndPreservesDirectory(t *testing.T) {
 		t.Fatal("root after Empty() is not a directory")
 	}
 
-	entries, err := root.List()
+	entries, err := root.List(DefaultContext)
 	if err != nil {
 		t.Fatalf("List() after Empty() error = %v", err)
 	}
@@ -210,14 +210,14 @@ func TestFileIsExecutableChecksRegularFiles(t *testing.T) {
 		t.Fatalf("os.Mkdir(dir) error = %v", err)
 	}
 
-	if !execFile.IsExecutable() {
-		t.Fatal("IsExecutable() for executable file = false, want true")
+	if ok, err := execFile.IsExecutable(DefaultContext); err != nil || !ok {
+		t.Fatalf("IsExecutable() for executable file = %v, %v; want true, nil", ok, err)
 	}
-	if plainFile.IsExecutable() {
-		t.Fatal("IsExecutable() for non-executable file = true, want false")
+	if ok, err := plainFile.IsExecutable(DefaultContext); err != nil || ok {
+		t.Fatalf("IsExecutable() for non-executable file = %v, %v; want false, nil", ok, err)
 	}
-	if dirHandle.IsExecutable() {
-		t.Fatal("IsExecutable() for directory = true, want false")
+	if ok, err := dirHandle.IsExecutable(DefaultContext); err != nil || ok {
+		t.Fatalf("IsExecutable() for directory = %v, %v; want false, nil", ok, err)
 	}
 }
 
@@ -319,7 +319,7 @@ func TestFileStatAndLstatWrapOS(t *testing.T) {
 		t.Fatalf("os.WriteFile() error = %v", err)
 	}
 
-	stat, err := file.Stat()
+	stat, err := file.Stat(DefaultContext)
 	if err != nil {
 		t.Fatalf("Stat() error = %v", err)
 	}
@@ -378,7 +378,7 @@ func TestDirStatOpenAndOpenRoot(t *testing.T) {
 		t.Fatalf("os.WriteFile(outside) error = %v", err)
 	}
 
-	stat, err := dir.Stat()
+	stat, err := dir.Stat(DefaultContext)
 	if err != nil {
 		t.Fatalf("Stat() error = %v", err)
 	}
@@ -461,7 +461,7 @@ func TestLinkLstatAndReadlinkWrapOS(t *testing.T) {
 		t.Fatalf("os.Symlink() error = %v", err)
 	}
 
-	info, err := link.Stat()
+	info, err := link.Stat(DefaultContext)
 	if err != nil {
 		t.Fatalf("Lstat() error = %v", err)
 	}
@@ -469,7 +469,7 @@ func TestLinkLstatAndReadlinkWrapOS(t *testing.T) {
 		t.Fatalf("Lstat().Mode() = %v, want symlink", info.Mode())
 	}
 
-	got, err := link.Readlink()
+	got, err := link.Readlink(DefaultContext)
 	if err != nil {
 		t.Fatalf("Readlink() error = %v", err)
 	}

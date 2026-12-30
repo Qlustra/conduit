@@ -54,9 +54,9 @@ func (e Exec) EnsureExecutable(ctx Context) error {
 }
 
 // IsExecutable reports whether Path currently points to an executable regular
-// file.
-func (e Exec) IsExecutable() bool {
-	return e.File.IsExecutable()
+// file under ctx.PathSafetyPolicy.
+func (e Exec) IsExecutable(ctx Context) (bool, error) {
+	return e.File.IsExecutable(ctx)
 }
 
 // RunOptions configures process execution for Exec helpers.

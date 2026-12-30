@@ -99,15 +99,15 @@ Useful methods:
 - `RelPathTo(...)` and `JoinRelPathTo(...)` reverse that direction and build a target path relative to the receiver.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the node's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose compose-base-relative paths when the handle belongs to a composed tree.
-- `Exists()` reports whether the directory currently exists on disk.
-- `Stat()` exposes `os.Stat` for the directory path; use `os.Lstat(dir.Path())` to inspect the path itself without following symlinks.
+- `Exists(ctx)` reports whether an entry currently exists on disk under `ctx.PathSafetyPolicy`.
+- `Stat(ctx)` inspects the directory entry under `ctx.PathSafetyPolicy`, rejecting symlink leaves and non-directories.
 - `Chown(uid, gid, ctx)` applies `os.Chown` to the directory path.
 - `Chmod(mode, ctx)` and `Chtimes(atime, mtime, ctx)` apply mode and timestamp changes.
 - `Open(ctx)` opens the directory as an `*os.File`.
 - `OpenRoot(ctx)` opens the directory as an `*os.Root` for rooted filesystem operations.
 - `Join(...)` builds a descendant path.
-- `List()` returns the directory's direct children.
-- `ChangeTo()` changes the process working directory to that path.
+- `List(ctx)`, `FileList(ctx)`, and `DirList(ctx)` return the directory's direct children under `ctx.PathSafetyPolicy`.
+- `ChangeTo(ctx)` changes the process working directory to that path under `ctx.PathSafetyPolicy`.
 - `Dir(name)` and `File(name)` derive child handles.
 - `CopyToPath(path, opts)`, `CopyToDir(dir, opts)`, and `CopyIntoDir(parent, opts)` copy directory trees with explicit overwrite, source-symlink, destination-path-safety, and mode policy.
 - `Ensure(ctx)` creates the directory tree.
@@ -120,18 +120,18 @@ Useful methods:
 
 Useful methods:
 
-- `Path()` and `Exists()`
+- `Path()` and `Exists(ctx)`
 - `Base()`, `Ext()`, and `Stem()` for path fragments
 - `ParentPath()` and `ParentDir()` for filesystem parent lookup
 - `RelTo(...)`, `JoinRelTo(...)`, `RelToPath(...)`, and `JoinRelToPath(...)` when the receiver should be made relative to a base
 - `RelPathTo(...)` and `JoinRelPathTo(...)` when some target path should be made relative to the receiver
 - `DeclaredPath()` and `JoinDeclaredPath(...)` for local declared layout fragments
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` for compose-base-relative path fragments
-- `ReadBytes()` and `ReadBytesIfExists()`
-- `Stat()` exposes `os.Stat` for the file path; use `os.Lstat(file.Path())` to inspect the path itself without following symlinks.
+- `ReadBytes(ctx)` and `ReadBytesIfExists(ctx)`
+- `Stat(ctx)` inspects the regular file entry under `ctx.PathSafetyPolicy`, rejecting symlink leaves and non-regular files.
 - `Chown(uid, gid, ctx)` for ownership changes
 - `Chmod(mode, ctx)` and `Chtimes(atime, mtime, ctx)` for mode and timestamp changes
-- `IsExecutable()` to check execute bits on regular files
+- `IsExecutable(ctx)` to check execute bits on regular files under `ctx.PathSafetyPolicy`
 - `Truncate(size, ctx)` to resize the file in place
 - `OpenRead(ctx, op)`, `OpenWrite(ctx, op)`, `OpenRewrite(ctx, op)`, `OpenReadWrite(ctx, op)`, and append/rewrite variants for lower-level `*os.File` access
 - `AppendReader(src, ctx)` to stream any reader into the file in append mode
@@ -168,13 +168,13 @@ Use `TokenOptions` when you want a different `bufio.Scanner` split function or n
 cfg := layout.NewFile("config.yaml")
 fp := cfg.Fingerprint()
 
-if _, err := fp.ScanMetadata(); err != nil {
+if _, err := fp.ScanMetadata(layout.DefaultContext); err != nil {
 	return err
 }
 
 // ... later ...
 
-if _, err := fp.Scan(); err != nil {
+if _, err := fp.Scan(layout.DefaultContext); err != nil {
 	return err
 }
 
@@ -215,7 +215,7 @@ Useful methods:
 - `RelTo(...)`, `JoinRelTo(...)`, `RelToPath(...)`, `JoinRelToPath(...)`, `RelPathTo(...)`, and `JoinRelPathTo(...)` are inherited from `File`.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` are inherited from `File`.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` are inherited from `File`.
-- `IsExecutable()` reports whether the current target is an executable regular file.
+- `IsExecutable(ctx)` reports whether the current target is an executable regular file under `ctx.PathSafetyPolicy`.
 - `Command(ctx, opts)`, `Run(ctx, opts)`, `Output(ctx, opts)`, and `CombinedOutput(ctx, opts)` run the managed file.
 
 `RunOptions` supports (start from `layout.DefaultRunOptions` for safe `PathSafetyPolicy`):
@@ -240,12 +240,12 @@ Useful methods on `Link`:
 - `RelTo(...)`, `JoinRelTo(...)`, `RelToPath(...)`, `JoinRelToPath(...)`, `RelPathTo(...)`, and `JoinRelPathTo(...)` work like the other node types.
 - `DeclaredPath()` and `JoinDeclaredPath(...)` expose the node's own declared layout fragment.
 - `ComposedBaseDir()`, `ComposedRelativePath()`, and `JoinComposedPath(...)` expose compose-base-relative path fragments.
-- `Exists()` reports whether a symlink exists at the path. It does not require the target to resolve.
-- `Stat()` exposes `os.Lstat` for the symlink path, including dangling links.
-- `Readlink()` exposes `os.Readlink` for the symlink path.
+- `Exists(ctx)` reports whether a symlink exists at the path under `ctx.PathSafetyPolicy`. It does not require the target to resolve.
+- `Stat(ctx)` inspects the symlink entry itself under `ctx.PathSafetyPolicy`, including dangling links.
+- `Readlink(ctx)` reads the raw symlink target under `ctx.PathSafetyPolicy`.
 - `Target()`, `MustTarget()`, `SetTarget(...)`, `SetDefaultTarget(...)`, `HasTarget()`, and `ClearTarget()` manage the in-memory target string.
 - `ResolvedTargetPath()` resolves relative targets from the link's parent directory.
-- `TargetExists()` and `IsDangling()` inspect the current in-memory target.
+- `TargetExists(ctx)` and `IsDangling(ctx)` inspect the current in-memory target under `ctx.PathSafetyPolicy`.
 - `Load(ctx)`, `Observe(ctx)`, `Save(ctx)`, `Delete(ctx)`, `Unload()`, `DiskState()`, and `MemoryState()` follow the same state model used by typed files.
 
 Useful methods on the typed wrappers:
@@ -319,7 +319,7 @@ Useful methods:
 - `Put(name, item)` inserts or replaces the cached member pointer and returns an error for a nil pointer; a rejected
   insertion leaves existing membership unchanged. `Remove(name)`, `Empty()`, `IsEmpty()`, `Len()`, and `Keys()` manage the cache.
   `Remove(name)` is cache-only.
-- `Require(name)` fails unless the child directory already exists on disk.
+- `Has(name, ctx)` and `Require(name, ctx)` inspect direct child directory membership under `ctx.PathSafetyPolicy`; `Require` fails unless the child directory already exists on disk.
 - `Root()` returns the slot root as a `Dir`.
 
 `Entries()` and `All()` are cache-based only; they neither discover from disk nor compose missing items. A present `Get`
@@ -366,7 +366,7 @@ Useful methods include `At` lookup and cache management, but no `Add`:
 
 - `At(name)` composes and caches an item lazily at `slotRoot/<name>`.
 - `Delete(name)` removes the child file from disk when it exists and evicts the cached item.
-- `Require(name)` fails unless the child path already exists on disk as a regular file.
+- `Has(name, ctx)` and `Require(name, ctx)` inspect direct child file membership under `ctx.PathSafetyPolicy`; `Require` fails unless the child path already exists on disk as a regular file.
 - `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
   children recursively.
 
@@ -400,7 +400,7 @@ Useful methods mirror `FileSlot[T]`, but with symlink-entry semantics:
 
 - `At(name)` composes and caches a link item lazily at `slotRoot/<name>`.
 - `Delete(name, ctx)` removes the child symlink from disk when it exists and evicts the cached item.
-- `Require(name)` fails unless a symlink already exists at the child path.
+- `Has(name, ctx)` and `Require(name, ctx)` inspect direct child symlink membership under `ctx.PathSafetyPolicy`; `Require` fails unless a symlink already exists at the child path.
 - `Load(ctx)` and `Observe(ctx)` on an item operate on that item only; those local item calls do not enumerate filesystem
   children recursively.
 

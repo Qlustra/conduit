@@ -28,8 +28,8 @@ func TestExecEnsureAppliesExecutableMode(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o750 {
 		t.Fatalf("fresh mode = %#o, want %#o", got, os.FileMode(0o750))
 	}
-	if !created.IsExecutable() {
-		t.Fatalf("fresh IsExecutable() = false, want true")
+	if ok, err := created.IsExecutable(ctx); err != nil || !ok {
+		t.Fatalf("fresh IsExecutable() = %v, %v; want true, nil", ok, err)
 	}
 
 	// Existing non-executable file preserves read/write bits and only adds
@@ -54,8 +54,8 @@ func TestExecEnsureAppliesExecutableMode(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o754 {
 		t.Fatalf("existing mode = %#o, want %#o", got, os.FileMode(0o754))
 	}
-	if !existing.IsExecutable() {
-		t.Fatalf("existing IsExecutable() = false, want true")
+	if ok, err := existing.IsExecutable(ctx); err != nil || !ok {
+		t.Fatalf("existing IsExecutable() = %v, %v; want true, nil", ok, err)
 	}
 }
 
@@ -105,8 +105,8 @@ func TestExecEnsureWithResultAddsBoundedExecuteBitsForExistingFiles(t *testing.T
 			if got := info.Mode().Perm(); got != tc.want {
 				t.Fatalf("mode = %#o, want %#o", got, tc.want)
 			}
-			if !execFile.IsExecutable() {
-				t.Fatalf("IsExecutable() = false, want true")
+			if ok, err := execFile.IsExecutable(ctx); err != nil || !ok {
+				t.Fatalf("IsExecutable() = %v, %v; want true, nil", ok, err)
 			}
 		})
 	}

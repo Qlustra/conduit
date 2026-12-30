@@ -92,15 +92,19 @@ func TestScaffoldNormativeBaselineAndIdempotence(t *testing.T) {
 	}
 
 	// Structural dirs, seeded files, and auto-generated files materialized.
-	if !proj.Cache.Exists() || !proj.Ready.Exists() || !proj.Manifest.Exists() || !proj.Summary.Exists() {
+	cacheOK, _ := proj.Cache.Exists(layout.DefaultContext)
+	readyOK, _ := proj.Ready.Exists(layout.DefaultContext)
+	manifestOK, _ := proj.Manifest.Exists(layout.DefaultContext)
+	summaryOK, _ := proj.Summary.Exists(layout.DefaultContext)
+	if !cacheOK || !readyOK || !manifestOK || !summaryOK {
 		t.Fatalf("missing expected scaffold outputs: cache=%v ready=%v manifest=%v summary=%v",
-			proj.Cache.Exists(), proj.Ready.Exists(), proj.Manifest.Exists(), proj.Summary.Exists())
+			cacheOK, readyOK, manifestOK, summaryOK)
 	}
 	// Untagged user-managed file was NOT created as an empty placeholder!
-	if proj.UserNote.Exists() {
-		t.Fatal("untagged user-managed file must not be created empty by Scaffold")
+	if exists, err := proj.UserNote.Exists(layout.DefaultContext); err != nil || exists {
+		t.Fatalf("untagged user-managed file must not be created empty by Scaffold: exists=%v err=%v", exists, err)
 	}
-	gotSummary, err := proj.Summary.ReadBytes()
+	gotSummary, err := proj.Summary.ReadBytes(layout.DefaultContext)
 	if err != nil || string(gotSummary) != "# Default Title\n" {
 		t.Fatalf("summary = %q err=%v", string(gotSummary), err)
 	}
@@ -134,11 +138,11 @@ func TestScaffoldNormativeBaselineAndIdempotence(t *testing.T) {
 	if err != nil || !out2.OK() || !out2.Applied {
 		t.Fatalf("Scaffold second run: out=%+v err=%v", out2, err)
 	}
-	gotReady, _ := proj2.Ready.ReadBytes()
+	gotReady, _ := proj2.Ready.ReadBytes(layout.DefaultContext)
 	if string(gotReady) != "hand-edited" {
 		t.Fatalf("seeded Ready overwritten: %q", string(gotReady))
 	}
-	gotSummary, _ = proj2.Summary.ReadBytes()
+	gotSummary, _ = proj2.Summary.ReadBytes(layout.DefaultContext)
 	if string(gotSummary) != "# Human Title\n" {
 		t.Fatalf("summary did not use authoritative existing manifest: %q", string(gotSummary))
 	}
@@ -263,12 +267,14 @@ func TestScaffoldRespectsCallerScopeOrthogonally(t *testing.T) {
 	if err != nil || !out.OK() {
 		t.Fatalf("scoped scaffold: out=%+v err=%v", out, err)
 	}
-	if !proj.Manifest.Exists() {
-		t.Fatal("scoped core Manifest should exist")
+	if ok, err := proj.Manifest.Exists(layout.DefaultContext); err != nil || !ok {
+		t.Fatalf("scoped core Manifest should exist: ok=%v err=%v", ok, err)
 	}
-	if proj.Summary.Exists() || proj.Cache.Exists() || proj.Ready.Exists() {
-		t.Fatalf("unselected nodes materialized: summary=%v cache=%v ready=%v",
-			proj.Summary.Exists(), proj.Cache.Exists(), proj.Ready.Exists())
+	sumOK, _ := proj.Summary.Exists(layout.DefaultContext)
+	cacheOK, _ := proj.Cache.Exists(layout.DefaultContext)
+	readyOK, _ := proj.Ready.Exists(layout.DefaultContext)
+	if sumOK || cacheOK || readyOK {
+		t.Fatalf("unselected nodes materialized: summary=%v cache=%v ready=%v", sumOK, cacheOK, readyOK)
 	}
 }
 
@@ -305,8 +311,8 @@ func TestScaffoldMemberDirFileLinkAndCacheHygiene(t *testing.T) {
 	if err == nil || nb != nil || out.FailedPhase != recipe.PhaseValidate || out.Applied || proj.Notes.Len() != 0 {
 		t.Fatalf("validation failure hygiene: nb=%v out=%+v err=%v len=%d", nb, out, err, proj.Notes.Len())
 	}
-	if proj.Notes.Exists() {
-		t.Fatal("slot root must not be created when candidate validation fails")
+	if exists, err := proj.Notes.Exists(layout.DefaultContext); err != nil || exists {
+		t.Fatalf("slot root must not be created when candidate validation fails: exists=%v err=%v", exists, err)
 	}
 
 	// 3. Valid ScaffoldMember with ParentEnsureMissing succeeds and caches shared pointer.
@@ -328,7 +334,7 @@ func TestScaffoldMemberDirFileLinkAndCacheHygiene(t *testing.T) {
 	if !ok || cached != nb {
 		t.Fatalf("slot did not cache exact returned pointer")
 	}
-	gotSum, err := nb.Summary.ReadBytes()
+	gotSum, err := nb.Summary.ReadBytes(layout.DefaultContext)
 	if err != nil || string(gotSum) != "# Field Notes\n" {
 		t.Fatalf("member summary = %q err=%v", string(gotSum), err)
 	}
@@ -357,8 +363,8 @@ func TestScaffoldMemberDirFileLinkAndCacheHygiene(t *testing.T) {
 			},
 		},
 	})
-	if err != nil || !out.OK() || cfg == nil || !cfg.Exists() {
-		t.Fatalf("ScaffoldFileMember: cfg=%v out=%+v err=%v", cfg, out, err)
+	if cfgOK, cfgErr := cfg.Exists(layout.DefaultContext); err != nil || !out.OK() || cfg == nil || cfgErr != nil || !cfgOK {
+		t.Fatalf("ScaffoldFileMember: cfg=%v out=%+v err=%v exists=%v(%v)", cfg, out, err, cfgOK, cfgErr)
 	}
 	if got, ok := proj.Configs.Get("prod.json"); !ok || got != cfg {
 		t.Fatal("FileSlot did not cache member")
@@ -375,10 +381,10 @@ func TestScaffoldMemberDirFileLinkAndCacheHygiene(t *testing.T) {
 			},
 		},
 	})
-	if err != nil || !out.OK() || lnk == nil || !lnk.Exists() {
-		t.Fatalf("ScaffoldLinkMember: lnk=%v out=%+v err=%v", lnk, out, err)
+	if lnkOK, lnkErr := lnk.Exists(layout.DefaultContext); err != nil || !out.OK() || lnk == nil || lnkErr != nil || !lnkOK {
+		t.Fatalf("ScaffoldLinkMember: lnk=%v out=%+v err=%v exists=%v(%v)", lnk, out, err, lnkOK, lnkErr)
 	}
-	if target, err := lnk.Readlink(); err != nil || target != "../notes/field" {
+	if target, err := lnk.Readlink(layout.DefaultContext); err != nil || target != "../notes/field" {
 		t.Fatalf("link target = %q err=%v", target, err)
 	}
 }

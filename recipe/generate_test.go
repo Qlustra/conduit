@@ -63,15 +63,17 @@ func TestGenerateDefaultMissingSeededPreservesExistingAndSkipsDirs(t *testing.T)
 	}
 
 	// ExtraDir must NOT be created by Generate (Generate only touches generatable files!).
-	if g.ExtraDir.Exists() {
-		t.Fatal("Generate must not scaffold unrelated directories")
+	if exists, err := g.ExtraDir.Exists(layout.DefaultContext); err != nil || exists {
+		t.Fatalf("Generate must not scaffold unrelated directories: exists=%v err=%v", exists, err)
 	}
 	// Missing seeded files were created.
-	if !g.Seeded.Exists() || !g.BareSeed.Exists() {
-		t.Fatalf("missing seeded files were not created: seeded=%v bare=%v", g.Seeded.Exists(), g.BareSeed.Exists())
+	seededOK, seededErr := g.Seeded.Exists(layout.DefaultContext)
+	bareOK, bareErr := g.BareSeed.Exists(layout.DefaultContext)
+	if seededErr != nil || bareErr != nil || !seededOK || !bareOK {
+		t.Fatalf("missing seeded files were not created: seeded=%v(%v) bare=%v(%v)", seededOK, seededErr, bareOK, bareErr)
 	}
 	// Auto-generated files were rendered from authoritative user input and written.
-	gotSum, _ := g.Summary.ReadBytes()
+	gotSum, _ := g.Summary.ReadBytes(layout.DefaultContext)
 	if string(gotSum) != "summary:alpha" {
 		t.Fatalf("Summary = %q, want summary:alpha", string(gotSum))
 	}
@@ -98,11 +100,11 @@ func TestGenerateDefaultMissingSeededPreservesExistingAndSkipsDirs(t *testing.T)
 	if err != nil || !out.OK() {
 		t.Fatalf("Generate second run: out=%+v err=%v", out, err)
 	}
-	gotSeeded, _ := g.Seeded.ReadBytes()
+	gotSeeded, _ := g.Seeded.ReadBytes(layout.DefaultContext)
 	if string(gotSeeded) != `{"name":"human-edit"}` {
 		t.Fatalf("default Generate overwrote existing seeded file: %q", string(gotSeeded))
 	}
-	gotSum, _ = g.Summary.ReadBytes()
+	gotSum, _ = g.Summary.ReadBytes(layout.DefaultContext)
 	if string(gotSum) != "summary:beta" {
 		t.Fatalf("Summary not regenerated: %q", string(gotSum))
 	}
@@ -134,8 +136,10 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 	if err != nil || !out.OK() || out.Applied {
 		t.Fatalf("DryRun: out=%+v err=%v", out, err)
 	}
-	if g.Summary.Exists() || g.Seeded.Exists() {
-		t.Fatal("DryRun must not write to disk")
+	sumExists, sumErr := g.Summary.Exists(layout.DefaultContext)
+	seedExists, seedErr := g.Seeded.Exists(layout.DefaultContext)
+	if sumErr != nil || seedErr != nil || sumExists || seedExists {
+		t.Fatalf("DryRun must not write to disk: summary=%v(%v) seeded=%v(%v)", sumExists, sumErr, seedExists, seedErr)
 	}
 	if got, _ := g.Summary.Get(); got != "summary:v1" {
 		t.Fatalf("DryRun rendered = %q, want summary:v1", got)
@@ -178,15 +182,15 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 	if err != nil || !out.OK() || !out.Applied {
 		t.Fatalf("Force+ResetSeeded: out=%+v err=%v", out, err)
 	}
-	gotSum, _ := g.Summary.ReadBytes()
+	gotSum, _ := g.Summary.ReadBytes(layout.DefaultContext)
 	if string(gotSum) != "summary:v2" {
 		t.Fatalf("Force did not overwrite Summary: %q", string(gotSum))
 	}
-	gotSeeded, err := g.Seeded.Read()
+	gotSeeded, err := g.Seeded.Read(layout.DefaultContext)
 	if err != nil || gotSeeded.Name != "default-cfg" {
 		t.Fatalf("ResetSeeded did not reset Seeded: %+v err=%v", gotSeeded, err)
 	}
-	gotUser, err := g.UserFile.Read()
+	gotUser, err := g.UserFile.Read(layout.DefaultContext)
 	if err != nil || gotUser.Name != "v2" {
 		t.Fatalf("UserFile was clobbered: %+v err=%v", gotUser, err)
 	}
@@ -206,8 +210,8 @@ func TestGenerateConflictForceResetSeededDryRunAndScope(t *testing.T) {
 	if err != nil || !out.OK() {
 		t.Fatalf("scoped Generate: out=%+v err=%v", out, err)
 	}
-	gotSum, _ = g.Summary.ReadBytes()
-	gotIdx, _ := g.Index.ReadBytes()
+	gotSum, _ = g.Summary.ReadBytes(layout.DefaultContext)
+	gotIdx, _ := g.Index.ReadBytes(layout.DefaultContext)
 	if string(gotSum) != "summary:v3" || string(gotIdx) != "summary:v2" {
 		t.Fatalf("scoped Generate: summary=%q index=%q", string(gotSum), string(gotIdx))
 	}

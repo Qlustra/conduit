@@ -909,8 +909,8 @@ func TestEmptyPathPreservedAndRejectedByOperations(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(origWD) })
 
-	if dir.Exists() {
-		t.Fatal("NewDir(\"\").Exists() = true, want false")
+	if exists, err := dir.Exists(DefaultContext); err == nil || exists {
+		t.Fatalf("NewDir(\"\").Exists() = %v, %v; want false, error", exists, err)
 	}
 	if err := dir.DeleteIfExists(DefaultContext); err == nil {
 		t.Fatal("NewDir(\"\").DeleteIfExists() succeeded, want error")
