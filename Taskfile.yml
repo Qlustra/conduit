@@ -5,20 +5,46 @@ tasks:
     cmds:
       - task -l
 
-  # ==
-  # GO
-  # ==
-
   install:
-    desc: Install all Go module dependencies
+    desc: Download, tidy, and verify Go module dependencies
     cmds:
       - go mod download
       - go mod tidy
       - go mod verify
 
-  validate:
-    desc: Validate all Go modules
+  fmt:
+    desc: Format all Go packages
     cmds:
-      - gofmt -w -s . ./layout ./formats
-      - go test ./layout ./formats
-      - go vet ./layout ./formats
+      - gofmt -w -s .
+
+  vet:
+    desc: Run go vet across all packages
+    env:
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+    cmds:
+      - go vet ./...
+
+  test:
+    desc: Run all tests with the race detector enabled
+    env:
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+    cmds:
+      - go test -race -count=1 ./...
+
+  build:windows:
+    desc: Verify Windows cross-compilation
+    env:
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+      GOOS: windows
+    cmds:
+      - go build ./...
+
+  validate:
+    desc: Run vet, race tests, and Windows cross-build
+    cmds:
+      - task: vet
+      - task: test
+      - task: build:windows
