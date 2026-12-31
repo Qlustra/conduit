@@ -1,5 +1,7 @@
 # Conduit
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/qlustra/conduit.svg)](https://pkg.go.dev/github.com/qlustra/conduit)
+
 Conduit is a contract-based filesystem content and lifecycle manager for Go.
 
 Declare a directory tree as typed Go structs — directories, typed config files, templates, symlinks, executables, and dynamic collections — then detect, scaffold, update, and regenerate it with explicit, drift-aware data movement.
@@ -202,7 +204,7 @@ This repository ships a portable agent skill at [`skills/conduit/SKILL.md`](skil
 
 - [Docs index](docs/readme.md) — task-oriented reading path
 - [Security & Safety Posture](docs/security.md) — guarantees, non-goals, and trust boundaries
-- **Usage guides:** [Layout](docs/usage/layout.md) · [Operations](docs/usage/operations.md) · [Formats](docs/usage/formats.md) · [States](docs/usage/states.md)
+- **Usage guides:** [Layout](docs/usage/layout.md) · [Recipes & Scopes](docs/usage/recipes.md) · [Operations](docs/usage/operations.md) · [Formats](docs/usage/formats.md) · [States](docs/usage/states.md)
 - **API reference:** [Index](docs/api/readme.md) · [Recipe](docs/api/recipe.md) · [Operations](docs/api/operations.md) · [Scope](docs/api/scope.md) · [Layout](docs/api/layout.md) · [Policy](docs/api/policy.md) · [Formats](docs/api/formats.md)
 - **Examples:** [Layout](docs/examples/layout.md) · [Operations](docs/examples/operations.md) · [Formats](docs/examples/formats.md)
 

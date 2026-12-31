@@ -15,9 +15,9 @@ If you are new to Conduit, follow this path:
 
 1. Read the [README quick start](../readme.md#quick-start) to see a complete workspace lifecycle (`ComposeLayout` → `Scaffold` → `Detect` → `ScaffoldMember` → `Update` → `Generate`).
 2. Read [Layout usage](usage/layout.md) to learn carriers, paths, junctions, and dynamic slots.
-3. Read [Recipe API](api/recipe.md) for high-level workspace procedures (`steward` tags and `marker` qualifiers).
+3. Read [Recipes & scopes usage](usage/recipes.md) for high-level workspace procedures (`steward` tags, `marker` qualifiers, and `scope` composition).
 4. Read [Security & Safety Posture](security.md) for Conduit's defaults, guarantees, non-goals, and caller trust boundaries.
-5. Dive into [Operations usage](usage/operations.md), [States usage](usage/states.md), and [Scope API](api/scope.md) when you need custom multi-node traversals or conflict policies.
+5. Dive into [Operations usage](usage/operations.md), [States usage](usage/states.md), and [API reference](api/readme.md) when you need custom multi-node traversals or conflict policies.
 
 If you are using an AI coding agent in a project that imports Conduit, see the portable skill at [`skills/conduit/SKILL.md`](../skills/conduit/SKILL.md).
 
@@ -26,6 +26,7 @@ If you are using an AI coding agent in a project that imports Conduit, see the p
 ### Usage guides (concepts & mental model)
 
 - [Layout usage](usage/layout.md) — handlers, tags, junctions, slots, and composition
+- [Recipes & scopes usage](usage/recipes.md) — `Detect`, `Scaffold`, `ScaffoldMember`, `Update`, `Generate`, `steward`, `marker`, and `scope`
 - [Operations usage](usage/operations.md) — deep operations, contexts, completion, and reporting
 - [States usage](usage/states.md) — observations, protective baselines, alignment, and conflicts
 - [Formats usage](usage/formats.md) — typed JSON/YAML/TOML/Env files and `TextTemplate[C]`
