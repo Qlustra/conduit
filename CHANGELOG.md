@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 — 2026-12-31
 
-Preparing the `v1.0.0` stable release of Conduit.
+First stable release of Conduit.
 
 ### Architecture & public packages
 - Organized Conduit into six focused public packages with strict dependency boundaries: `conduit`, `recipe`, `layout`, `policy`, `scope`, and `formats` (with `policy` and `scope` stdlib-only and `layout` usable standalone without Sail).
