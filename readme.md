@@ -1,6 +1,7 @@
 # Conduit
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/qlustra/conduit.svg)](https://pkg.go.dev/github.com/qlustra/conduit)
+[![Tests](https://github.com/Qlustra/conduit/actions/workflows/tests.yml/badge.svg)](https://github.com/Qlustra/conduit/actions/workflows/tests.yml)
 
 Conduit is a contract-based filesystem content and lifecycle manager for Go.
 
