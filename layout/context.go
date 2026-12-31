@@ -11,6 +11,10 @@ import (
 
 // Context carries per-operation filesystem modes, intent policies, optional
 // scope selection, and optional reporting hooks.
+//
+// Zero-value policy fields are rejected as unspecified by operations that
+// require them. Always start from [DefaultContext] and override individual
+// fields rather than constructing a bare Context{}.
 type Context struct {
 	ObservationPolicy     policy.Observation
 	ConflictPolicy        policy.Conflict

@@ -1,12 +1,16 @@
-// Package layout models filesystem structure as explicit Go values.
+// Package layout models filesystem handlers, dynamic collections, observations,
+// validation contracts, and execution contexts as explicit Go values.
 //
-// Layouts are ordinary structs with conduit and path tags. The root package's
-// ComposeLayout operation binds their paths and configures slot construction.
-// Filesystem operations act on individual nodes. Callers that need to work over
-// a topology compose their own operations from the declared values. Stateful
-// nodes expose local Load, Observe, and Save operations.
+// Handlers ([Dir], [File], [Exec], [Link], [FileLink], [DirLink], [Format],
+// [TextTemplate], [Slot], [FileSlot], [LinkSlot]) work both standalone—without
+// importing Sail or composing a layout—and inside declarative layout structs
+// bound by [github.com/qlustra/conduit.ComposeLayout].
 //
-// The package exposes raw node types such as Dir, File, Exec, and Link, along
-// with higher-level stateful wrappers such as Format, Slot, FileSlot,
-// LinkSlot, and TextTemplate.
+// For topology-wide traversals see [github.com/qlustra/conduit]; for
+// higher-level workspace workflows see [github.com/qlustra/conduit/recipe].
+//
+// All filesystem-touching methods enforce explicit policies from
+// [github.com/qlustra/conduit/policy] and reject zero policy values. Start from
+// [DefaultContext], [DefaultCopyOptions], or [DefaultRunOptions] rather than
+// constructing zero-value option structs.
 package layout

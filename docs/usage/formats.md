@@ -154,7 +154,7 @@ This acts on one typed file. For cached topology, `conduit.Status` observes node
 Each typed file has a fixed codec:
 
 - `formats.JSONFile[T]` writes indented JSON with a trailing newline
-- `formats.YAMLFile[T]` uses `gopkg.in/yaml.v3`
+- `formats.YAMLFile[T]` uses `go.yaml.in/yaml/v3`
 - `formats.TOMLFile[T]` uses `github.com/pelletier/go-toml/v2`
 - `formats.EnvFile` uses `github.com/joho/godotenv` with `map[string]string` content
 
