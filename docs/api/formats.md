@@ -76,7 +76,7 @@ Exposed API:
 
 Notable behavior:
 
-- uses `gopkg.in/yaml.v3` for marshal and unmarshal
+- uses `go.yaml.in/yaml/v3` for marshal and unmarshal
 
 ### `TOMLCodec[T]`
 

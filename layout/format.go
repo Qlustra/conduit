@@ -162,9 +162,12 @@ func (f Format[T, C]) ReadIfExists(ctx Context) (T, bool, error) {
 // LoadOrInit loads existing content or installs defaultValue in memory when
 // the file is missing.
 //
+// Because [DefaultContext] sets [policy.LoadStaleIgnore] (which returns
+// [LoadPreservedMissing] on absent files), set ctx.LoadStalePolicy to
+// [policy.LoadStaleClear] when calling LoadOrInit to initialize missing files.
 // When stale-clear is selected and the source is missing, the cleared cache
-// receives the default and becomes dirty. Preserved results and errors from Load
-// are returned without initializing the cache.
+// receives defaultValue and becomes dirty. Preserved results and errors from
+// Load are returned without initializing the cache.
 // Nothing is written until Save is called.
 func (f *Format[T, C]) LoadOrInit(defaultValue T, ctx Context) (ResultCode, error) {
 	result, err := f.Load(ctx)

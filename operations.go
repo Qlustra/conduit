@@ -10,7 +10,13 @@ func Ensure(target any, ctx layout.Context) (layout.Completion, error) {
 	return operation.Ensure(target, ctx)
 }
 
-// Save persists cached intent through the existing topology.
+// Save persists cached stateful intent through the existing topology without
+// adopting dynamic members.
+//
+// Each stateful node compares disk state against its independent protective
+// baseline under ctx.SaveExistingPolicy and ctx.ConflictPolicy (defaulting to
+// [policy.SaveExistingRequireBaseline] and [policy.ConflictFail]) and skips
+// writing when on-disk bytes already match in-memory intent.
 func Save(target any, ctx layout.Context) (layout.Completion, error) {
 	return operation.Save(target, ctx)
 }
